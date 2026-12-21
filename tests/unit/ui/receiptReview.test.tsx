@@ -149,15 +149,15 @@ describe('ReceiptReview: اعتماد is disabled until the review is valid', ()
     expect(post()?.disabled).toBe(false)
   })
 
-  it('an expired batch needs its reason too', async () => {
+  it('an expired batch is flagged but does not block posting; a note is optional', async () => {
     await mount(draftWith([goodLine(1, ITEM_A, { expiry: '2026-01' })]))
-    expect(post()?.disabled).toBe(true)
-    click(buttonByText(host, 'اكتب سبب الصلاحية'))
+    expect(host.textContent).toContain('الصلاحية منتهية')
+    expect(post()?.disabled).toBe(false)
+    click(buttonByText(host, 'أضف ملاحظة'))
     const dialog = host.querySelector('[role="dialog"]')!
     type(dialog.querySelector('input'), 'تعويض')
     click(buttonByText(dialog, 'حفظ السبب'))
     expect(latest.lines[0]?.expiredReason).toBe('تعويض')
-    expect(post()?.disabled).toBe(false)
   })
 
   it('a delivery note that already has a receipt blocks, and says so', async () => {

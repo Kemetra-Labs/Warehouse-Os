@@ -6,7 +6,6 @@ import {
   isExpired,
   joinPending,
   joinProblem,
-  lacksExpiredReason,
   lineDiff,
   lineFromItem,
   patchLine,
@@ -127,19 +126,12 @@ describe('expiry and add rules', () => {
     expect(isExpired(line({ expiry: 'junk' }), '2026-10-12')).toBe(false)
   })
 
-  it('an expired batch needs a reason only when something was counted', () => {
-    const expired = line({ expiry: '2026-01' })
-    expect(lacksExpiredReason(expired, '2026-10-12')).toBe(true)
-    expect(lacksExpiredReason({ ...expired, expiredReason: 'تعويض' }, '2026-10-12')).toBe(false)
-    expect(lacksExpiredReason({ ...expired, countedQty: 0 }, '2026-10-12')).toBe(false)
-  })
-
-  it('canAddLine blocks an expired batch with no reason and an unreadable expiry', () => {
-    const today = '2026-10-12'
-    expect(canAddLine(line({ expiry: '2031-03' }), today)).toBe(true)
-    expect(canAddLine(line({ expiry: '2026-01' }), today)).toBe(false)
-    expect(canAddLine(line({ expiry: '2026-01', expiredReason: 'x' }), today)).toBe(true)
-    expect(canAddLine(line({ expiry: 'junk' }), today)).toBe(false)
+  it('canAddLine blocks only an unreadable expiry; an expired batch is never blocked', () => {
+    expect(canAddLine(line({ expiry: '2031-03' }))).toBe(true)
+    expect(canAddLine(line({ expiry: '2026-01' }))).toBe(true)
+    expect(canAddLine(line({ expiry: null }))).toBe(true)
+    expect(canAddLine(line({ expiry: '2026-01', expiredReason: 'x' }))).toBe(true)
+    expect(canAddLine(line({ expiry: 'junk' }))).toBe(false)
   })
 
   it('lineDiff is counted minus invoiced', () => {
@@ -159,31 +151,31 @@ describe('joinProblem / joinPending: when a line being filled in may join the re
   })
 
   it('a resolved line with an invoiced quantity and a readable expiry is ready', () => {
-    expect(joinProblem(ready(), day)).toBeNull()
+    expect(joinProblem(ready())).toBeNull()
   })
 
   it('batch and expiry are not required: posting accepts a line without them', () => {
-    expect(joinProblem(ready({ batchNo: null, expiry: null }), day)).toBeNull()
+    expect(joinProblem(ready({ batchNo: null, expiry: null }))).toBeNull()
   })
 
   it('a count that differs from the invoice is ready: the reason is asked for in the review', () => {
-    expect(joinProblem(ready({ countedQty: 3 }), day)).toBeNull()
-    expect(joinProblem(ready({ countedQty: 0 }), day)).toBeNull()
+    expect(joinProblem(ready({ countedQty: 3 }))).toBeNull()
+    expect(joinProblem(ready({ countedQty: 0 }))).toBeNull()
   })
 
   it.each([
     ['an unresolved GTIN', { itemCode: null }, 'اختار الصنف'],
     ['no invoiced quantity', { invoicedQty: 0 }, 'الكمية في الفاتورة'],
     ['an unreadable expiry', { expiry: '13/2031' }, 'الصلاحية'],
-    ['an expired batch with no reason', { expiry: '2026-01' }, 'السبب'],
   ])('%s stays open and says why', (_, over, hint) => {
-    const problem = joinProblem(ready(over), day)
+    const problem = joinProblem(ready(over))
     expect(problem).toContain(hint)
     expect(joinPending(newDraft(day), ready(over))).toBeNull()
   })
 
-  it('an expired batch with a reason is ready', () => {
-    expect(joinProblem(ready({ expiry: '2026-01', expiredReason: 'تعويض' }), day)).toBeNull()
+  it('an expired batch is ready, with or without a note', () => {
+    expect(joinProblem(ready({ expiry: '2026-01' }))).toBeNull()
+    expect(joinProblem(ready({ expiry: '2026-01', expiredReason: 'تعويض' }))).toBeNull()
   })
 
   it('joinPending returns a new draft with the line numbered last, and leaves the old one alone', () => {

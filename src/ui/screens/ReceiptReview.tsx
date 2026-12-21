@@ -270,7 +270,7 @@ export function ReceiptReview(props: ReceiptReviewProps) {
 
       <ReasonSheet
         open={reasonFor !== null}
-        title={reasonFor?.field === 'expiredReason' ? 'سبب الصلاحية المنتهية' : 'سبب الفرق'}
+        title={reasonFor?.field === 'expiredReason' ? 'ملاحظة الصلاحية' : 'سبب الفرق'}
         summary={reasonSummary(draft, reasonFor)}
         presets={reasonFor?.field === 'expiredReason' ? [] : DIFF_PRESETS}
         initial={reasonInitial(draft, reasonFor)}

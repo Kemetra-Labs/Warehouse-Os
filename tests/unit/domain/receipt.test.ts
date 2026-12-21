@@ -95,9 +95,10 @@ describe('validateForPost', () => {
     expect(codes(draft([line({ countedQty: 0, diffReason: 'لم يصل' })]))).toEqual([])
   })
 
-  it('needs a reason for an expiry before the business date', () => {
-    expect(codes(draft([line({ expiry: '2026-10-11' })]))).toEqual(['expired-reason'])
-    expect(codes(draft([line({ expiry: '2026-09' })]))).toEqual(['expired-reason'])
+  it('an expired batch never blocks posting; a note is optional', () => {
+    expect(codes(draft([line({ expiry: '2026-10-11' })]))).toEqual([])
+    expect(codes(draft([line({ expiry: '2026-09' })]))).toEqual([])
+    expect(codes(draft([line({ expiry: null })]))).toEqual([])
     expect(codes(draft([line({ expiry: '2026-09', expiredReason: 'مستلم بموافقة' })]))).toEqual([])
   })
 

@@ -74,11 +74,11 @@ function Notes({ line, item, businessDate, readOnly, actions }: RowInput) {
         <>
           <span className={styles.amber}>
             الصلاحية منتهية
-            {noteOf('expiredReason') ? ` · السبب: ${noteOf('expiredReason')}` : ''}
+            {noteOf('expiredReason') ? ` · ملاحظة: ${noteOf('expiredReason')}` : ''}
           </span>
           {readOnly ? null : (
             <Button onClick={() => actions.onReason(line.n, 'expiredReason')}>
-              {noteOf('expiredReason') ? 'تعديل سبب الصلاحية' : 'اكتب سبب الصلاحية المنتهية'}
+              {noteOf('expiredReason') ? 'تعديل الملاحظة' : 'أضف ملاحظة (اختياري)'}
             </Button>
           )}
         </>

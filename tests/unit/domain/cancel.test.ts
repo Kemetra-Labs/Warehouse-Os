@@ -156,7 +156,7 @@ describe('issue cancel', () => {
       itemCode: 'SCR-01',
       qty: 4,
       priceMinor: 1000,
-      batchNo: 'B1',
+      batchNo: null,
       reverses: 'b1-L1',
       source: { kind: 'issue', id: 'b1' },
     })

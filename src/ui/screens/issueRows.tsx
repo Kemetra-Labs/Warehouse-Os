@@ -1,6 +1,5 @@
-import { formatExpiry } from '../../domain/fieldInput'
 import { coverage, type CoverageRow, type IssueDraft } from '../../domain/issue'
-import { balanceOf, batchKey, type BatchRef, type StockView } from '../../domain/issueStock'
+import { balanceOf, type StockView } from '../../domain/issueStock'
 import type { IssuedLine, Item } from '../../domain/types'
 import { Bdi } from '../components/Bdi'
 import { Button } from '../components/Button'
@@ -15,7 +14,6 @@ export interface IssueRowActions {
   readonly onQty: (itemCode: string, qty: number) => void
   readonly onRemove: (itemCode: string) => void
   readonly onDropSubstitute: (forItemCode: string, subItemCode: string) => void
-  readonly onBatch: (n: number, batch: BatchRef) => void
 }
 
 export interface IssueRowsInput {
@@ -32,49 +30,6 @@ const sum = (lines: readonly IssuedLine[]): number => lines.reduce((s, l) => s +
 const hasText = (value: string | null): boolean => value !== null && value.trim() !== ''
 const reasonOf = (lines: readonly IssuedLine[]): string =>
   (lines.find((l) => hasText(l.negativeReason))?.negativeReason ?? '').trim()
-
-function BatchLine({ line, stock, onBatch }: LineProps) {
-  const batches = stock?.batches(line.itemCode) ?? []
-  const index = batches.findIndex((b) => batchKey(b) === batchKey(line))
-  const label = line.batchNo ?? 'من غير تشغيلة'
-  const expiry = line.expiry ? ` · ${formatExpiry(line.expiry)}` : ''
-  if (batches.length < 2 || onBatch === null) {
-    return (
-      <span className={styles.batch}>
-        {line.qty} من تشغيلة <Bdi>{label}</Bdi>
-        {expiry}
-      </span>
-    )
-  }
-  return (
-    <label className={styles.batch}>
-      <span>{line.qty} من تشغيلة</span>
-      <select
-        className={styles.select}
-        value={index}
-        aria-label={`تشغيلة السطر ${line.n}`}
-        onChange={(e) => {
-          const next = batches[Number(e.target.value)]
-          if (next) onBatch(line.n, { batchNo: next.batchNo, expiry: next.expiry })
-        }}
-      >
-        {index < 0 ? <option value={-1}>{label}</option> : null}
-        {batches.map((b, i) => (
-          <option key={batchKey(b)} value={i}>
-            {b.label}
-            {b.expiry ? ` · ${formatExpiry(b.expiry)}` : ''} · الرصيد {b.balance}
-          </option>
-        ))}
-      </select>
-    </label>
-  )
-}
-
-interface LineProps {
-  readonly line: IssuedLine
-  readonly stock: StockView | null
-  readonly onBatch: IssueRowActions['onBatch'] | null
-}
 
 interface ReasonProps {
   readonly itemCode: string
@@ -119,9 +74,6 @@ function RequestNotes({ row, item, direct, input }: RequestNotesProps) {
         <Bdi>{code}</Bdi>
         {balance !== null ? <> · الرصيد {balance}</> : null}
       </span>
-      {direct.map((l) => (
-        <BatchLine key={l.n} line={l} stock={stock} onBatch={actions?.onBatch ?? null} />
-      ))}
       {row.shortQty > 0 ? <span className={styles.amber}>ناقص {row.shortQty}</span> : null}
       <ReasonNote
         itemCode={code}
@@ -179,7 +131,7 @@ function requestRow(row: CoverageRow, input: IssueRowsInput): CountRow {
 }
 
 function substituteRows(row: CoverageRow, input: IssueRowsInput): CountRow[] {
-  const { draft, items, actions, stock, overdrawn } = input
+  const { draft, items, actions, overdrawn } = input
   const lines = draft.issued.filter((l) => l.forItemCode === row.itemCode)
   const codes = [...new Set(lines.map((l) => l.itemCode))]
   const target = items.find((i) => i.code === row.itemCode)
@@ -194,9 +146,6 @@ function substituteRows(row: CoverageRow, input: IssueRowsInput): CountRow[] {
           <span className={`${styles.sub} ${styles.marker}`}>
             بديل عن {sum(own)} {target ? target.nameAr : row.itemCode}
           </span>
-          {own.map((l) => (
-            <BatchLine key={l.n} line={l} stock={stock} onBatch={actions?.onBatch ?? null} />
-          ))}
           <ReasonNote
             itemCode={code}
             lines={own}

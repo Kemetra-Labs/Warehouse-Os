@@ -8,10 +8,9 @@ import {
   removeRequested,
   removeSubstitute,
   setItemReason,
-  setLineBatch,
   setRequestedQty,
 } from '../../../src/domain/issueEdit'
-import { allocateFefo, linesNeedingReason } from '../../../src/domain/issueStock'
+import { linesNeedingReason, takeQty } from '../../../src/domain/issueStock'
 import { draftOf, priced, stockOf } from '../../helpers/issueFixtures'
 
 const A = priced('AAA-01', 1000)
@@ -61,52 +60,31 @@ describe('aggregation per item (FR-041)', () => {
   })
 })
 
-describe('FEFO default batch (FR-046)', () => {
-  it('issues from the earliest-expiring batch first and stores it on the line', () => {
-    const draft = addRequested(draftOf(), A, 2, stock)
+describe('issuing by item and quantity (no batch)', () => {
+  it('issues one line per item with no batch or expiry', () => {
+    const draft = addRequested(draftOf(), A, 5, stock)
     expect(draft.issued).toEqual([
       {
         n: 1,
         itemCode: 'AAA-01',
-        qty: 2,
-        batchNo: 'OLD',
-        expiry: '2027-01',
+        qty: 5,
+        batchNo: null,
+        expiry: null,
         forItemCode: null,
         negativeReason: null,
       },
     ])
   })
 
-  it('spills into the next batch when the earliest one runs out', () => {
-    const draft = addRequested(draftOf(), A, 5, stock)
-    expect(draft.issued.map((l) => [l.batchNo, l.qty])).toEqual([
-      ['OLD', 3],
-      ['NEW', 2],
-    ])
+  it('caps at the item total across all its batches', () => {
+    const draft = addRequested(draftOf(), A, 20, stock)
+    expect(draft.issued.map((l) => l.qty)).toEqual([13])
   })
 
-  it('skips batches with no stock', () => {
-    const empty = stockOf([
-      { code: 'AAA-01', qty: 2, batchNo: 'OLD', expiry: '2027-01' },
-      { code: 'AAA-01', qty: 2, batchNo: 'OLD', expiry: '2027-01', issued: true },
-      { code: 'AAA-01', qty: 6, batchNo: 'NEW', expiry: '2029-06' },
-    ])
-    const draft = addRequested(draftOf(), A, 1, empty)
-    expect(draft.issued.map((l) => l.batchNo)).toEqual(['NEW'])
-  })
-
-  it('the user can change the batch of a line', () => {
-    const draft = addRequested(draftOf(), A, 2, stock)
-    const moved = setLineBatch(draft, 1, { batchNo: 'NEW', expiry: '2029-06' }, stock)
-    expect(moved.issued[0]).toMatchObject({ batchNo: 'NEW', expiry: '2029-06', qty: 2 })
-  })
-
-  it('allocateFefo caps at stock unless overflow is allowed', () => {
-    const batches = stock.batches('AAA-01')
-    expect(allocateFefo(batches, 20, false).reduce((s, p) => s + p.qty, 0)).toBe(13)
-    expect(allocateFefo(batches, 20, true).reduce((s, p) => s + p.qty, 0)).toBe(20)
-    expect(allocateFefo([], 2, true)).toEqual([{ batchNo: null, expiry: null, qty: 2 }])
-    expect(allocateFefo([], 2, false)).toEqual([])
+  it('takeQty caps at free stock unless overflow is allowed', () => {
+    expect(takeQty(13, 20, false)).toBe(13)
+    expect(takeQty(13, 20, true)).toBe(20)
+    expect(takeQty(0, 2, false)).toBe(0)
   })
 })
 
@@ -126,8 +104,8 @@ describe('a short item', () => {
       ['SUB-01', 2, 'AAA-01'],
     ])
     expect(draft.issued[1]).toMatchObject({
-      batchNo: 'S1',
-      expiry: '2028-01',
+      batchNo: null,
+      expiry: null,
       negativeReason: null,
     })
   })
@@ -152,7 +130,7 @@ describe('a short item', () => {
   it('lowering the requested quantity shrinks the issued lines', () => {
     let draft = addRequested(draftOf(), A, 5, stock)
     draft = setRequestedQty(draft, 'AAA-01', 2, stock)
-    expect(draft.issued.map((l) => [l.batchNo, l.qty])).toEqual([['OLD', 2]])
+    expect(draft.issued.map((l) => l.qty)).toEqual([2])
     expect(draft.requested[0]?.qty).toBe(2)
   })
 
@@ -184,16 +162,21 @@ describe('issuing beyond the balance', () => {
   it('setItemReason writes the reason on every line of the item', () => {
     let draft = addRequested(draftOf(), A, 5, stock)
     draft = setItemReason(draft, 'AAA-01', 'سبب')
-    expect(draft.issued.map((l) => l.negativeReason)).toEqual(['سبب', 'سبب'])
+    expect(draft.issued.map((l) => l.negativeReason)).toEqual(['سبب'])
   })
 })
 
-describe('the negative check sums per item and per batch', () => {
-  const line = (n: number, qty: number, batchNo: string, forItemCode: string | null = null) => ({
+describe('the negative check sums per item', () => {
+  const line = (
+    n: number,
+    qty: number,
+    itemCode = 'AAA-01',
+    forItemCode: string | null = null,
+  ) => ({
     n,
-    itemCode: 'AAA-01',
+    itemCode,
     qty,
-    batchNo,
+    batchNo: null,
     expiry: null,
     forItemCode,
     negativeReason: null,
@@ -204,24 +187,20 @@ describe('the negative check sums per item and per batch', () => {
   ])
   const flagged = (lines: ReturnType<typeof line>[]) => [...linesNeedingReason(lines, one)].sort()
 
-  it('two lines that are each within the balance but not together need a reason', () => {
-    expect(flagged([line(1, 4, 'B1'), line(2, 4, 'B1')])).toEqual([1, 2])
+  it('lines that fit the item total need no reason, whatever the batches', () => {
+    expect(flagged([line(1, 4), line(2, 4)])).toEqual([])
   })
 
-  it('lines in different batches that fit their batches need none', () => {
-    expect(flagged([line(1, 4, 'B1'), line(2, 4, 'B2')])).toEqual([])
-  })
-
-  it('one batch over its balance flags it even when the item as a whole has stock', () => {
-    expect(flagged([line(1, 7, 'B1')])).toEqual([1])
+  it('lines that together go beyond the item total all need a reason', () => {
+    expect(flagged([line(1, 6), line(2, 5)])).toEqual([1, 2])
   })
 
   it('a substitute serving two requested items counts against the substitute once', () => {
-    expect(flagged([line(1, 3, 'B1', 'X-1'), line(2, 3, 'B1', 'Y-1')])).toEqual([1, 2])
+    expect(flagged([line(1, 6, 'AAA-01', 'X-1'), line(2, 6, 'AAA-01', 'Y-1')])).toEqual([1, 2])
   })
 
-  it('a batch the ledger does not know has no stock', () => {
-    expect(flagged([line(1, 1, 'GHOST')])).toEqual([1])
+  it('an item the ledger does not know has no stock', () => {
+    expect(flagged([line(1, 1, 'GHOST-01')])).toEqual([1])
   })
 })
 

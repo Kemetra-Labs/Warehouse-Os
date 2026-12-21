@@ -1,6 +1,5 @@
 .sub,
-.amber,
-.batch {
+.amber {
   display: block;
   margin-block-start: 2px;
   color: var(--muted);
@@ -16,25 +15,6 @@
 .marker {
   color: var(--count-ink);
   font-weight: 800;
-}
-
-.batch {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.select {
-  min-block-size: var(--tap-min);
-  max-inline-size: 100%;
-  padding-inline: var(--space-2);
-  border: 1px solid var(--control-line);
-  border-radius: var(--radius-sm);
-  background: var(--panel-2);
-  color: var(--bone);
-  font-family: inherit;
-  font-size: var(--text-xs);
 }
 
 .controls {

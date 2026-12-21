@@ -389,40 +389,17 @@ describe('Issue: suggestions while typing', () => {
   })
 })
 
-describe('Issue: the batch of a line (FR-046)', () => {
-  const twoBatches = () => addRequested(draftOf({ rep: 'م', permits: [] }), TWO_01, 2, stock)
-  const select = () => host.querySelector('select')
-  const choose = (picker: HTMLSelectElement | null, value: string) =>
-    act(() => {
-      if (!picker) throw new Error('no batch picker')
-      picker.value = value
-      picker.dispatchEvent(new Event('change', { bubbles: true }))
-    })
-
-  it('defaults to the earliest-expiring batch and lets the user change it', async () => {
-    await mount(twoBatches())
-    const picker = select()
-    expect(picker).not.toBeNull()
-    expect(picker?.selectedOptions[0]?.textContent).toContain('T1')
-    expect(latest.issued[0]).toMatchObject({ batchNo: 'T1', expiry: '2027-01', qty: 2 })
-
-    choose(picker, '1')
-    expect(latest.issued[0]).toMatchObject({ batchNo: 'T2', expiry: '2029-01', qty: 2 })
-    expect(select()?.selectedOptions[0]?.textContent).toContain('T2')
+describe('Issue: lines are by item and quantity only', () => {
+  it('shows no batch picker, even for an item with several batches', async () => {
+    await mount(addRequested(draftOf({ rep: 'م', permits: [] }), TWO_01, 2, stock))
+    expect(host.querySelector('select')).toBeNull()
+    expect(latest.issued[0]).toMatchObject({ batchNo: null, expiry: null, qty: 2 })
   })
 
-  it('an item with one batch shows it as text, with nothing to choose', async () => {
-    await mount(shortDraft())
-    expect(select()).toBeNull()
-    expect(rowText(0)).toContain('N1')
-  })
-
-  it('moving more than a batch holds asks for a reason', async () => {
-    // 7 asked: 5 from T1 and 2 from T2. Moving the 5 into T2 puts 7 in a batch that holds 5.
+  it('an item spread over several batches can be issued up to its total', async () => {
     await mount(addRequested(draftOf({ rep: 'م', permits: [] }), TWO_01, 7, stock))
-    choose(host.querySelector('select'), '1')
-    expect(host.textContent).toContain('الصرف أكتر من الرصيد')
-    expect(post()?.disabled).toBe(true)
+    expect(host.textContent).not.toContain('الصرف أكتر من الرصيد')
+    expect(latest.issued.map((l) => l.qty)).toEqual([7])
   })
 })
 

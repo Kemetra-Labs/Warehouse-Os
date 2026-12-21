@@ -258,8 +258,8 @@ describe('stepHit: the next scan finishes the open line by itself', () => {
     expect(step.kind === 'busy' && step.problem).toContain('الكمية في الفاتورة')
   })
 
-  it('an unresolved GTIN, an unreadable expiry and an unexplained expired batch are all refused', () => {
-    for (const over of [{ itemCode: null }, { expiry: '13/2031' }, { expiry: '2026-01' }]) {
+  it('an unresolved GTIN and an unreadable expiry are refused', () => {
+    for (const over of [{ itemCode: null }, { expiry: '13/2031' }]) {
       expect(stepHit(newDraft(day), ready(over), hit(B)).kind).toBe('busy')
     }
   })

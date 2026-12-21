@@ -51,14 +51,14 @@ export interface ExpiredReasonProps {
   readonly onChange: (patch: Partial<ReceiptLine>) => void
 }
 
-/** The reason box an expired batch asks for; nothing while the batch is in date. */
+/** An optional note for an expired batch; nothing while the batch is in date. It never blocks. */
 export function ExpiredReason({ line, businessDate, onChange }: ExpiredReasonProps) {
   if (!isExpired(line, businessDate)) return null
   return (
-    <div className={styles.expired} role="alert">
-      <p>الصلاحية منتهية. اكتب السبب قبل ما السطر يتضاف.</p>
+    <div className={styles.expired} role="status">
+      <p>الصلاحية منتهية. تقدر تكتب ملاحظة لو حابب.</p>
       <ParsedField
-        label="سبب الصلاحية المنتهية"
+        label="ملاحظة الصلاحية (اختياري)"
         value={line.expiredReason}
         format={asText}
         parse={parseText}

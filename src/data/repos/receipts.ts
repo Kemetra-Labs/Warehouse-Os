@@ -1,7 +1,6 @@
 import {
   arrayUnion,
   collection,
-  deleteDoc,
   doc,
   getDoc,
   getDocFromServer,
@@ -59,18 +58,6 @@ export function subscribeReceipts(listener: Listener<ReceiptDoc>): Unsubscribe {
 export function saveDraft(id: string, draft: ReceiptDraft): Promise<void> {
   const { db } = getFirebase()
   return watchWrite(setDoc(doc(db, 'receipts', id), stripUndefined(toDraftDoc(draft))))
-}
-
-/** New draft with a UUID id. The id is returned at once; `written` settles on server ack. */
-export function createDraft(draft: ReceiptDraft): { id: string; written: Promise<void> } {
-  const id = crypto.randomUUID()
-  return { id, written: saveDraft(id, draft) }
-}
-
-/** Discards a draft. Rules allow a delete only while the status is draft. */
-export function deleteDraft(id: string): Promise<void> {
-  const { db } = getFirebase()
-  return deleteDoc(doc(db, 'receipts', id))
 }
 
 /**

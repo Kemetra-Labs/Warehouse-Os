@@ -85,16 +85,12 @@ export function isExpired(line: ReceiptLine, businessDate: string): boolean {
   return end !== null && end < businessDate
 }
 
-/** Same condition as `validateForPost`: an expired batch that was counted needs a reason. */
-export function lacksExpiredReason(line: ReceiptLine, businessDate: string): boolean {
-  const reason = line.expiredReason
-  const hasReason = reason !== null && reason.trim() !== ''
-  return isExpired(line, businessDate) && line.countedQty > 0 && !hasReason
-}
-
-/** A line may join the receipt once its expiry reads and an expired batch has its reason. */
-export function canAddLine(line: ReceiptLine, businessDate: string): boolean {
-  return !hasBadExpiry(line) && !lacksExpiredReason(line, businessDate)
+/**
+ * A line may join the receipt once its expiry (if any) reads. An expired batch is only flagged:
+ * expiry is recorded for invoices and the stock count, never a reason to block receiving.
+ */
+export function canAddLine(line: ReceiptLine): boolean {
+  return !hasBadExpiry(line)
 }
 
 /**
@@ -103,17 +99,16 @@ export function canAddLine(line: ReceiptLine, businessDate: string): boolean {
  * the review. Batch and expiry are not required (a line may be received without them), so a
  * missing one never blocks. This is the one rule behind every automatic join.
  */
-export function joinProblem(line: ReceiptLine, businessDate: string): string | null {
+export function joinProblem(line: ReceiptLine): string | null {
   if (line.itemCode === null) return 'اختار الصنف الأول'
   if (line.invoicedQty <= 0) return 'اكتب الكمية في الفاتورة'
   if (hasBadExpiry(line)) return 'تاريخ الصلاحية مش مفهوم'
-  if (lacksExpiredReason(line, businessDate)) return 'الصلاحية منتهية. اكتب السبب'
   return null
 }
 
 /** The draft with the open line on it, or null while the line is not ready to join. */
 export function joinPending(draft: ReceiptDraft, pending: ReceiptLine): ReceiptDraft | null {
-  return joinProblem(pending, draft.businessDate) === null ? addLine(draft, pending) : null
+  return joinProblem(pending) === null ? addLine(draft, pending) : null
 }
 
 /** Counted minus invoiced: negative is short, positive is over. */

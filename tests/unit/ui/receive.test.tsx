@@ -423,15 +423,12 @@ describe('Receive: line rules', () => {
     expect(pending()!.textContent).toContain('12.50')
   })
 
-  it('an expired batch warns and stays open until a reason is written, then it joins', async () => {
+  it('an expired batch warns but still joins; a note is optional', async () => {
     const card = await open()
     type(field('الكمية في الفاتورة', card), '1')
     type(field('الصلاحية', card), '01/2020')
     expect(pending()!.textContent).toContain('الصلاحية منتهية')
-    click(buttonByText(host, 'راجع واعتمد'))
-    expect(onReview).not.toHaveBeenCalled()
-    expect(latest.lines).toHaveLength(0)
-    type(field('سبب الصلاحية المنتهية', pending()!), 'تعويض عن صنف ناقص')
+    type(field('ملاحظة الصلاحية (اختياري)', pending()!), 'تعويض عن صنف ناقص')
     click(buttonByText(host, 'راجع واعتمد'))
     expect(latest.lines[0]?.expiredReason).toBe('تعويض عن صنف ناقص')
     expect(onReview).toHaveBeenCalledOnce()

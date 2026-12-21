@@ -1,6 +1,5 @@
 import {
   collection,
-  deleteDoc,
   doc,
   getDoc,
   getDocFromServer,
@@ -62,12 +61,6 @@ export function startIssueDraft(known: readonly { readonly number: number }[]): 
 export function saveIssueDraft(id: string, draft: IssueDraft): Promise<void> {
   const { db } = getFirebase()
   return watchWrite(setDoc(doc(db, 'issueBatches', id), stripUndefined(toDraftDoc(draft))))
-}
-
-/** Discards a draft. Rules allow a delete only while the status is draft. */
-export function deleteIssueDraft(id: string): Promise<void> {
-  const { db } = getFirebase()
-  return deleteDoc(doc(db, 'issueBatches', id))
 }
 
 /**

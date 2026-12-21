@@ -1,13 +1,5 @@
 import type { IssueDraft, RequestedLine } from './issue'
-import {
-  allocateFefo,
-  availableOf,
-  freeBatches,
-  linesNeedingReason,
-  type BatchPart,
-  type BatchRef,
-  type StockView,
-} from './issueStock'
+import { availableOf, linesNeedingReason, takeQty, type StockView } from './issueStock'
 import { coverage } from './issue'
 import { normalizeDigits } from './search'
 import type { IssuedLine, Item } from './types'
@@ -71,13 +63,14 @@ function finish(draft: IssueDraft, stock: StockView): IssueDraft {
 const reasonOf = (lines: readonly IssuedLine[], code: string): string | null =>
   lines.find((l) => l.itemCode === code && hasText(l.negativeReason))?.negativeReason ?? null
 
-function lineOf(code: string, forItemCode: string | null, part: BatchPart, reason: string | null) {
+/** Issue lines carry no batch: the store issues by item and quantity only. */
+function lineOf(code: string, forItemCode: string | null, qty: number, reason: string | null) {
   return {
     n: 0,
     itemCode: code,
-    qty: part.qty,
-    batchNo: part.batchNo,
-    expiry: part.expiry,
+    qty,
+    batchNo: null,
+    expiry: null,
     forItemCode,
     negativeReason: reason,
   }
@@ -85,8 +78,8 @@ function lineOf(code: string, forItemCode: string | null, part: BatchPart, reaso
 
 /**
  * Rebuilds the lines that issue a requested item from itself: what is requested, less what
- * substitutes cover, taken FEFO from the batches nothing else in the batch has claimed. An item
- * that already carries a negative reason may overflow its stock.
+ * substitutes cover, capped at the item's free stock. An item that already carries a negative
+ * reason may go beyond its stock.
  */
 function refillDirect(
   draft: IssueDraft,
@@ -100,9 +93,12 @@ function refillDirect(
 
   const covered = others.filter((l) => l.forItemCode === code).reduce((s, l) => s + l.qty, 0)
   const reason = forcedReason ?? reasonOf(draft.issued, code)
-  const free = freeBatches(stock, code, others)
-  const parts = allocateFefo(free, Math.max(0, request.qty - covered), reason !== null)
-  const direct = parts.map((p) => lineOf(code, null, p, reason))
+  const qty = takeQty(
+    availableOf(stock, code, others),
+    Math.max(0, request.qty - covered),
+    reason !== null,
+  )
+  const direct = qty > 0 ? [lineOf(code, null, qty, reason)] : []
   return finish({ ...draft, issued: [...others, ...direct] }, stock)
 }
 
@@ -155,10 +151,10 @@ export function addSubstitute(
   const row = coverage(draft).find((c) => c.itemCode === forItemCode)
   if (!row || !isWholeQty(qty) || subItemCode === forItemCode) return draft
   const wanted = Math.min(qty, row.shortQty)
-  const parts = allocateFefo(freeBatches(stock, subItemCode, draft.issued), wanted, false)
-  if (parts.length === 0) return draft
-  const lines = parts.map((p) => lineOf(subItemCode, forItemCode, p, null))
-  return refillDirect({ ...draft, issued: [...draft.issued, ...lines] }, forItemCode, stock)
+  const given = takeQty(availableOf(stock, subItemCode, draft.issued), wanted, false)
+  if (given === 0) return draft
+  const line = lineOf(subItemCode, forItemCode, given, null)
+  return refillDirect({ ...draft, issued: [...draft.issued, line] }, forItemCode, stock)
 }
 
 /** Takes a substitute back: its lines go and the requested item is short again. */
@@ -174,7 +170,7 @@ export function removeSubstitute(
   return refillDirect({ ...draft, issued }, forItemCode, stock)
 }
 
-/** Writes a reason on every line of an item (a line's overdraw is judged per item and batch). */
+/** Writes a reason on every line of an item (overdraw is judged per item). */
 export function setItemReason(draft: IssueDraft, itemCode: string, reason: string): IssueDraft {
   const text = reason.trim()
   const issued = draft.issued.map((l) =>
@@ -192,24 +188,6 @@ export function issueNegative(
 ): IssueDraft {
   if (reason.trim() === '') return draft
   return refillDirect(setItemReason(draft, itemCode, reason), itemCode, stock, reason.trim())
-}
-
-/** FR-046: the user moves a line to another batch of the same item. */
-export function setLineBatch(
-  draft: IssueDraft,
-  n: number,
-  batch: BatchRef,
-  stock: StockView,
-): IssueDraft {
-  const issued = draft.issued.map((l) =>
-    l.n === n ? { ...l, batchNo: batch.batchNo, expiry: batch.expiry } : l,
-  )
-  return pruneReasons({ ...draft, issued }, stock)
-}
-
-/** The stock of an item that this batch has not claimed yet: what a substitute can still take. */
-export function freeStock(draft: IssueDraft, itemCode: string, stock: StockView): number {
-  return availableOf(stock, itemCode, draft.issued)
 }
 
 /** No requests, no representative, no permits: nothing worth saving as a draft yet. */

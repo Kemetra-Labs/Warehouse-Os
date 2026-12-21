@@ -34,6 +34,8 @@ Built around this store's real rituals, not generic inventory: permit-batch issu
 
 - 97 items (verified from the workbook on 2026-10-12) in 7 categories: شرائح تشريحية 30، مسامير تثبيت 20، شرائح عامة ومقاسات 20، مسامير نخاعية وديناميكية 13، مثبتات خارجية 6، أسلاك ودبابيس 6، أصناف أخرى 2. Only 47 items have a GTIN recorded. The item's page number (رقم الصفحة) is its serial 1–97. Item codes look like `NAL-04`, `SCR-01`, `PLA-28`, `PLG-04`, `FIX-01`, `WIR-01`.
 - Movement types: إضافة، صرف، مرتجع، تسوية.
+- Issuing is by item and quantity only: no batch is chosen or recorded on an issue, and there is no earliest-expiry-first rule. Balances are kept per item. (Decided 2026-12-21.)
+- Batch and expiry are optional and recorded at receiving only, for the receipt document, invoices and the stock count. An expired batch is flagged, never blocked; a note is optional. (Decided 2026-12-21.)
 - Draft, then post (اعتماد). Issuing beyond the balance is allowed with a confirmation and a reason; the item then appears under pending settlements (تسويات معلّقة).
 - Phases: (1) daily operations (import, items, receiving, issuing, returns and adjustments, receipt and issue documents, Excel paste rows, offline, backup); (2) official prints (monthly movement report, item ID cards, dashboard, expiry alerts); (3) stock count (shortages, surpluses, remaining).
 - Out of scope: multiple users or roles, patient data, app-store distribution.

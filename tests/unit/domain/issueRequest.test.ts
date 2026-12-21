@@ -48,7 +48,7 @@ describe('joinRequest: a ready line joins the batch', () => {
   it('adds the requested line and issues it from stock', () => {
     const joined = joinRequest(empty(), open(SCR, 3), stock)
     expect(joined?.requested).toEqual([{ itemCode: 'SCR-01', qty: 3, priceMinor: 120_000 }])
-    expect(joined?.issued.map((l) => [l.itemCode, l.qty, l.batchNo])).toEqual([['SCR-01', 3, 'S1']])
+    expect(joined?.issued.map((l) => [l.itemCode, l.qty, l.batchNo])).toEqual([['SCR-01', 3, null]])
   })
 
   it('a second permit of the same item adds to the one line (FR-041)', () => {

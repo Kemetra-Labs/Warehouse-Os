@@ -177,7 +177,7 @@ function settle(
   if (blocked !== null) return { problem: blocked }
   const joined = joinPending(draft, pending)
   if (joined) return { draft: joined, joined: true }
-  return { problem: joinProblem(pending, draft.businessDate) ?? '' }
+  return { problem: joinProblem(pending) ?? '' }
 }
 
 /**

@@ -27,7 +27,6 @@ export type IssueCode =
   | 'counted-qty'
   | 'diff-reason'
   | 'bad-expiry'
-  | 'expired-reason'
   | 'bad-date'
   | 'future-date'
   | 'duplicate-delivery'
@@ -220,7 +219,7 @@ function hasText(value: string | null): boolean {
   return value !== null && value.trim() !== ''
 }
 
-function lineIssues(line: ReceiptLine, businessDate: string): ReceiptIssue[] {
+function lineIssues(line: ReceiptLine): ReceiptIssue[] {
   const out: ReceiptIssue[] = []
   const add = (code: IssueCode, message: string): void => {
     out.push({ code, message, line: line.n })
@@ -235,9 +234,6 @@ function lineIssues(line: ReceiptLine, businessDate: string): ReceiptIssue[] {
   if (line.expiry !== null && line.expiry !== '') {
     const end = expiryEndDay(line.expiry)
     if (end === null) add('bad-expiry', `${at}: تاريخ الصلاحية مش مفهوم`)
-    else if (end < businessDate && line.countedQty > 0 && !hasText(line.expiredReason)) {
-      add('expired-reason', `${at}: الصلاحية منتهية. اكتب السبب`)
-    }
   }
   return out
 }
@@ -265,10 +261,7 @@ export function validateForPost(draft: ReceiptDraft, ctx: ValidationContext): Re
   if (draft.lines.length === 0) {
     return [{ code: 'no-lines', message: 'الاستلام فاضي. ضيف سطر واحد على الأقل' }]
   }
-  return [
-    ...headerIssues(draft, ctx),
-    ...draft.lines.flatMap((l) => lineIssues(l, draft.businessDate)),
-  ]
+  return [...headerIssues(draft, ctx), ...draft.lines.flatMap((l) => lineIssues(l))]
 }
 
 function noteOf(line: ReceiptLine): string | null {

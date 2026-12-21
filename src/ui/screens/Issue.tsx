@@ -15,7 +15,6 @@ import {
   removeRequested,
   removeSubstitute,
   setItemReason,
-  setLineBatch,
   setRequestedQty,
 } from '../../domain/issueEdit'
 import { availableOf, balanceOf, linesNeedingReason, type StockView } from '../../domain/issueStock'
@@ -148,7 +147,6 @@ export function Issue(props: IssueProps) {
     onQty: (code, qty) => edit(setRequestedQty(draft, code, qty, stock)),
     onRemove: (code) => edit(removeRequested(draft, code)),
     onDropSubstitute: (forCode, subCode) => edit(removeSubstitute(draft, forCode, subCode, stock)),
-    onBatch: (n, batch) => edit(setLineBatch(draft, n, batch, stock)),
   }
   const rows = buildIssueRows({
     draft,

@@ -104,19 +104,6 @@ describe('a negative issue needs a reason (FR-044)', () => {
     expect(codes(split)).toEqual(['negative-reason'])
   })
 
-  it('sums per batch: the item has stock, but not in the batch the lines use', () => {
-    const twoBatches = stockOf([
-      { code: 'AAA-01', qty: 3, batchNo: 'B1', expiry: '2028-01' },
-      { code: 'AAA-01', qty: 9, batchNo: 'B2', expiry: '2029-01' },
-    ])
-    const d = addRequested(draftOf(), A, 5, twoBatches)
-    const line = d.issued[0]!
-    const only = { ...d, issued: [{ ...line, batchNo: 'B1', expiry: '2028-01', qty: 5 }] }
-    expect(validateForPost(only, { today: TODAY, stock: twoBatches }).map((p) => p.code)).toEqual([
-      'negative-reason',
-    ])
-  })
-
   it('a substitute that also serves a second item can pass line by line and still go negative', () => {
     const tight = stockOf([
       { code: 'AAA-01', qty: 0 },
@@ -187,7 +174,7 @@ describe('toMovements', () => {
     return addSubstitute(d, 'AAA-01', 'SUB-01', 2, stock)
   }
 
-  it('writes one صرف per issued line with the batch reference and the substitute link', () => {
+  it('writes one صرف per issued line with no batch and the substitute link', () => {
     const moves = toMovements(posted(), postCtx)
     expect(moves.map((m) => m.id)).toEqual(['b1-L1', 'b1-L2', 'b1-L3'])
     const [b, a, sub] = moves
@@ -202,7 +189,7 @@ describe('toMovements', () => {
       createdBy: 'owner',
       deviceId: 'dev',
     })
-    expect(a?.data).toMatchObject({ itemCode: 'AAA-01', qty: 4, batchNo: 'B1', expiry: '2028-01' })
+    expect(a?.data).toMatchObject({ itemCode: 'AAA-01', qty: 4, batchNo: null, expiry: null })
     expect(sub?.data).toMatchObject({
       itemCode: 'SUB-01',
       qty: 2,

@@ -179,7 +179,7 @@ export function useReceiveFlow(input: ReceiveFlowInput): ReceiveFlow {
     if (line) onChange(patchLine(draft, target.n, resolveLine(line, item)))
   }
 
-  const problem = pending ? (blocked ?? joinProblem(pending, draft.businessDate)) : null
+  const problem = pending ? (blocked ?? joinProblem(pending)) : null
 
   return {
     pending,
