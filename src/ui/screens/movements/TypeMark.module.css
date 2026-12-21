@@ -1,0 +1,50 @@
+.mark {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-weight: 800;
+}
+
+/* A filled badge with an ink-on-fill glyph, like the status badge. تسوية is hollow: a correction,
+   not a flow of stock. */
+.badge {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  inline-size: 24px;
+  block-size: 24px;
+  border-radius: var(--radius-sm);
+  color: var(--ink-on-fill);
+}
+
+.badge svg {
+  inline-size: 16px;
+  block-size: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.mark[data-type='add'] .badge {
+  background: var(--ok);
+}
+
+.mark[data-type='issue'] .badge {
+  background: var(--count);
+}
+
+.mark[data-type='return'] .badge {
+  background: var(--attn);
+}
+
+.mark[data-type='adjust'] .badge {
+  background: transparent;
+  box-shadow: inset 0 0 0 2px var(--control-line);
+  color: var(--bone);
+}
+
+.label {
+  white-space: nowrap;
+}
