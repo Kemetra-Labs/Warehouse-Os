@@ -1,55 +1,129 @@
-import { NavLink, Outlet, useNavigate } from 'react-router'
+import { useState } from 'react'
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router'
 import { useSyncState } from '../data/sync'
+import { BottomSheet } from '../ui/components/BottomSheet'
 import { SyncPill } from '../ui/components/SyncPill'
-import { HOSPITAL_NAME, NAV_ITEMS, STORE_NAME, type NavIcon } from './nav'
+import {
+  HOSPITAL_NAME,
+  isTaskPath,
+  NAV_ITEMS,
+  QUICK_ACTIONS,
+  STORE_NAME,
+  type NavIcon,
+  type NavItem,
+} from './nav'
 import styles from './Shell.module.css'
+import { useOnline } from './useOnline'
 
 /** One stroke weight (2) for every icon, as in the status-board mock. */
 const ICONS: Readonly<Record<NavIcon, string>> = {
   home: 'M4 11l8-6 8 6v8H4z',
   items: 'M5 6h14M5 12h14M5 18h9',
   movements: 'M7 4v16M7 20l-3-3M7 20l3-3M17 20V4M17 4l-3 3M17 4l3 3',
-  exports: 'M6 3h9l4 4v14H6zM15 3v4h4',
+  more: 'M5 12h.01M12 12h.01M19 12h.01',
+  receive: 'M12 4v12M6 10l6 6 6-6M4 20h16',
+  issue: 'M12 20V8M6 14l6-6 6 6M4 4h16',
 }
 
-function NavGlyph({ icon }: { readonly icon: NavIcon }) {
+const PLUS = 'M12 5v14M5 12h14'
+
+function NavGlyph({ icon, className }: { readonly icon: NavIcon; readonly className?: string }) {
   return (
-    <svg viewBox="0 0 24 24" className={styles.icon} aria-hidden="true" focusable="false">
+    <svg
+      viewBox="0 0 24 24"
+      className={className ?? styles.icon}
+      aria-hidden="true"
+      focusable="false"
+    >
       <path d={ICONS[icon]} />
     </svg>
   )
 }
 
-/** Station bar (store, hospital, sync state), routed content, bottom navigation. */
+function Tab({ item }: { readonly item: NavItem }) {
+  return (
+    <NavLink
+      to={item.to}
+      end={item.end}
+      className={({ isActive }) => `${styles.link} ${isActive ? styles.active : ''}`}
+    >
+      <NavGlyph icon={item.icon} />
+      {item.label}
+    </NavLink>
+  )
+}
+
+/**
+ * Station bar (store, hospital, sync state), routed content, and the navigation: a bottom bar
+ * with a centre + on a phone, a side rail with the two jobs in it on a wide screen. A receipt or
+ * an issue in progress hides the navigation and gets the whole screen.
+ */
 export function Shell() {
   const sync = useSyncState()
+  const online = useOnline()
   const navigate = useNavigate()
+  const { pathname } = useLocation()
+  const [sheetOpen, setSheetOpen] = useState(false)
+  const task = isTaskPath(pathname)
+  const [start, end] = [NAV_ITEMS.slice(0, 2), NAV_ITEMS.slice(2)]
 
   return (
-    <div className={styles.shell}>
+    <div className={styles.shell} data-task={task ? 'true' : undefined}>
       <header className={styles.header}>
         <div className={styles.names}>
           <b className={styles.store}>{STORE_NAME}</b>
           <small className={styles.hospital}>{HOSPITAL_NAME}</small>
         </div>
-        <SyncPill state={sync} onRetry={() => void navigate('/unsent')} />
+        <SyncPill state={sync} online={online} onOpen={() => void navigate('/unsent')} />
       </header>
-      <div className={styles.content}>
+      <main className={styles.content}>
         <Outlet />
-      </div>
-      <nav className={styles.nav} aria-label="التنقل الرئيسي">
-        {NAV_ITEMS.map((item) => (
-          <NavLink
-            key={item.to}
-            to={item.to}
-            end={item.end}
-            className={({ isActive }) => `${styles.link} ${isActive ? styles.active : ''}`}
+      </main>
+      {task ? null : (
+        <nav className={styles.nav} aria-label="التنقل الرئيسي">
+          {start.map((item) => (
+            <Tab key={item.to} item={item} />
+          ))}
+          <button
+            type="button"
+            className={styles.fab}
+            aria-label="عملية جديدة: استلام أو صرف"
+            aria-haspopup="dialog"
+            aria-expanded={sheetOpen}
+            onClick={() => setSheetOpen(true)}
           >
-            <NavGlyph icon={item.icon} />
-            {item.label}
-          </NavLink>
-        ))}
-      </nav>
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d={PLUS} />
+            </svg>
+          </button>
+          {end.map((item) => (
+            <Tab key={item.to} item={item} />
+          ))}
+          <div className={styles.railActions} role="group" aria-label="عملية جديدة">
+            {QUICK_ACTIONS.map((a) => (
+              <Link key={a.to} to={a.to} className={styles.railAction}>
+                <NavGlyph icon={a.icon} />
+                {a.label}
+              </Link>
+            ))}
+          </div>
+        </nav>
+      )}
+      <BottomSheet open={sheetOpen} title="عملية جديدة" onClose={() => setSheetOpen(false)}>
+        <div className={styles.sheetActions}>
+          {QUICK_ACTIONS.map((a, i) => (
+            <Link
+              key={a.to}
+              to={a.to}
+              className={`${styles.sheetAction} ${i === 0 ? styles.sheetPrimary : ''}`}
+              onClick={() => setSheetOpen(false)}
+            >
+              <NavGlyph icon={a.icon} className={styles.sheetIcon} />
+              {a.label}
+            </Link>
+          ))}
+        </div>
+      </BottomSheet>
     </div>
   )
 }

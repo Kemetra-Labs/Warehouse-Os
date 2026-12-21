@@ -1,4 +1,3 @@
-import { Link } from 'react-router'
 import { useData } from '../../data/DataProvider'
 import { backupReminder } from '../../domain/backupReminder'
 import { useNow } from '../useNow'
@@ -26,12 +25,6 @@ export default function Exports() {
       ) : (
         <p className={styles.note}>جاري التحميل...</p>
       )}
-      <p className={styles.note}>
-        <Link to="/import">استيراد ملف الإكسيل ومطابقة الأرصدة وأكواد الهيئة</Link>
-      </p>
-      <p className={styles.note}>
-        <Link to="/settings">إعدادات المخزن</Link>
-      </p>
     </div>
   )
 }

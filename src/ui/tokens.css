@@ -1,5 +1,10 @@
-/* Design tokens: the nursing-station status board (dark only). Logical properties only.
-   Ground, panels and bone text; four state fills, each with a lighter "ink" for text on dark. */
+/* Design tokens: the nursing-station status board. Logical properties only.
+   Ground, panels and bone text; four state fills, each with a lighter "ink" for text on dark.
+   Three palettes, chosen by the screen and never by a system colour preference:
+   - the dark "station" board on a phone (the default, below);
+   - a light board on a wide screen (min-width 900px: the laptop used for reports);
+   - a print board (white paper, dark ink).
+   Every palette keeps the token names, so a screen never knows which one it is on. */
 :root {
   color-scheme: dark;
 
@@ -49,6 +54,9 @@
   --bar-inset: max(0px, calc((100% - var(--column)) / 2));
   --tap-min: 44px;
   --tap-main: 64px;
+  --tap-nav: 48px; /* the navigation's own targets, a little larger than the floor */
+  --rail-width: 0px; /* the side navigation rail; zero on a phone, where the nav is a bottom bar */
+  --fab-size: 56px; /* the centre + in the bottom bar */
 
   /* Type scale (minimum 12px; the numerals are the loud part) */
   --font-family: 'Almarai', system-ui, sans-serif;
@@ -93,6 +101,91 @@
   --ease-decelerate: cubic-bezier(0, 0, 0, 1);
   --ease-emphasized-decelerate: cubic-bezier(0.05, 0.7, 0.1, 1);
   --ease-accelerate: cubic-bezier(0.3, 0, 1, 1);
+}
+
+/* The wide-screen board (a laptop, for reports): light, and the column widens beside a side rail.
+   The fixed bars that every screen uses (--bar-inset) stay clear of the rail on both sides, and
+   --nav-height is zero because the navigation is no longer at the bottom. */
+@media screen and (min-width: 900px) {
+  :root {
+    color-scheme: light;
+
+    --ground: #eef3f3;
+    --panel: #ffffff;
+    --panel-2: #e3ecec;
+    --bone: #0e2a30; /* the text colour: dark on a light board */
+    --muted: #4b6569;
+    --hair: rgba(14, 42, 48, 0.16);
+    --control-line: #6b8b90;
+
+    --ok: #127552;
+    --short: #c22a31;
+    --attn: #8f5400;
+    --count: #1c5fc2;
+    --ink-on-fill: #ffffff;
+
+    --ok-ink: #0d6b4a;
+    --short-ink: #b3232a;
+    --count-ink: #1a58b5;
+
+    --seal: #9b7ff0;
+
+    --tint-miss: #fbe5e6;
+    --tint-amber: #f9eed6;
+    --tint-marker: #dde9fa;
+    --tint-neutral: #e3ecec;
+    --amber-line: #8f5400;
+    --disabled-bg: #e3e9ea;
+    --disabled-ink: #4b6569;
+    --scrim: rgba(14, 42, 48, 0.42);
+    --shadow-sheet: 0 -8px 28px rgba(14, 42, 48, 0.22);
+
+    --nav-height: 0px;
+    --rail-width: 104px;
+    --column: 1200px;
+    --bar-inset: max(var(--rail-width), calc((100% - var(--column)) / 2));
+  }
+}
+
+/* Paper: white, dark ink, no navigation. The official documents have their own printouts; this
+   is for a screen printed as it is (a list, a card). */
+@media print {
+  :root {
+    color-scheme: light;
+
+    --ground: #ffffff;
+    --panel: #ffffff;
+    --panel-2: #e3ecec;
+    --bone: #000000;
+    --muted: #4b6569;
+    --hair: rgba(0, 0, 0, 0.2);
+    --control-line: #6b8b90;
+
+    --ok: #127552;
+    --short: #c22a31;
+    --attn: #8f5400;
+    --count: #1c5fc2;
+    --ink-on-fill: #ffffff;
+
+    --ok-ink: #0d6b4a;
+    --short-ink: #b3232a;
+    --count-ink: #1a58b5;
+
+    --seal: #9b7ff0;
+
+    --tint-miss: #fbe5e6;
+    --tint-amber: #f9eed6;
+    --tint-marker: #dde9fa;
+    --tint-neutral: #e3ecec;
+    --amber-line: #8f5400;
+    --disabled-bg: #e3e9ea;
+    --disabled-ink: #4b6569;
+
+    --nav-height: 0px;
+    --rail-width: 0px;
+    --column: 100%;
+    --bar-inset: 0px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

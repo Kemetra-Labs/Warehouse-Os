@@ -127,11 +127,6 @@
   list-style: none;
 }
 
-.foot {
-  margin: var(--space-3) 0 0;
-  font-size: var(--text-sm);
-}
-
 /* The one primary: add an item, reversed, in the thumb zone above the navigation. */
 .actions {
   position: fixed;

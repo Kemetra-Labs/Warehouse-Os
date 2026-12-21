@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useData } from '../../data/DataProvider'
+import type { InvalidDoc } from '../../data/repos/shared'
 import { retryOutboxEntry } from '../../data/repos/unsent'
 import { syncStore, useSyncState } from '../../data/sync'
 import { describeUnsent, sortUnsent, type UnsentView } from '../../data/unsent'
@@ -123,9 +124,48 @@ function Card({ primary, view, note, onRetry, onExport }: CardProps) {
   )
 }
 
+/** Plain names for the collections a stored document can come from. */
+const COLLECTIONS: Readonly<Record<string, string>> = {
+  items: 'الأصناف',
+  entries: 'المستندات المعتمدة',
+  drafts: 'المسودات',
+  settings: 'الإعدادات',
+}
+
+/**
+ * Stored documents the app could not read. They stay on the server untouched; listing them is
+ * how they are never dropped silently.
+ */
+export function UnreadableDocs({ docs }: { readonly docs: readonly InvalidDoc[] }) {
+  if (docs.length === 0) return null
+  return (
+    <section className={styles.unreadable} aria-labelledby="unreadable-title">
+      <h2 id="unreadable-title" className={styles.name}>
+        مستندات متخزنة ما قدرناش نقراها ({docs.length})
+      </h2>
+      <p className={styles.muted}>
+        دي على السيرفر زي ما هي ومحدش مسحها، بس الأبلكيشن مش فاهم بياناتها. ابعت الكود والرسالة للي
+        بيظبط الأبلكيشن.
+      </p>
+      <ul className={styles.list} aria-label="المستندات اللي ما اتقرتش">
+        {docs.map((d) => (
+          <li key={`${d.collection}/${d.id}`} className={styles.invalid}>
+            <p className={styles.meta}>
+              {COLLECTIONS[d.collection] ?? d.collection} · <Bdi>{d.id}</Bdi>
+            </p>
+            <p className={styles.error}>
+              <Bdi>{d.message}</Bdi>
+            </p>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
 /** The documents the server has not accepted yet: nothing here is ever discarded (R12). */
 export default function Unsent() {
-  const { outbox, items } = useData()
+  const { outbox, items, invalidDocs } = useData()
   const { entries, loaded } = useOutboxEntries(outbox)
   const [notes, setNotes] = useState<Notes>({})
   const [exportError, setExportError] = useState(false)
@@ -158,7 +198,7 @@ export default function Unsent() {
   return (
     <section className={styles.screen} aria-labelledby="unsent-title">
       <h1 id="unsent-title" className={styles.title}>
-        مستندات لم تُرسل
+        المستندات اللي ما اتبعتتش
       </h1>
       <p className={styles.note}>
         المستندات اللي اتعتمدت على الجهاز ده ولسه السيرفر ما قبلهاش. بياناتها محفوظة هنا ومفيش حاجة
@@ -175,7 +215,7 @@ export default function Unsent() {
           مفيش حاجة متعلّقة. كل المستندات اتبعتت.
         </p>
       ) : null}
-      <ul className={styles.list} aria-label="المستندات اللي لم تُرسل">
+      <ul className={styles.list} aria-label="المستندات اللي ما اتبعتتش">
         {views.map((v) => (
           <li key={v.id}>
             <Card
@@ -194,6 +234,7 @@ export default function Unsent() {
         </p>
       ) : null}
       {views.length > 1 ? <Button onClick={() => download(views)}>تصدير الكل لإكسيل</Button> : null}
+      <UnreadableDocs docs={invalidDocs} />
     </section>
   )
 }

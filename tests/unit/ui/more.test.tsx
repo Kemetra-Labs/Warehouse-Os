@@ -1,0 +1,114 @@
+import { act, type ReactElement } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { MemoryRouter } from 'react-router'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { Tile } from '../../../src/ui/screens/HomeTile'
+import { More } from '../../../src/ui/screens/More'
+import { UnreadableDocs } from '../../../src/ui/screens/Unsent'
+import { flush } from '../../helpers/dom'
+
+;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
+const mocks = vi.hoisted(() => {
+  const state = { entries: [] as unknown[] }
+  const data = {
+    outbox: {
+      list: () => Promise.resolve(state.entries),
+      subscribe: () => () => undefined,
+    },
+  }
+  return { state, data }
+})
+
+vi.mock('../../../src/data/DataProvider', () => ({ useData: () => mocks.data }))
+
+let host: HTMLDivElement
+let root: Root
+
+beforeEach(() => {
+  mocks.state.entries = []
+  host = document.createElement('div')
+  document.body.append(host)
+  root = createRoot(host)
+})
+
+afterEach(() => {
+  act(() => root.unmount())
+  host.remove()
+})
+
+async function mount(el: ReactElement): Promise<void> {
+  await act(async () => root.render(<MemoryRouter>{el}</MemoryRouter>))
+  await flush()
+}
+
+const links = (): string[][] =>
+  [...host.querySelectorAll('a')].map((a) => [
+    a.getAttribute('href') ?? '',
+    a.querySelector('span span')?.textContent ?? '',
+  ])
+
+describe('More', () => {
+  it('gathers exports, import, settings, unsent and a new item', async () => {
+    await mount(<More />)
+    expect(host.querySelector('h1')?.textContent).toBe('المزيد')
+    expect(links()).toEqual([
+      ['/exports', 'التصدير والطباعة'],
+      ['/import', 'الاستيراد'],
+      ['/settings', 'الإعدادات'],
+      ['/unsent', 'المستندات اللي ما اتبعتتش'],
+      ['/items/new', 'صنف جديد'],
+    ])
+    expect(host.querySelector('[data-testid="unsent-count"]')).toBeNull()
+  })
+
+  it('counts the documents in the outbox on the unsent row', async () => {
+    mocks.state.entries = [{ id: 'a' }, { id: 'b' }]
+    await mount(<More />)
+    expect(host.querySelector('[data-testid="unsent-count"]')?.textContent).toBe('2')
+    const unsent = host.querySelector('a[href="/unsent"]')
+    expect(unsent?.getAttribute('aria-label')).toBe('المستندات اللي ما اتبعتتش: 2 مستند')
+  })
+})
+
+describe('UnreadableDocs', () => {
+  it('lists each unreadable stored document with its collection, id and message', async () => {
+    await mount(
+      <UnreadableDocs
+        docs={[
+          { collection: 'entries', id: 'rcv-7', message: 'movements.0.qty: expected number' },
+          { collection: 'odd', id: 'x', message: 'bad' },
+        ]}
+      />,
+    )
+    expect(host.querySelector('h2')?.textContent).toContain('ما قدرناش نقراها (2)')
+    const rows = [...host.querySelectorAll('li')].map((li) => li.textContent)
+    expect(rows[0]).toContain('المستندات المعتمدة')
+    expect(rows[0]).toContain('rcv-7')
+    expect(rows[0]).toContain('movements.0.qty: expected number')
+    expect(rows[1]).toContain('odd')
+    expect(host.querySelector('bdi')?.getAttribute('dir')).toBe('ltr')
+  })
+
+  it('shows nothing when every document reads', async () => {
+    await mount(<UnreadableDocs docs={[]} />)
+    expect(host.textContent).toBe('')
+  })
+})
+
+describe('Home tile', () => {
+  it('opens its filtered list, filled when non-zero and hollow at zero', async () => {
+    await mount(
+      <>
+        <Tile value={3} label="نافد" tone="short" glyph="M4 4l8 8" to="/items?filter=out" />
+        <Tile value={0} label="تحتاج طلب" tone="attn" glyph="M8 3v6" to="/items?filter=reorder" />
+      </>,
+    )
+    const [out, reorder] = [...host.querySelectorAll('a')]
+    expect(out?.getAttribute('href')).toBe('/items?filter=out')
+    expect(out?.getAttribute('aria-label')).toBe('نافد: 3، افتح القايمة')
+    expect(out?.className).toContain('short')
+    expect(reorder?.getAttribute('href')).toBe('/items?filter=reorder')
+    expect(reorder?.className).toContain('hollow')
+  })
+})

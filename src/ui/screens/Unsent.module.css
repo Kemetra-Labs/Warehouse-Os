@@ -161,3 +161,30 @@
   overflow: hidden;
   clip-path: inset(50%);
 }
+
+/* Stored documents that could not be read: their own section, amber-edged panels with the
+   collection, the id and the reader's message. */
+.unreadable {
+  display: grid;
+  gap: var(--space-2);
+  margin-block-start: var(--space-4);
+}
+
+.invalid {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-3);
+  border: 2px solid var(--amber-line);
+  border-radius: var(--radius-md);
+  background: var(--tint-amber);
+}
+
+.invalid .meta {
+  color: var(--bone);
+  font-weight: 700;
+}
+
+.invalid .error {
+  margin: 0;
+  color: var(--bone);
+}
