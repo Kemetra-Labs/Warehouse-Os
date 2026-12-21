@@ -111,15 +111,21 @@ interface ConfirmProps {
   readonly open: boolean
   readonly draft: IssueDraft
   readonly totals: BatchTotals
+  /** True from the first tap until the post settles: the buttons are off, so it posts once. */
+  readonly busy: boolean
   readonly onConfirm: () => void
   readonly onClose: () => void
 }
 
 /** Posting cannot be undone: the sheet says what is about to leave before the one tap that posts. */
-function ConfirmSheet({ open, draft, totals, onConfirm, onClose }: ConfirmProps) {
+function ConfirmSheet({ open, draft, totals, busy, onConfirm, onClose }: ConfirmProps) {
   const c = batchCounts(draft)
   return (
-    <BottomSheet open={open} title={`اعتماد دفعة ${draft.number}`} onClose={onClose}>
+    <BottomSheet
+      open={open}
+      title={`اعتماد دفعة ${draft.number}`}
+      onClose={() => (busy ? undefined : onClose())}
+    >
       <div className={styles.confirm}>
         <p className={styles.restate} data-testid="confirm-summary">
           <b>{c.items}</b> صنف · <b>{c.pieces}</b> قطعة · بقيمة{' '}
@@ -130,10 +136,12 @@ function ConfirmSheet({ open, draft, totals, onConfirm, onClose }: ConfirmProps)
           بعد الاعتماد الدفعة مش هتتعدّل. لو طلع فيها غلط، إلغاؤها بيعمل حركات عكسية والأصلية بتفضل
           ظاهرة.
         </p>
-        <Button variant="seal" onClick={onConfirm}>
-          أيوه، اعتمد الدفعة
+        <Button variant="seal" onClick={onConfirm} disabled={busy}>
+          {busy ? 'جاري الاعتماد...' : 'أيوه، اعتمد الدفعة'}
         </Button>
-        <Button onClick={onClose}>لسه، ارجع</Button>
+        <Button onClick={onClose} disabled={busy}>
+          لسه، ارجع
+        </Button>
       </div>
     </BottomSheet>
   )
@@ -146,7 +154,8 @@ export interface IssueReviewProps extends IssueRecordProps {
   readonly errors: readonly string[]
   readonly posting: boolean
   readonly onBack: () => void
-  readonly onPost: () => void
+  /** Settles when the post has been queued or refused. */
+  readonly onPost: () => Promise<void>
 }
 
 /**
@@ -156,6 +165,9 @@ export interface IssueReviewProps extends IssueRecordProps {
 export function IssueReview(props: IssueReviewProps) {
   const { draft, totals, problems, errors, posting, onBack, onPost } = props
   const [confirming, setConfirming] = useState(false)
+  const [sending, setSending] = useState(false)
+  // Set synchronously on the first tap: a second tap in the same frame sees it before React renders.
+  const sent = useRef(false)
   const heading = useRef<HTMLHeadingElement>(null)
   const blocked = problems.length > 0 || posting
 
@@ -209,9 +221,18 @@ export function IssueReview(props: IssueReviewProps) {
         open={confirming}
         draft={draft}
         totals={totals}
+        busy={sending || posting}
         onConfirm={() => {
-          setConfirming(false)
-          onPost()
+          if (sent.current) return
+          sent.current = true
+          setSending(true)
+          // The sheet stays open, its buttons off, until the post settles: then it closes, and a
+          // refusal shows on the review.
+          void onPost().finally(() => {
+            sent.current = false
+            setSending(false)
+            setConfirming(false)
+          })
         }}
         onClose={() => setConfirming(false)}
       />

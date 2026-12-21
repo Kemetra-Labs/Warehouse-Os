@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { useLeave } from './useLeave'
 import { useNavigate, useParams, useSearchParams } from 'react-router'
 import { useAuth } from '../../app/AuthProvider'
 import { useData } from '../../data/DataProvider'
@@ -45,6 +46,7 @@ function ReceiptEditor({ id, initial, sealed, isNew, onNew }: EditorProps) {
   // browser back from `?step=review` can never bring the editable receive screen back.
   const [seal, setSeal] = useState<SealInfo | null>(sealed)
   const autosave = useDraftAutosave(id, isNew, RECEIPT_AUTOSAVE)
+  const leave = useLeave(sealed !== null)
   const existing = useMemo(
     () => receipts.map((r) => ({ id: r.id, deliveryNo: r.deliveryNo, status: r.status })),
     [receipts],
@@ -107,6 +109,7 @@ function ReceiptEditor({ id, initial, sealed, isNew, onNew }: EditorProps) {
         onCancel={cancel}
         onPrint={print}
         onFinish={() => void navigate('/')}
+        onExit={leave}
         onNew={onNew}
       />
     )

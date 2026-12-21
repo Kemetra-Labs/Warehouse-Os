@@ -210,7 +210,9 @@ export default function Unsent() {
           <Button onClick={() => syncStore.clearRejected()}>تمام، راجعت</Button>
         </div>
       ) : null}
-      {loaded && views.length === 0 ? (
+      {/* Unreadable stored documents are a problem too: they come first, and "all sent" waits. */}
+      <UnreadableDocs docs={invalidDocs} />
+      {loaded && views.length === 0 && invalidDocs.length === 0 ? (
         <p className={styles.ok} role="status">
           مفيش حاجة متعلّقة. كل المستندات اتبعتت.
         </p>
@@ -234,7 +236,6 @@ export default function Unsent() {
         </p>
       ) : null}
       {views.length > 1 ? <Button onClick={() => download(views)}>تصدير الكل لإكسيل</Button> : null}
-      <UnreadableDocs docs={invalidDocs} />
     </section>
   )
 }

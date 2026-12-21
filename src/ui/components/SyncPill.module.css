@@ -3,7 +3,8 @@
   flex: none;
   align-items: center;
   gap: 6px;
-  min-block-size: var(--tap-min);
+  /* 48 px: the same comfortable target as the task screens, above the 44 px floor. */
+  min-block-size: calc(var(--tap-min) + var(--space-1));
   padding-inline: var(--space-2);
   border: 0;
   border-radius: var(--radius-sm);

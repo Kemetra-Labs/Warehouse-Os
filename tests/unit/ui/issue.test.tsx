@@ -578,6 +578,23 @@ describe('Issue: step 4, posting', () => {
     expect(host.querySelector('[data-testid="issue-review"]')).not.toBeNull()
   })
 
+  it('a double tap on the confirm posts once; the sheet keeps its buttons off until it settles', async () => {
+    let settle!: (r: IssuePostResult) => void
+    onPost.mockReturnValue(new Promise<IssuePostResult>((r) => (settle = r)))
+    await confirmOpen()
+    const confirm = sheetButton('أيوه، اعتمد الدفعة')
+    click(confirm)
+    click(confirm)
+    await flush()
+    expect(onPost).toHaveBeenCalledOnce()
+    expect(sheetButton('جاري الاعتماد...')?.disabled).toBe(true)
+    expect(sheetButton('لسه، ارجع')?.disabled).toBe(true)
+    settle(okResult())
+    await flush()
+    expect(onPost).toHaveBeenCalledOnce()
+    expect(host.textContent).toContain('الدفعة اتعتمدت')
+  })
+
   it('confirming posts the batch, seals it and offers print, a new batch and home', async () => {
     onPost.mockResolvedValue(okResult())
     await confirmOpen()

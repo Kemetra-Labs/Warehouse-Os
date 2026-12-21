@@ -119,9 +119,12 @@ describe('Shell', () => {
     render(app('/receive/r-1'))
     expect(nav()).toBeNull()
     expect(host.querySelector('[data-task="true"]')).not.toBeNull()
+    expect(document.documentElement.dataset.task).toBe('true')
     render(app('/movements'))
     expect(nav()).not.toBeNull()
     expect(host.querySelector('[data-task]')).toBeNull()
+    // The update snackbar reads this to move clear of a task footer.
+    expect(document.documentElement.dataset.task).toBeUndefined()
   })
 
   it('puts the two jobs in the rail as links too (shown on a wide screen)', () => {

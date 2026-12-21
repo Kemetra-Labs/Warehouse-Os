@@ -18,6 +18,12 @@
   animation: snackbar-in var(--dur-sheet-in) var(--ease-decelerate) both;
 }
 
+/* In a task mode (receive, issue) the footer holds the one action: the snackbar goes to the top. */
+:global(html[data-task='true']) .snackbar {
+  inset-block-start: calc(env(safe-area-inset-top) + var(--space-3));
+  inset-block-end: auto;
+}
+
 .text {
   min-inline-size: 0;
   font-weight: 700;

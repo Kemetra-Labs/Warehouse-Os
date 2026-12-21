@@ -261,7 +261,7 @@ export function Issue(props: IssueProps) {
           errors={errors}
           posting={phase.kind === 'posting'}
           onBack={() => setView('items')}
-          onPost={() => void post()}
+          onPost={post}
         />
       ) : (
         <>

@@ -45,10 +45,10 @@ export const MORE_LINKS: readonly MoreLink[] = [
   },
 ]
 
-/** The documents in the outbox, still waiting or refused. */
+/** What the unsent screen holds: outbox entries (waiting or refused) and unreadable documents. */
 function useUnsentCount(): number {
-  const { outbox } = useData()
-  return useOutboxEntries(outbox).entries.length
+  const { outbox, invalidDocs } = useData()
+  return useOutboxEntries(outbox).entries.length + invalidDocs.length
 }
 
 /** "كمّل" chevron: points the way RTL reads on (towards the left). */

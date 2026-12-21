@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router'
+import { useLeave } from './useLeave'
 import { useAuth } from '../../app/AuthProvider'
 import { useData } from '../../data/DataProvider'
 import type { CancelAttempt } from '../../data/posting'
@@ -46,6 +47,7 @@ function IssueEditor({ id, initial, sealed, isNew }: EditorProps) {
   const stock = useMemo(() => cachedStock(ledger), [ledger])
   const [draft, setDraft] = useState(initial)
   const autosave = useDraftAutosave(id, isNew, ISSUE_AUTOSAVE)
+  const leave = useLeave(sealed !== null)
 
   const update = (next: IssueDraft): void => {
     setDraft(next)
@@ -97,7 +99,7 @@ function IssueEditor({ id, initial, sealed, isNew }: EditorProps) {
       onPost={post}
       onCancel={cancel}
       onPrint={print}
-      onExit={() => void navigate('/')}
+      onExit={leave}
       onFinish={() => void navigate('/')}
       onNewBatch={() => void navigate('/issue', { state: { fresh: Date.now() } })}
     />

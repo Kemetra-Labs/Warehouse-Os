@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router'
 import { useSyncState } from '../data/sync'
 import { BottomSheet } from '../ui/components/BottomSheet'
@@ -66,6 +66,15 @@ export function Shell() {
   const [sheetOpen, setSheetOpen] = useState(false)
   const task = isTaskPath(pathname)
   const [start, end] = [NAV_ITEMS.slice(0, 2), NAV_ITEMS.slice(2)]
+
+  // The update snackbar lives outside the router; it reads task mode from the root element so it
+  // can move clear of a task screen's fixed footer.
+  useEffect(() => {
+    const root = document.documentElement
+    if (task) root.dataset.task = 'true'
+    else delete root.dataset.task
+    return () => void delete root.dataset.task
+  }, [task])
 
   return (
     <div className={styles.shell} data-task={task ? 'true' : undefined}>

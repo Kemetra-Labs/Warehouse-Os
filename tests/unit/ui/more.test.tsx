@@ -12,6 +12,7 @@ import { flush } from '../../helpers/dom'
 const mocks = vi.hoisted(() => {
   const state = { entries: [] as unknown[] }
   const data = {
+    invalidDocs: [] as unknown[],
     outbox: {
       list: () => Promise.resolve(state.entries),
       subscribe: () => () => undefined,
@@ -27,6 +28,7 @@ let root: Root
 
 beforeEach(() => {
   mocks.state.entries = []
+  mocks.data.invalidDocs = []
   host = document.createElement('div')
   document.body.append(host)
   root = createRoot(host)
@@ -68,6 +70,13 @@ describe('More', () => {
     expect(host.querySelector('[data-testid="unsent-count"]')?.textContent).toBe('2')
     const unsent = host.querySelector('a[href="/unsent"]')
     expect(unsent?.getAttribute('aria-label')).toBe('المستندات اللي ما اتبعتتش: 2 مستند')
+  })
+
+  it('counts unreadable stored documents too, as the sync pill does', async () => {
+    mocks.state.entries = [{ id: 'a' }]
+    mocks.data.invalidDocs = [{ collection: 'entries', id: 'x', message: 'bad' }]
+    await mount(<More />)
+    expect(host.querySelector('[data-testid="unsent-count"]')?.textContent).toBe('2')
   })
 })
 

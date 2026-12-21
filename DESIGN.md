@@ -285,7 +285,7 @@ Single column, phone first, designed at 412 px. On wider screens the working col
 The shell has three parts:
 - A thin station bar on the ground, with one hairline under it. The store name and hospital sit at inline-start and the sync state at inline-end.
 - Content padded at 16 px.
-- A fixed four-tab bottom nav, `--nav-height` 68 px plus the safe area, holding الرئيسية، الأصناف، الحركات، التصدير.
+- A fixed bottom bar, `--nav-height` 68 px plus the safe area: الرئيسية، الأصناف، then a centre "+" (استلام / صرف), then الحركات، المزيد. From 900 px up it becomes a right-side rail. On `/receive` and `/issue` (task mode) it is hidden and `--nav-height` is 0.
 
 Home shows the three state tiles in a 3-column grid with a 10 px gap. Under them are notices and the open document, then the two thumb-zone actions.
 
@@ -293,7 +293,7 @@ The spacing scale is 4, 8, 12, 16, 24, 32, 48 (`--space-1` to `--space-7`). The 
 
 ### The thumb zone
 
-Every task screen puts its one main action in a fixed footer above the bottom nav: `inset-block-end: calc(var(--nav-height) + safe-area)`, on the ground, padded 12/16. The content reserves `--tap-main + --space-5` beneath it. Screens with this footer: Home, Receive, Issue, ReceiptReview, Adjust, ItemEdit, ItemCard, Items, ImportParity and Settings.
+Every screen with a main action puts it in a fixed footer at `inset-block-end: calc(var(--nav-height) + safe-area)`, on the ground, padded 12/16: above the bottom bar on ordinary screens (Adjust, ItemEdit, ItemCard, Items, ImportParity, Settings), and at the bottom edge in a task mode (Receive, Issue and their reviews), where `--nav-height` is 0. The content reserves `--tap-main + --space-5` beneath it. In a task mode the update snackbar moves to the top so it never covers the footer.
 
 ### RTL rules
 
@@ -417,7 +417,7 @@ Home's three tiles are نافد (short red), تحتاج طلب (attention amber)
 
 ### Navigation
 
-- **Bar:** a fixed four-tab bottom bar on the ground with a hairline above.
+- **Bar:** a fixed bottom bar (four places and the centre +) on the ground with a hairline above; a right-side rail from 900 px up; hidden in a task mode.
 - **Tabs:** 22 px stroke icons over 12 px 700 labels, muted. The active tab turns its label bone and its icon count blue.
 
 ### Sync state (`SyncPill`)
@@ -462,7 +462,7 @@ The easings are the Material 3 standard, standard-decelerate, standard-accelerat
 
 ### Do:
 
-- **Do** give each screen exactly one reversed (bone) primary, `size="main"`, fixed in the thumb zone above the bottom nav. Sheets may carry their own.
+- **Do** give each screen exactly one reversed (bone) primary, `size="main"`, fixed in the thumb zone (above the bottom bar, or at the bottom edge in a task mode). Sheets may carry their own.
 - **Do** show every state by form as well as hue: filled, hollow, struck, ringed, or a drawn glyph.
 - **Do** take a tile or filter hollow at zero (2 px hair edge, muted text).
 - **Do** put `ink-on-fill` on state fills and the state's ink on the ground or a panel.
