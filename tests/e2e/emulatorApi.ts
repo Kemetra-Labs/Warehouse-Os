@@ -105,14 +105,15 @@ export interface SeedStock {
   readonly reason?: string
 }
 
-function stockFields(row: SeedStock): Json {
+/** One movement as an entry holds it (no postedAt: the entry has it). */
+function movementFields(row: SeedStock): Json {
   const none = { nullValue: null }
   return {
+    id: { stringValue: row.id },
     type: { stringValue: row.type ?? 'إضافة' },
     itemCode: { stringValue: row.itemCode },
     qty: { integerValue: String(row.qty) },
     businessDate: { stringValue: row.businessDate ?? '2026-01-01' },
-    postedAt: { timestampValue: new Date().toISOString() },
     priceMinor: { integerValue: String(row.priceMinor) },
     batchNo: { stringValue: row.batchNo },
     expiry: { stringValue: row.expiry },
@@ -129,12 +130,29 @@ function stockFields(row: SeedStock): Json {
   }
 }
 
-/** Gives items a balance: one movement each (an إضافة unless it says otherwise), over REST. */
+/** A manual journal entry holding one seeded movement, under the movement's id. */
+function entryFields(row: SeedStock): Json {
+  const none = { nullValue: null }
+  return {
+    kind: { stringValue: 'manual' },
+    businessDate: { stringValue: row.businessDate ?? '2026-01-01' },
+    postedAt: { timestampValue: new Date().toISOString() },
+    createdBy: { stringValue: 'test-owner' },
+    deviceId: { stringValue: 'e2e-seed' },
+    movements: { arrayValue: { values: [{ mapValue: { fields: movementFields(row) } }] } },
+    receipt: none,
+    issue: none,
+    target: none,
+    reason: row.reason === undefined ? none : { stringValue: row.reason },
+  }
+}
+
+/** Gives items a balance: one manual entry each (an إضافة unless it says otherwise), over REST. */
 export async function seedStock(request: APIRequestContext, rows: readonly SeedStock[]) {
   for (const row of rows) {
-    const res = await request.patch(`${docsUrl()}/movements/${row.id}`, {
+    const res = await request.patch(`${docsUrl()}/entries/${row.id}`, {
       headers: ADMIN,
-      data: { fields: stockFields(row) },
+      data: { fields: entryFields(row) },
     })
     if (!res.ok()) throw new Error(`seeding ${row.id} failed: ${res.status()} ${await res.text()}`)
   }

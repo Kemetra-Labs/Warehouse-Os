@@ -97,7 +97,6 @@ export function validReceipt(over: Record<string, unknown> = {}): Record<string,
     postedAt: null,
     cancelledAt: null,
     cancelReason: null,
-    priceUpdates: [],
     ...over,
   }
 }
@@ -118,4 +117,39 @@ export function validIssueBatch(over: Record<string, unknown> = {}): Record<stri
     cancelReason: null,
     ...over,
   }
+}
+
+/** A movement as an entry holds it: with its id, without postedAt. */
+export function entryMovement(id: string, over: Record<string, unknown> = {}) {
+  const { postedAt: _p, ...m } = validMovement({ source: { kind: 'receipt', id: 'r1' }, ...over })
+  return { ...m, id }
+}
+
+/** An entry as the client writes it. */
+export function validEntry(over: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    kind: 'manual',
+    businessDate: '2026-10-01',
+    postedAt: serverTimestamp(),
+    createdBy: OWNER_UID,
+    deviceId: 'device-1',
+    movements: [entryMovement('m1', { type: 'مرتجع', reason: 'رجع' })],
+    receipt: null,
+    issue: null,
+    target: null,
+    reason: null,
+    ...over,
+  }
+}
+
+/** A receipt body as frozen in an entry. */
+export function receiptBody(): Record<string, unknown> {
+  const { status: _s, postedAt: _p, cancelledAt: _c, cancelReason: _r, ...body } = validReceipt()
+  return body
+}
+
+/** An issue body as frozen in an entry. */
+export function issueBody(): Record<string, unknown> {
+  const { status: _s, postedAt: _p, cancelledAt: _c, cancelReason: _r, ...body } = validIssueBatch()
+  return body
 }

@@ -30,6 +30,8 @@ beforeEach(async () => {
   await env.withSecurityRulesDisabled(async (ctx) => {
     const db = ctx.firestore()
     await setDoc(doc(db, 'items/SCR-01'), { code: 'SCR-01', page: 1 })
+    await setDoc(doc(db, 'entries/e1'), { kind: 'manual' })
+    await setDoc(doc(db, 'drafts/d1'), { kind: 'receipt' })
     await setDoc(doc(db, 'movements/m1'), { qty: 1 })
     await setDoc(doc(db, 'receipts/r1'), { status: 'draft' })
     await setDoc(doc(db, 'issueBatches/b1'), { status: 'draft' })
@@ -39,6 +41,8 @@ beforeEach(async () => {
 
 const PATHS = [
   'items/SCR-01',
+  'entries/e1',
+  'drafts/d1',
   'movements/m1',
   'receipts/r1',
   'issueBatches/b1',
@@ -72,16 +76,19 @@ describe('rules test 2: signed-in non-owner', () => {
 })
 
 describe('owner access', () => {
-  it('can read items, movements and settings', async () => {
+  it('can read items, entries, drafts and settings', async () => {
     const db = ownerDb(env)
     await assertSucceeds(getDoc(doc(db, 'items/SCR-01')))
-    await assertSucceeds(getDoc(doc(db, 'movements/m1')))
+    await assertSucceeds(getDoc(doc(db, 'entries/e1')))
+    await assertSucceeds(getDoc(doc(db, 'drafts/d1')))
     await assertSucceeds(getDoc(doc(db, 'settings/app')))
   })
 
-  it('cannot touch unlisted collections', async () => {
-    await assertFails(getDoc(doc(ownerDb(env), 'other/x')))
-    await assertFails(setDoc(doc(ownerDb(env), 'other/y'), { a: 1 }))
+  it('cannot touch unlisted collections, nor the retired v1 ones', async () => {
+    for (const path of ['other/x', 'movements/m1', 'receipts/r1', 'issueBatches/b1']) {
+      await assertFails(getDoc(doc(ownerDb(env), path)))
+      await assertFails(setDoc(doc(ownerDb(env), `${path}-new`), { a: 1 }))
+    }
   })
 })
 
@@ -90,6 +97,23 @@ describe('rules test 9: items', () => {
     const db = ownerDb(env)
     await assertSucceeds(setDoc(doc(db, 'items/SCR-02'), validItem('SCR-02', { page: 2 })))
     await assertSucceeds(updateDoc(doc(db, 'items/SCR-02'), { priceMinor: 20000 }))
+  })
+
+  it('accepts a hand-set price with its time, and a GTIN a receipt links', async () => {
+    const db = ownerDb(env)
+    await assertSucceeds(setDoc(doc(db, 'items/SCR-02'), validItem('SCR-02', { page: 2 })))
+    const ref = doc(db, 'items/SCR-02')
+    await assertSucceeds(
+      updateDoc(ref, {
+        priceMinor: 21000,
+        priceSetAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      }),
+    )
+    await assertSucceeds(
+      updateDoc(ref, { gtins: arrayUnion('6221234567890'), updatedAt: serverTimestamp() }),
+    )
+    await assertFails(updateDoc(ref, { priceSetAt: 'yesterday' }))
   })
 
   it('rejects an item whose code differs from its id, page 0, or negative price', async () => {
@@ -214,5 +238,13 @@ describe('settings', () => {
 
   it('owner cannot write other settings documents', async () => {
     await assertFails(setDoc(doc(ownerDb(env), 'settings/other'), { a: 1 }))
+  })
+
+  it('refuses an unknown key or a wrong type in settings/app', async () => {
+    const ref = doc(ownerDb(env), 'settings/app')
+    await assertFails(setDoc(ref, { anything: true }, { merge: true }))
+    await assertFails(setDoc(ref, { defaultReorder: 'five' }, { merge: true }))
+    await assertFails(setDoc(ref, { coverageMonths: 0 }, { merge: true }))
+    await assertFails(setDoc(ref, { workbookImport: 'yes' }, { merge: true }))
   })
 })

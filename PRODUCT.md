@@ -8,7 +8,7 @@ web
 
 ## Stack
 
-React + TypeScript installable PWA (Arabic, RTL), Firebase (Firestore with offline persistence, Google sign-in restricted to the owner's account, Firebase Hosting). Chosen with the user during brainstorming (approach "أ").
+React + TypeScript installable PWA (Arabic, RTL), Firebase (Firestore with offline persistence, Google sign-in restricted to the owner's account, Firebase Hosting). Storage is an immutable journal of entries; see docs/architecture.md. Chosen with the user during brainstorming (approach "أ").
 
 ## Users
 
