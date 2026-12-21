@@ -2,12 +2,13 @@ import { useState } from 'react'
 import { formatExpiry } from '../../domain/fieldInput'
 import { formatMoney } from '../../domain/money'
 import { priceChanged } from '../../domain/receipt'
+import { isExpired } from '../../domain/receiptEdit'
 import type { Item, ReceiptLine } from '../../domain/types'
 import { Bdi } from '../components/Bdi'
 import { Button } from '../components/Button'
 import { FieldValidityProvider, useValidityScope } from '../components/FieldValidity'
 import { InlineQty, QtyStepper } from '../components/QtyStepper'
-import { ExpiredReason, LineFields } from './LineFields'
+import { ExpiredChip, ExpiredReason, LineFields } from './LineFields'
 import styles from './LineCard.module.css'
 
 export interface LineCardProps {
@@ -199,6 +200,7 @@ function SavedBody(props: LineCardProps) {
               ) : null}
               {' · '}اتعدّ {line.countedQty} من {line.invoicedQty}
             </em>
+            {isExpired(line, businessDate) ? <ExpiredChip /> : null}
           </div>
           <b className={styles.count}>{line.countedQty}</b>
         </div>
@@ -231,7 +233,7 @@ function SavedBody(props: LineCardProps) {
 
 /**
  * One receipt line. The open one is the big card (item, chips, −/+ count); a saved one is a
- * compact row that expands to edit.
+ * compact row that expands to edit. The counting list shows the newest on top.
  */
 export function LineCard(props: LineCardProps) {
   const { line, item, mode } = props

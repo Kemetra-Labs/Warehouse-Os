@@ -6,6 +6,7 @@ import type { Item, ReceiptLine } from '../../domain/types'
 import { Bdi } from '../components/Bdi'
 import { Button } from '../components/Button'
 import type { CountRow } from '../components/CountTable'
+import { ExpiredChip } from './LineFields'
 import styles from './ReceiptReview.module.css'
 
 export type ReasonField = 'diffReason' | 'expiredReason'
@@ -72,10 +73,10 @@ function Notes({ line, item, businessDate, readOnly, actions }: RowInput) {
       ) : null}
       {expired ? (
         <>
-          <span className={styles.amber}>
-            الصلاحية منتهية
-            {noteOf('expiredReason') ? ` · ملاحظة: ${noteOf('expiredReason')}` : ''}
-          </span>
+          <ExpiredChip />
+          {noteOf('expiredReason') ? (
+            <span className={styles.sub}>ملاحظة الصلاحية: {noteOf('expiredReason')}</span>
+          ) : null}
           {readOnly ? null : (
             <Button onClick={() => actions.onReason(line.n, 'expiredReason')}>
               {noteOf('expiredReason') ? 'تعديل الملاحظة' : 'أضف ملاحظة (اختياري)'}

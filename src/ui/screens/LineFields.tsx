@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import {
   formatExpiry,
   formatPriceInput,
@@ -51,19 +52,43 @@ export interface ExpiredReasonProps {
   readonly onChange: (patch: Partial<ReceiptLine>) => void
 }
 
-/** An optional note for an expired batch; nothing while the batch is in date. It never blocks. */
+/** A calm amber chip with a clock: the batch is past its expiry. A flag, never a block. */
+export function ExpiredChip() {
+  return (
+    <span className={styles.expiredChip} data-testid="expired-chip">
+      <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+        <circle cx="8" cy="8" r="5.5" />
+        <path d="M8 5v3.2l2 1.3" />
+      </svg>
+      الصلاحية منتهية
+    </span>
+  )
+}
+
+/**
+ * An expired batch: the chip, and an optional note behind a small button (shown at once when a
+ * note is already there). Nothing while the batch is in date. It never blocks.
+ */
 export function ExpiredReason({ line, businessDate, onChange }: ExpiredReasonProps) {
+  const [writing, setWriting] = useState(false)
   if (!isExpired(line, businessDate)) return null
+  const hasNote = (line.expiredReason ?? '').trim() !== ''
   return (
     <div className={styles.expired} role="status">
-      <p>الصلاحية منتهية. تقدر تكتب ملاحظة لو حابب.</p>
-      <ParsedField
-        label="ملاحظة الصلاحية (اختياري)"
-        value={line.expiredReason}
-        format={asText}
-        parse={parseText}
-        onCommit={(expiredReason) => onChange({ expiredReason })}
-      />
+      <ExpiredChip />
+      {writing || hasNote ? (
+        <ParsedField
+          label="ملاحظة الصلاحية (اختياري)"
+          value={line.expiredReason}
+          format={asText}
+          parse={parseText}
+          onCommit={(expiredReason) => onChange({ expiredReason })}
+        />
+      ) : (
+        <button type="button" className={styles.noteButton} onClick={() => setWriting(true)}>
+          + ملاحظة (اختياري)
+        </button>
+      )}
     </div>
   )
 }

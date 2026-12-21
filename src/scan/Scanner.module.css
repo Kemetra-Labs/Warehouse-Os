@@ -18,6 +18,17 @@
   cursor: pointer;
 }
 
+/* Docked: the parent sets the height (the counting step gives it the top of the screen). */
+.fill,
+.fill .view {
+  block-size: 100%;
+}
+
+/* Paused: the picture dims, so the state shows by more than the words. */
+[data-paused='true'] .video {
+  opacity: 0.45;
+}
+
 .video {
   position: absolute;
   inset: 0;

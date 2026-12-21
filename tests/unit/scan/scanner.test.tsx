@@ -139,13 +139,17 @@ describe('Scanner', () => {
   it('a tap pauses and resumes continuous scanning', async () => {
     const h = harness()
     const onCode = await mount(h)
+    expect(button()?.getAttribute('aria-label')).toBe('إيقاف المسح مؤقتًا')
     act(() => button()?.click())
     expect(h.session.setPaused).toHaveBeenLastCalledWith(true)
-    expect(button()?.getAttribute('aria-pressed')).toBe('true')
+    // The name follows the state: it says what the next tap does.
+    expect(button()?.getAttribute('aria-label')).toBe('كمّل المسح')
+    expect(host.textContent).toContain('المسح واقف')
     act(() => h.emit(EAN))
     expect(onCode).not.toHaveBeenCalled()
     act(() => button()?.click())
     expect(h.session.setPaused).toHaveBeenLastCalledWith(false)
+    expect(button()?.getAttribute('aria-label')).toBe('إيقاف المسح مؤقتًا')
     act(() => h.emit(EAN))
     expect(onCode).toHaveBeenCalledOnce()
   })

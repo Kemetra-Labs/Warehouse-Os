@@ -30,10 +30,12 @@ interface EditorProps {
   readonly initial: ReceiptDraft
   readonly sealed: SealInfo | null
   readonly isNew: boolean
+  /** Starts another receipt (after posting this one). */
+  readonly onNew: () => void
 }
 
 /** Holds the draft while it is edited. The receive and review steps share it. */
-function ReceiptEditor({ id, initial, sealed, isNew }: EditorProps) {
+function ReceiptEditor({ id, initial, sealed, isNew, onNew }: EditorProps) {
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   const { state } = useAuth()
@@ -105,6 +107,7 @@ function ReceiptEditor({ id, initial, sealed, isNew }: EditorProps) {
         onCancel={cancel}
         onPrint={print}
         onFinish={() => void navigate('/')}
+        onNew={onNew}
       />
     )
   }
@@ -117,6 +120,7 @@ function ReceiptEditor({ id, initial, sealed, isNew }: EditorProps) {
       onChange={update}
       onOpenExisting={(otherId) => void navigate(`/receive/${otherId}`)}
       onReview={() => setParams({ step: 'review' })}
+      onExit={() => void navigate('/')}
     />
   )
 }
@@ -124,6 +128,7 @@ function ReceiptEditor({ id, initial, sealed, isNew }: EditorProps) {
 /** The receiving route: `/receive` starts a draft, `/receive/:id` opens a draft or a posted receipt. */
 export default function ReceiptFlow() {
   const { id } = useParams()
+  const navigate = useNavigate()
   const [newId, setNewId] = useState(() => crypto.randomUUID())
   // Coming back to `/receive` from `/receive/:id` (back, or the receive tab) starts another new
   // draft: reusing the first new id would open it blank and its next autosave would wipe it.
@@ -149,6 +154,11 @@ export default function ReceiptFlow() {
       initial={load.draft}
       sealed={load.sealed}
       isNew={id === undefined}
+      onNew={() => {
+        // A fresh id even when the URL is already `/receive`, or the posted editor would stay.
+        setNewId(crypto.randomUUID())
+        void navigate('/receive')
+      }}
     />
   )
 }

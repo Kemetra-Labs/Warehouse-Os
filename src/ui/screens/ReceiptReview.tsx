@@ -10,7 +10,7 @@ import {
   type ExistingReceipt,
   type ReceiptDraft,
 } from '../../domain/receipt'
-import { lineDiff, patchLine, resolveLine } from '../../domain/receiptEdit'
+import { isBlankDraft, lineDiff, patchLine, resolveLine } from '../../domain/receiptEdit'
 import type { Item } from '../../domain/types'
 import { Button } from '../components/Button'
 import { CancelAction, CancelledNote, RECEIPT_NOUN } from '../components/CancelAction'
@@ -20,6 +20,8 @@ import { PrintButton } from '../components/PrintButton'
 import { ReasonSheet } from '../components/ReasonSheet'
 import { Seal, type SealVariant } from '../components/Seal'
 import { postedHaptic } from '../haptics'
+import { ReceiveConfirmSheet } from './receive/ReceiveConfirmSheet'
+import { ReceiveTopBar } from './receive/ReceiveTopBar'
 import styles from './ReceiptReview.module.css'
 import { buildReviewRows, type ReasonField } from './reviewRows'
 
@@ -47,8 +49,12 @@ export interface ReceiptReviewProps {
   readonly onCancel?: (reason: string) => Promise<CancelAttempt>
   /** Downloads the A4 print file of the posted (or cancelled) receipt. */
   readonly onPrint?: () => Promise<void>
-  /** Shown after posting: leave the receipt. */
+  /** Shown after posting: leave the receipt for the home screen. */
   readonly onFinish?: () => void
+  /** Shown after posting: start another receipt. */
+  readonly onNew?: () => void
+  /** The ✕ of the task bar; defaults to `onFinish`. */
+  readonly onExit?: () => void
 }
 
 type Phase = { readonly kind: 'review' } | { readonly kind: 'posting' } | { readonly kind: 'done' }
@@ -102,6 +108,14 @@ function Summary({ draft }: { readonly draft: ReceiptDraft }) {
   )
 }
 
+function totals(draft: ReceiptDraft) {
+  return {
+    lines: draft.lines.length,
+    pieces: draft.lines.reduce((sum, l) => sum + l.countedQty, 0),
+    valueMinor: receiptTotalMinor(draft.lines),
+  }
+}
+
 function BackIcon() {
   return (
     <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
@@ -123,6 +137,7 @@ export function ReceiptReview(props: ReceiptReviewProps) {
   const [phase, setPhase] = useState<Phase>({ kind: 'review' })
   const [errors, setErrors] = useState<readonly string[]>([])
   const [ack, setAck] = useState(false)
+  const [confirming, setConfirming] = useState(false)
   const [reasonFor, setReasonFor] = useState<ReasonTarget | null>(null)
   const [resolveN, setResolveN] = useState<number | null>(null)
   // Set once this screen cancels the receipt: the editor keeps its own copy from a one-time load.
@@ -135,6 +150,8 @@ export function ReceiptReview(props: ReceiptReviewProps) {
       ? { variant: 'cancelled', day: today, reason: cancelledNow }
       : (sealed ?? (done ? { variant: 'posted', day: today } : null))
   const canCancel = props.onCancel !== undefined && sealInfo?.variant === 'posted'
+  /** Posted on this screen just now (not cancelled since): offer print, a new receipt, home. */
+  const justPosted = done && cancelledNow === null
 
   const { issues, warnings } = useMemo(
     () => previewPost(draft, { today, existing, selfId, items }),
@@ -155,12 +172,14 @@ export function ReceiptReview(props: ReceiptReviewProps) {
     setErrors([])
     try {
       const result = await props.onPost()
+      setConfirming(false)
       if (result.ok) {
         postedHaptic()
         return setPhase({ kind: 'done' })
       }
       setErrors(result.issues.map((i) => i.message))
     } catch {
+      setConfirming(false)
       setErrors([POST_FAILED])
     }
     setPhase({ kind: 'review' })
@@ -180,8 +199,17 @@ export function ReceiptReview(props: ReceiptReviewProps) {
   const blocked = issues.length > 0 || (warnings.length > 0 && !ack) || phase.kind === 'posting'
   const docNumber = draft.deliveryNo.trim() === '' ? 'استلام' : `إذن ${draft.deliveryNo.trim()}`
 
+  const exit = props.onExit ?? props.onFinish ?? (() => undefined)
+  const sum = totals(draft)
+
   return (
-    <section className={styles.screen} aria-labelledby="review-title">
+    <section className={styles.screen} aria-labelledby="receive-title">
+      <ReceiveTopBar
+        step={readOnly ? 3 : 2}
+        title={readOnly ? 'إذن استلام' : 'مراجعة الإذن'}
+        onExit={exit}
+        savedAsDraft={!readOnly && !isBlankDraft(draft)}
+      />
       {readOnly || phase.kind === 'posting' ? null : (
         <button type="button" className={styles.back} onClick={props.onBack}>
           <BackIcon />
@@ -190,9 +218,6 @@ export function ReceiptReview(props: ReceiptReviewProps) {
       )}
       <header className={styles.head}>
         <div>
-          <h1 id="review-title" className={styles.title}>
-            {readOnly ? 'إذن استلام' : 'مراجعة الإذن'}
-          </h1>
           <p className={styles.meta}>
             {draft.supplier || 'من غير شركة'} · فاتورة {draft.invoiceNo || '—'} ·{' '}
             {formatDay(draft.businessDate)}
@@ -239,18 +264,37 @@ export function ReceiptReview(props: ReceiptReviewProps) {
               ))}
             </div>
           ) : null}
+          {phase.kind === 'posting' ? (
+            <p className={styles.posting} role="status">
+              جاري الاعتماد...
+            </p>
+          ) : null}
           <div className={styles.actions}>
-            <Button variant="seal" size="main" disabled={blocked} onClick={() => void post()}>
+            <Button
+              variant="seal"
+              size="main"
+              disabled={blocked}
+              onClick={() => setConfirming(true)}
+            >
               اعتماد
             </Button>
           </div>
+          <ReceiveConfirmSheet
+            open={confirming}
+            lines={sum.lines}
+            pieces={sum.pieces}
+            valueMinor={sum.valueMinor}
+            busy={phase.kind === 'posting'}
+            onConfirm={() => void post()}
+            onClose={() => setConfirming(false)}
+          />
         </>
       )}
 
       {sealInfo?.variant === 'cancelled' ? (
         <CancelledNote noun={RECEIPT_NOUN} reason={sealInfo.reason ?? null} />
       ) : null}
-      {sealInfo && props.onPrint ? <PrintButton run={props.onPrint} /> : null}
+      {sealInfo && props.onPrint && !justPosted ? <PrintButton run={props.onPrint} /> : null}
       {canCancel && props.onCancel ? (
         <CancelAction
           noun={RECEIPT_NOUN}
@@ -261,10 +305,20 @@ export function ReceiptReview(props: ReceiptReviewProps) {
         />
       ) : null}
 
-      {done && cancelledNow === null ? (
-        <div className={styles.done} role="status">
-          <p>الإذن اتعتمد. لو النت مش موجود هيتبعت أول ما يرجع.</p>
-          {props.onFinish ? <Button onClick={props.onFinish}>رجوع للرئيسية</Button> : null}
+      {justPosted ? (
+        <div className={styles.done} role="status" data-testid="posted">
+          <p>
+            الإذن اتعتمد: {sum.lines} سطور · {sum.pieces} قطعة. لو النت مش موجود هيتبعت أول ما يرجع.
+          </p>
+          {props.onPrint ? <PrintButton run={props.onPrint} label="اطبع إذن الاستلام" /> : null}
+          {props.onFinish ? <Button onClick={props.onFinish}>الرئيسية</Button> : null}
+        </div>
+      ) : null}
+      {justPosted && props.onNew ? (
+        <div className={styles.actions}>
+          <Button variant="primary" size="main" onClick={props.onNew}>
+            استلام جديد
+          </Button>
         </div>
       ) : null}
 
