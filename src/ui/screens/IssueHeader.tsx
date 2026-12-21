@@ -1,96 +1,72 @@
-import { useState, type FormEvent } from 'react'
+import { useId, useState, type FormEvent } from 'react'
 import { cairoToday } from '../../domain/dates'
 import { formatDay } from '../../domain/fieldInput'
 import type { IssueDraft } from '../../domain/issue'
 import { addPermit, parsePermit, removePermit } from '../../domain/issueEdit'
 import { Bdi } from '../components/Bdi'
-import { BottomSheet } from '../components/BottomSheet'
 import { Button } from '../components/Button'
 import { Glyph } from '../components/Glyph'
-import { HeaderSummary } from './HeaderSummary'
-import extra from './IssueHeader.module.css'
-import styles from './ReceiveHeader.module.css'
+import styles from './IssueHeader.module.css'
 
 export interface IssueHeaderProps {
   readonly draft: IssueDraft
   readonly onChange: (draft: IssueDraft) => void
+  /** Open: the fields. Closed: one summary line with an edit button. */
+  readonly expanded: boolean
+  readonly onExpandedChange: (expanded: boolean) => void
 }
 
-interface PermitAdderProps extends IssueHeaderProps {
-  /** The permit number being typed. The form owns it, so تم can add it before closing. */
-  readonly text: string
-  readonly onText: (text: string) => void
-}
+const NOT_DIGITS = 'رقم الإذن لازم يكون أرقام بس'
 
-function PermitAdder({ draft, onChange, text, onText }: PermitAdderProps) {
-  const permit = parsePermit(text)
-
-  const submit = (e: FormEvent<HTMLFormElement>): void => {
-    e.preventDefault()
-    if (permit === null) return
-    onChange(addPermit(draft, permit))
-    onText('')
-  }
-
+/** The permit numbers as chips, each with its own ✕ when they can still be removed. */
+function PermitChips({
+  permits,
+  onRemove,
+}: {
+  readonly permits: readonly string[]
+  readonly onRemove?: (permit: string) => void
+}) {
+  if (permits.length === 0) return null
   return (
-    <div className={extra.permits}>
-      <form className={extra.adder} onSubmit={submit}>
-        <label className={styles.field}>
-          <span>رقم إذن المريض (أرقام بس)</span>
-          <input
-            className={styles.input}
-            type="text"
-            inputMode="numeric"
-            dir="ltr"
-            autoComplete="off"
-            value={text}
-            onChange={(e) => onText(e.target.value)}
-          />
-        </label>
-        <Button type="submit" disabled={permit === null}>
-          إضافة إذن
-        </Button>
-      </form>
-      {text.trim() !== '' && permit === null ? (
-        <p className={extra.warn} role="alert">
-          رقم الإذن لازم يكون أرقام بس
-        </p>
-      ) : null}
-      <ul className={extra.list} aria-label="أرقام الأذون">
-        {draft.permits.map((p) => (
-          <li key={p} className={extra.permit}>
-            <Bdi>{p}</Bdi>
+    <ul className={styles.chips} aria-label="أرقام الأذون">
+      {permits.map((p) => (
+        <li key={p} className={onRemove ? styles.chip : `${styles.chip} ${styles.still}`}>
+          <Bdi>{p}</Bdi>
+          {onRemove ? (
             <button
               type="button"
-              className={extra.remove}
+              className={styles.remove}
               aria-label={`مسح الإذن ${p}`}
-              onClick={() => onChange(removePermit(draft, p))}
+              onClick={() => onRemove(p)}
             >
               <Glyph kind="cross" />
             </button>
-          </li>
-        ))}
-      </ul>
-    </div>
+          ) : null}
+        </li>
+      ))}
+    </ul>
   )
 }
 
-function BatchForm({ draft, onChange, onDone }: IssueHeaderProps & { onDone: () => void }) {
-  const [permitText, setPermitText] = useState('')
+interface FieldsProps extends IssueHeaderProps {
+  readonly permitText: string
+  readonly onPermitText: (text: string) => void
+  readonly onDone: () => void
+}
 
-  // A permit number typed but not added is added now; one that is not a number keeps the sheet
-  // open (the red line under the box says why) rather than being dropped.
-  const done = (): void => {
-    if (permitText.trim() !== '') {
-      const permit = parsePermit(permitText)
-      if (permit === null) return
-      onChange(addPermit(draft, permit))
-    }
-    onDone()
+function Fields({ draft, onChange, permitText, onPermitText, onDone }: FieldsProps) {
+  const permit = parsePermit(permitText)
+  const bad = permitText.trim() !== '' && permit === null
+
+  const addTyped = (e: FormEvent<HTMLFormElement>): void => {
+    e.preventDefault()
+    if (permit === null) return
+    onChange(addPermit(draft, permit))
+    onPermitText('')
   }
 
   return (
-    <div className={styles.form}>
+    <div className={styles.fields}>
       <label className={styles.field}>
         <span>اسم المندوب</span>
         <input
@@ -102,6 +78,31 @@ function BatchForm({ draft, onChange, onDone }: IssueHeaderProps & { onDone: () 
           onChange={(e) => onChange({ ...draft, rep: e.target.value })}
         />
       </label>
+      <form className={styles.adder} onSubmit={addTyped}>
+        <label className={styles.field}>
+          <span>رقم إذن المريض (أرقام بس)</span>
+          <input
+            className={styles.input}
+            type="text"
+            inputMode="numeric"
+            dir="ltr"
+            autoComplete="off"
+            enterKeyHint="done"
+            aria-invalid={bad}
+            value={permitText}
+            onChange={(e) => onPermitText(e.target.value)}
+          />
+        </label>
+        <Button type="submit" disabled={permit === null}>
+          إضافة إذن
+        </Button>
+      </form>
+      {bad ? (
+        <p className={styles.warn} role="alert">
+          {NOT_DIGITS}
+        </p>
+      ) : null}
+      <PermitChips permits={draft.permits} onRemove={(p) => onChange(removePermit(draft, p))} />
       <label className={styles.field}>
         <span>تاريخ الصرف</span>
         <input
@@ -114,33 +115,71 @@ function BatchForm({ draft, onChange, onDone }: IssueHeaderProps & { onDone: () 
           }
         />
       </label>
-      <PermitAdder draft={draft} onChange={onChange} text={permitText} onText={setPermitText} />
-      <Button variant="primary" onClick={done}>
-        تم
-      </Button>
+      <Button onClick={onDone}>تمام، للأصناف</Button>
     </div>
   )
 }
 
-/** Representative, permit count and date as one line; the button edits them all. */
+/**
+ * Step 1, المندوب والأذون: the representative, the permit numbers (digits only, as chips) and the
+ * date. Open, it is a short form; closed, one summary line with the chips and an edit button.
+ */
 export function IssueHeader(props: IssueHeaderProps) {
-  const [open, setOpen] = useState(false)
-  const { draft } = props
+  const { draft, expanded, onExpandedChange } = props
+  const titleId = useId()
+  const bodyId = useId()
+  // The permit being typed lives here, so تمام can add it before the form closes.
+  const [permitText, setPermitText] = useState('')
   const repMissing = draft.rep.trim() === ''
+
+  // A permit number typed but not added is added now; one that is not a number keeps the form
+  // open (the red line under the box says why) rather than being dropped.
+  const done = (): void => {
+    if (permitText.trim() !== '') {
+      const permit = parsePermit(permitText)
+      if (permit === null) return
+      props.onChange(addPermit(draft, permit))
+      setPermitText('')
+    }
+    onExpandedChange(false)
+  }
+
   return (
-    <>
-      <HeaderSummary
-        items={[
-          { label: 'المندوب', value: draft.rep, empty: repMissing, required: true },
-          { label: 'الأذون', value: draft.permits.length },
-          { label: 'التاريخ', value: formatDay(draft.businessDate) },
-        ]}
-        editLabel="بيانات الدفعة"
-        onEdit={() => setOpen(true)}
-      />
-      <BottomSheet open={open} title="بيانات الدفعة" onClose={() => setOpen(false)}>
-        <BatchForm {...props} onDone={() => setOpen(false)} />
-      </BottomSheet>
-    </>
+    <section className={styles.box} aria-labelledby={titleId} data-testid="batch-details">
+      <div className={styles.head}>
+        <h2 id={titleId} className={styles.title}>
+          المندوب والأذون
+        </h2>
+        {expanded ? null : (
+          <Button
+            aria-expanded={false}
+            aria-controls={bodyId}
+            onClick={() => onExpandedChange(true)}
+          >
+            تعديل
+          </Button>
+        )}
+      </div>
+      <div id={bodyId}>
+        {expanded ? (
+          <Fields {...props} permitText={permitText} onPermitText={setPermitText} onDone={done} />
+        ) : (
+          <div className={styles.summary}>
+            <p className={styles.line}>
+              {repMissing ? (
+                <span className={styles.missing}>من غير مندوب</span>
+              ) : (
+                <b>{draft.rep}</b>
+              )}
+              <span className={styles.meta}>
+                {' '}
+                · {draft.permits.length} إذن · {formatDay(draft.businessDate)}
+              </span>
+            </p>
+            <PermitChips permits={draft.permits} />
+          </div>
+        )}
+      </div>
+    </section>
   )
 }

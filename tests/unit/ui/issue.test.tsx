@@ -17,7 +17,8 @@ const NAL_11 = priced('NAL-11', 506_413, { page: 6, nameAr: 'نخاعي متعد
 const SCR_01 = priced('SCR-01', 120_000, { page: 10, nameAr: 'مسمار قشري', category: 'مسامير' })
 const DHS_01 = priced('DHS-01', 289_000, { page: 12, nameAr: 'طقم DHS', category: 'DHS' })
 const TWO_01 = priced('TWO-01', 1_000, { page: 20, nameAr: 'صنف بتشغيلتين', category: 'تانية' })
-const ITEMS = [NAL_01, NAL_07, NAL_11, SCR_01, DHS_01, TWO_01]
+const OLD_01 = priced('OLD-01', 1_000, { page: 30, nameAr: 'صنف موقوف', active: false })
+const ITEMS = [NAL_01, NAL_07, NAL_11, SCR_01, DHS_01, TWO_01, OLD_01]
 
 const stock = stockOf([
   { code: 'NAL-01', qty: 4, batchNo: 'N1', expiry: '2028-01' },
@@ -27,6 +28,7 @@ const stock = stockOf([
   { code: 'DHS-01', qty: 2, batchNo: 'D1', expiry: '2029-02' },
   { code: 'TWO-01', qty: 5, batchNo: 'T1', expiry: '2027-01' },
   { code: 'TWO-01', qty: 5, batchNo: 'T2', expiry: '2029-01' },
+  { code: 'OLD-01', qty: 5 },
 ])
 
 let host: HTMLDivElement
@@ -35,6 +37,8 @@ let latest: IssueDraft
 let mounts = 0
 const onPost = vi.fn<(draft: IssueDraft) => Promise<IssuePostResult>>()
 const onFinish = vi.fn()
+const onExit = vi.fn()
+const onNewBatch = vi.fn()
 
 function Harness(props: {
   initial: IssueDraft
@@ -55,7 +59,9 @@ function Harness(props: {
         setDraft(d)
       }}
       onPost={onPost}
+      onExit={props.sealed ? undefined : onExit}
       onFinish={onFinish}
+      onNewBatch={onNewBatch}
     />
   )
 }
@@ -79,22 +85,37 @@ async function mount(
   await flush()
 }
 
-const rows = () => [...host.querySelectorAll('tbody tr')]
-const rowText = (i: number) => rows()[i]?.textContent ?? ''
 /** The newest sheet: a sheet that was just closed stays in the DOM until its exit animation ends. */
 const dialog = () => [...document.querySelectorAll('[role="dialog"]')].at(-1) ?? null
 const sheetButton = (text: string) => buttonByText(dialog() ?? document.body, text)
-const post = () => buttonByText(host, 'اعتماد')
-const review = () => buttonByText(host, 'راجع واعتمد')
+const reviewButton = () => buttonByText(host.querySelector('footer')!, 'راجع')
+const postButton = () => buttonByText(host.querySelector('footer') ?? host, 'اعتماد')
+const currentStep = () => host.querySelector('[aria-current="step"]')?.textContent ?? ''
+const cards = () => [...host.querySelectorAll('[data-testid="issue-item"]')]
+const card = (name: string) =>
+  host.querySelector(`[data-testid="issue-item"][aria-label="${name}"]`)
+const qtyOf = (name: string) => inputByLabel(card(name)!, 'الكمية المطلوبة')
+const box = () => host.querySelector('[role="search"] input')
+const search = (text: string) => {
+  type(box(), text)
+  submit(host.querySelector('[role="search"]'))
+}
+const rows = () => [...host.querySelectorAll('tbody tr')]
+const rowText = (i: number) => rows()[i]?.textContent ?? ''
+const toReview = () => click(reviewButton())
 
 /** 6 of NAL-01 against 4 in stock, a rep and a permit: ready but for the missing 2. */
 const shortDraft = () =>
   addRequested(draftOf({ rep: 'إيجي فيكس', permits: ['1001'] }), NAL_01, 6, stock)
+/** The short draft with 2 of NAL-07 standing in for the missing NAL-01. */
+const coveredDraft = () => addSubstitute(shortDraft(), 'NAL-01', 'NAL-07', 2, stock)
 
 beforeEach(() => {
   vi.useFakeTimers()
   onPost.mockReset()
   onFinish.mockClear()
+  onExit.mockClear()
+  onNewBatch.mockClear()
   host = document.createElement('div')
   document.body.append(host)
   root = createRoot(host)
@@ -106,164 +127,154 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-describe('Issue: an empty batch', () => {
-  it('has an Arabic heading, the search box, and a disabled approve button', async () => {
+describe('Issue: the task bar', () => {
+  it('names the batch and shows the four steps, starting on the representative', async () => {
     await mount()
-    expect(host.querySelector('h1')?.textContent).toContain('صرف')
-    expect(host.querySelector('[role="search"] input')).not.toBeNull()
-    expect(rows()).toHaveLength(0)
-    expect(post()?.disabled).toBe(true)
-    expect(host.textContent).toContain('ضيف صنف واحد على الأقل')
+    expect(host.querySelector('h1')?.textContent).toBe('دفعة 14')
+    const steps = [...host.querySelectorAll('ol[aria-label="خطوات الصرف"] li')]
+    expect(steps.map((s) => s.textContent)).toEqual([
+      'المندوب والأذون',
+      'الأصناف',
+      'المراجعة',
+      'الاعتماد',
+    ])
+    expect(currentStep()).toBe('المندوب والأذون')
+  })
+
+  it('a batch that has its details opens on the items step', async () => {
+    await mount(shortDraft())
+    expect(currentStep()).toBe('الأصناف')
+    expect(currentStep()).not.toContain('خلصت')
+    expect(
+      host.querySelector('[aria-current="step"]')?.previousElementSibling?.textContent,
+    ).toContain('خلصت')
+  })
+
+  it('✕ leaves; a draft with something in it says it was kept', async () => {
+    await mount()
+    expect(host.textContent).not.toContain('اتحفظت كمسودة')
+    click(host.querySelector('button[aria-label="خروج"]'))
+    expect(onExit).toHaveBeenCalledOnce()
+    await mount(shortDraft())
+    expect(host.textContent).toContain('اتحفظت كمسودة')
+    expect(host.querySelector('button[aria-label="خروج، والدفعة اتحفظت كمسودة"]')).not.toBeNull()
   })
 })
 
-describe('Issue: the open line', () => {
-  const box = () => host.querySelector('[role="search"] input')
-  const card = () => host.querySelector('[data-testid="pending-request"]')
-  const qtyField = () => inputByLabel(card()!, 'الكمية المطلوبة')
-  const search = (text: string) => {
-    type(box(), text)
-    submit(host.querySelector('[role="search"]'))
-  }
-  /** A typed page number finds the item and opens its line, asking for `qty`. */
-  function open(page: string, qty?: string) {
-    search(page)
-    expect(card()).not.toBeNull()
-    if (qty !== undefined) type(qtyField(), qty)
-  }
-  const hide = () => {
-    const hidden = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
-    act(() => void document.dispatchEvent(new Event('visibilitychange')))
-    hidden.mockRestore()
-  }
+describe('Issue: step 1, the representative and the permits', () => {
+  const details = () => host.querySelector('[data-testid="batch-details"]')!
+  const permitBox = () => inputByLabel(details(), 'رقم إذن المريض (أرقام بس)')
+  const chips = () =>
+    [...details().querySelectorAll('ul[aria-label="أرقام الأذون"] li')].map((c) => c.textContent)
 
-  it('a typed page number opens the line for one piece, not on the batch yet', async () => {
+  it('takes the representative name', async () => {
     await mount()
-    open('10')
-    expect(card()?.textContent).toContain('مسمار قشري')
-    expect(qtyField()?.value).toBe('1')
-    expect(rows()).toHaveLength(0)
-    expect(latest.requested).toEqual([])
-    expect(card()?.textContent).toContain('جاهز')
+    type(inputByLabel(details(), 'اسم المندوب'), 'إيجي فيكس')
+    expect(latest.rep).toBe('إيجي فيكس')
   })
 
-  it('the stepper counts the quantity; typing a number works too', async () => {
+  it('adds permit numbers as chips, digits only, and removes them', async () => {
     await mount()
-    open('10')
-    click(card()!.querySelector('button[aria-label="زوّد واحد"]'))
-    click(card()!.querySelector('button[aria-label="زوّد واحد"]'))
-    expect(qtyField()?.value).toBe('3')
-    type(qtyField(), '7')
-    expect(qtyField()?.value).toBe('7')
-    click(card()!.querySelector('button[aria-label="نقّص واحد"]'))
-    expect(qtyField()?.value).toBe('6')
+    type(permitBox(), '1001')
+    submit(permitBox()!.closest('form'))
+    type(permitBox(), '١٠٠٢') // Arabic-Indic digits are read as digits
+    submit(permitBox()!.closest('form'))
+    expect(latest.permits).toEqual(['1001', '1002'])
+    expect(chips()).toEqual(['1001', '1002'])
+    expect(permitBox()?.value).toBe('')
+    click(details().querySelector('button[aria-label="مسح الإذن 1001"]'))
+    expect(latest.permits).toEqual(['1002'])
   })
 
-  it('the next item joins a ready line to the batch and opens its own', async () => {
+  it('refuses a permit that is not all digits, and says why', async () => {
     await mount()
-    open('10', '3')
-    search('8')
-    expect(rows()).toHaveLength(1)
-    expect(rowText(0)).toContain('مسمار قشري')
-    expect(latest.requested).toEqual([{ itemCode: 'SCR-01', qty: 3, priceMinor: 120_000 }])
-    expect(card()?.textContent).toContain('نخاعي للفخذ')
-    expect(qtyField()?.value).toBe('1')
-  })
-
-  it('the same item again counts one more on the open line', async () => {
-    await mount()
-    open('10', '3')
-    search('10')
-    expect(qtyField()?.value).toBe('4')
-    expect(rows()).toHaveLength(0)
-  })
-
-  it('a line that is not ready never joins: it stays open and says what it needs', async () => {
-    await mount()
-    open('10', '0')
-    expect(card()?.textContent).toContain('اكتب الكمية المطلوبة')
-    expect(review()?.disabled).toBe(true)
-    search('8')
-    expect(host.querySelector('[data-testid="notice"]')?.textContent).toContain(
-      'كمّل الصنف المفتوح الأول',
+    type(permitBox(), '12x')
+    expect(buttonByText(details(), 'إضافة إذن')?.disabled).toBe(true)
+    expect(details().querySelector('[role="alert"]')?.textContent).toContain(
+      'رقم الإذن لازم يكون أرقام بس',
     )
-    expect(card()?.textContent).toContain('مسمار قشري')
-    expect(rows()).toHaveLength(0)
-    expect(latest.requested).toEqual([])
   })
 
-  describe('text in the quantity field that is not a whole number', () => {
-    const typeBad = () => {
-      open('10', '3')
-      type(qtyField(), '2.5')
-    }
-
-    it('keeps the line open: it shows what it needs and blocks the approval', async () => {
-      await mount(draftOf({ rep: 'إيجي فيكس', permits: ['1001'] }))
-      typeBad()
-      expect(card()?.textContent).toContain('اكتب الكمية المطلوبة')
-      expect(card()?.textContent).not.toContain('جاهز')
-      expect(review()?.disabled).toBe(true)
-    })
-
-    it('the next item and the same item both refuse, and nothing joins', async () => {
-      await mount()
-      typeBad()
-      search('8')
-      expect(host.querySelector('[data-testid="notice"]')?.textContent).toContain(
-        'كمّل الصنف المفتوح الأول',
-      )
-      search('10')
-      expect(qtyField()?.value).toBe('2.5')
-      expect(rows()).toHaveLength(0)
-      expect(latest.requested).toEqual([])
-    })
-
-    it('leaving or going to the background adds nothing', async () => {
-      await mount()
-      typeBad()
-      hide()
-      act(() => root.render(<div />))
-      expect(latest.requested).toEqual([])
-    })
-
-    it('typing a whole number again makes the line ready', async () => {
-      await mount()
-      typeBad()
-      type(qtyField(), '4')
-      expect(card()?.textContent).toContain('جاهز')
-      hide()
-      expect(latest.requested[0]?.qty).toBe(4)
-    })
+  it('تمام adds a typed permit and folds the step into one summary line', async () => {
+    await mount(draftOf({ rep: 'إيجي فيكس', permits: ['1001'] }))
+    click(buttonByText(details(), 'تعديل'))
+    expect(currentStep()).toBe('المندوب والأذون')
+    type(permitBox(), '1002')
+    click(buttonByText(details(), 'تمام'))
+    expect(latest.permits).toEqual(['1001', '1002'])
+    expect(permitBox()).toBeNull()
+    expect(details().textContent).toContain('إيجي فيكس')
+    expect(details().textContent).toContain('2 إذن')
+    expect(chips()).toEqual(['1001', '1002'])
+    expect(currentStep()).toBe('الأصناف')
   })
 
-  it('the same item from a second permit adds to the one line (FR-041)', async () => {
+  it('stays open, keeping the text, when the typed permit is not a number', async () => {
+    await mount(draftOf({ rep: 'إيجي فيكس', permits: ['1001'] }))
+    click(buttonByText(details(), 'تعديل'))
+    type(permitBox(), '12x')
+    click(buttonByText(details(), 'تمام'))
+    expect(latest.permits).toEqual(['1001'])
+    expect(permitBox()?.value).toBe('12x')
+  })
+
+  it('marks a missing representative in the summary', async () => {
+    await mount(addRequested(draftOf({ rep: '', permits: [] }), SCR_01, 1, stock))
+    expect(details().textContent).toContain('من غير مندوب')
+  })
+})
+
+describe('Issue: step 2, adding items', () => {
+  it('a typed page number puts the item on the batch with one piece', async () => {
     await mount()
-    open('10', '3')
+    search('10')
+    expect(latest.requested).toEqual([{ itemCode: 'SCR-01', qty: 1, priceMinor: 120_000 }])
+    expect(cards()).toHaveLength(1)
+    expect(qtyOf('مسمار قشري')?.value).toBe('1')
+    expect(card('مسمار قشري')?.textContent).toContain('الرصيد 30')
+  })
+
+  it('the same item again (a second permit) adds to its one line (FR-041)', async () => {
+    await mount()
+    search('10')
     search('8')
-    search('10') // finishes NAL-01's line, opens SCR-01 for one piece again
-    click(review()) // a ready line joins on راجع واعتمد
-    expect(rows()).toHaveLength(2)
-    expect(latest.requested.find((r) => r.itemCode === 'SCR-01')?.qty).toBe(4)
+    search('10')
+    expect(cards()).toHaveLength(2)
+    expect(latest.requested.find((r) => r.itemCode === 'SCR-01')?.qty).toBe(2)
+    expect(qtyOf('مسمار قشري')?.value).toBe('2')
   })
 
-  it('removing the open line leaves the batch as it was', async () => {
+  it('the big stepper counts the quantity; typing a number works too', async () => {
     await mount()
-    open('10', '3')
-    click(buttonByText(card()!, 'امسح السطر'))
-    expect(card()).toBeNull()
-    hide()
+    search('10')
+    const c = card('مسمار قشري')!
+    click(c.querySelector('button[aria-label="زوّد واحد"]'))
+    click(c.querySelector('button[aria-label="زوّد واحد"]'))
+    expect(latest.requested[0]?.qty).toBe(3)
+    type(qtyOf('مسمار قشري'), '7')
+    expect(latest.requested[0]?.qty).toBe(7)
+    click(c.querySelector('button[aria-label="نقّص واحد"]'))
+    expect(latest.requested[0]?.qty).toBe(6)
+    expect(latest.issued[0]?.qty).toBe(6)
+  })
+
+  it('a quantity that is not a whole number blocks راجع until it is fixed', async () => {
+    await mount(draftOf())
+    search('10')
+    type(qtyOf('مسمار قشري'), '2.5')
+    expect(reviewButton()?.disabled).toBe(true)
+    expect(host.querySelector('footer')?.textContent).toContain('صلّح الكمية')
+    expect(latest.requested[0]?.qty).toBe(1)
+    type(qtyOf('مسمار قشري'), '4')
+    expect(reviewButton()?.disabled).toBe(false)
+    expect(latest.requested[0]?.qty).toBe(4)
+  })
+
+  it('a stopped item is refused, with the reason', async () => {
+    await mount()
+    search('30')
+    expect(host.querySelector('[data-testid="notice"]')?.textContent).toContain('موقوف')
     expect(latest.requested).toEqual([])
-  })
-
-  it('shows requested and delivered side by side, with a tick when they match', async () => {
-    await mount()
-    open('10', '3')
-    search('8')
-    const cells = [...(rows()[0]?.querySelectorAll('td') ?? [])].map((c) => c.textContent)
-    expect(cells[1]).toBe('3')
-    expect(cells[2]).toBe('3')
-    expect(rows()[0]?.querySelector('[role="img"]')?.getAttribute('aria-label')).toBe('مطابق')
   })
 
   it('says so when nothing matches', async () => {
@@ -272,111 +283,40 @@ describe('Issue: the open line', () => {
     expect(host.querySelector('[data-testid="notice"]')?.textContent).toContain('مفيش صنف')
   })
 
-  it('the open line says what it will leave short, before it joins', async () => {
-    await mount()
-    open('8', '6') // 4 in stock
-    expect(card()?.textContent).toContain('الرصيد 4')
-    expect(card()?.textContent).toContain('هيبقى ناقص 2')
-  })
-
-  it('"راجع واعتمد" takes a ready line along; what is short then shows on its row', async () => {
-    await mount(draftOf({ rep: 'إيجي فيكس', permits: ['1001'] }))
-    open('8', '6')
-    expect(post()).toBeNull() // while a line is open the primary is راجع واعتمد
-    expect(review()?.disabled).toBe(false)
-    click(review())
-    await flush()
-    expect(onPost).not.toHaveBeenCalled()
-    expect(card()).toBeNull()
-    expect(rowText(0)).toContain('ناقص 2')
-    expect(buttonByText(host, 'بديل')).not.toBeNull()
-    expect(post()?.disabled).toBe(true)
-  })
-
-  it('a line that joins on review shows on its row first; only the next tap posts', async () => {
-    onPost.mockResolvedValue({ ok: true, committed: Promise.resolve('acked') })
-    await mount(draftOf({ rep: 'إيجي فيكس', permits: ['1001'] }))
-    open('10', '3')
-    click(review())
-    await flush()
-    expect(onPost).not.toHaveBeenCalled() // the row (batch, expiry) is seen before posting
-    expect(rows()).toHaveLength(1)
-    expect(review()).toBeNull()
-    click(post())
-    await flush()
-    expect(onPost).toHaveBeenCalledOnce()
-    expect(onPost.mock.calls[0]?.[0].requested).toEqual([
-      { itemCode: 'SCR-01', qty: 3, priceMinor: 120_000 },
-    ])
-    expect(host.textContent).toContain('الدفعة اتعتمدت')
-  })
-
-  it('leaving the screen joins a ready line, as the next item would', async () => {
-    await mount()
-    open('10', '3')
-    act(() => root.render(<div />))
-    expect(latest.requested).toEqual([{ itemCode: 'SCR-01', qty: 3, priceMinor: 120_000 }])
-  })
-
-  it('the app going to the background joins it too', async () => {
-    await mount()
-    open('10', '3')
-    hide()
-    expect(latest.requested).toEqual([{ itemCode: 'SCR-01', qty: 3, priceMinor: 120_000 }])
-    expect(card()).toBeNull()
-  })
-
-  it('leaving with a line that is not ready adds nothing', async () => {
-    await mount()
-    open('10', '0')
-    act(() => root.render(<div />))
+  it('removing an item takes its lines with it', async () => {
+    await mount(addRequested(draftOf(), SCR_01, 3, stock))
+    click(card('مسمار قشري')!.querySelector('button[aria-label="مسح مسمار قشري"]'))
+    expect(cards()).toHaveLength(0)
     expect(latest.requested).toEqual([])
-  })
-
-  it('lists what still blocks approving: the representative first', async () => {
-    await mount(addRequested(draftOf({ rep: '', permits: [] }), SCR_01, 3, stock))
-    expect(post()?.disabled).toBe(true)
-    expect(host.textContent).toContain('اكتب اسم المندوب')
-  })
-
-  it('an empty batch with a ready open line is not blocked as empty', async () => {
-    await mount(draftOf({ rep: 'إيجي فيكس', permits: [] }))
-    open('10')
-    expect(host.textContent).not.toContain('الدفعة فاضية')
-    expect(review()?.disabled).toBe(false)
-  })
-
-  it('removing a line empties the table', async () => {
-    await mount(addRequested(draftOf({ rep: 'م', permits: [] }), SCR_01, 3, stock))
-    click(buttonByText(host, 'مسح'))
-    expect(rows()).toHaveLength(0)
     expect(latest.issued).toEqual([])
+    expect(reviewButton()?.disabled).toBe(true)
+  })
+
+  it('an empty batch cannot go on to the review', async () => {
+    await mount()
+    expect(reviewButton()?.disabled).toBe(true)
+    expect(host.textContent).toContain('ابحث عن صنف')
   })
 })
 
 describe('Issue: suggestions while typing', () => {
-  const box = () => host.querySelector('[role="search"] input') as HTMLInputElement
   const options = () => [...host.querySelectorAll('[role="option"]')]
 
   it('typing a page shows its items without pressing Enter', async () => {
     await mount()
     type(box(), '10')
     expect(options().map((o) => o.textContent)).toEqual(['مسمار قشريص 10 · SCR-01'])
-    expect(host.querySelector('[data-testid="pending-request"]')).toBeNull()
+    expect(cards()).toHaveLength(0)
   })
 
-  it('tapping a suggestion opens the line, and leaving makes it a requested line', async () => {
+  it('tapping a suggestion adds the item and empties the box', async () => {
     await mount()
     type(box(), 'نخاعي')
     expect(options()).toHaveLength(3)
     click(options()[1] ?? null)
-    const card = host.querySelector('[data-testid="pending-request"]')
-    expect(card?.textContent).toContain('نخاعي للساق')
-    expect(box().value).toBe('')
+    expect(latest.requested).toEqual([{ itemCode: 'NAL-07', qty: 1, priceMinor: 289_570 }])
+    expect((box() as HTMLInputElement).value).toBe('')
     expect(options()).toHaveLength(0)
-    type(inputByLabel(card!, 'الكمية المطلوبة'), '2')
-    act(() => root.render(<div />))
-    expect(latest.requested).toEqual([{ itemCode: 'NAL-07', qty: 2, priceMinor: 289_570 }])
   })
 
   it('says so under the box when nothing matches, and Enter still reports it', async () => {
@@ -391,32 +331,58 @@ describe('Issue: suggestions while typing', () => {
 
 describe('Issue: lines are by item and quantity only', () => {
   it('shows no batch picker, even for an item with several batches', async () => {
-    await mount(addRequested(draftOf({ rep: 'م', permits: [] }), TWO_01, 2, stock))
+    await mount(addRequested(draftOf(), TWO_01, 2, stock))
     expect(host.querySelector('select')).toBeNull()
     expect(latest.issued[0]).toMatchObject({ batchNo: null, expiry: null, qty: 2 })
   })
 
   it('an item spread over several batches can be issued up to its total', async () => {
-    await mount(addRequested(draftOf({ rep: 'م', permits: [] }), TWO_01, 7, stock))
-    expect(host.textContent).not.toContain('الصرف أكتر من الرصيد')
+    await mount(addRequested(draftOf(), TWO_01, 7, stock))
+    expect(card('صنف بتشغيلتين')?.getAttribute('data-state')).toBe('covered')
     expect(latest.issued.map((l) => l.qty)).toEqual([7])
   })
 })
 
-describe('Issue: a short item and its substitute', () => {
-  it('shows the shortage in red and offers a substitute', async () => {
-    await mount(shortDraft())
-    expect(rowText(0)).toContain('ناقص 2')
-    expect(rows()[0]?.querySelector('[role="img"]')?.getAttribute('aria-label')).toBe(
-      'ناقص أو زائد',
-    )
-    expect(post()?.disabled).toBe(true)
-    expect(host.textContent).toContain('ناقص 2. اختار بديل')
+describe('Issue: coverage of each item', () => {
+  const dot = (name: string) =>
+    card(name)?.querySelector('[role="img"]')?.getAttribute('aria-label')
+
+  it('a covered item says so, with a tick', async () => {
+    await mount(addRequested(draftOf(), SCR_01, 3, stock))
+    expect(card('مسمار قشري')?.textContent).toContain('متغطّي')
+    expect(dot('مسمار قشري')).toBe('متغطّي')
   })
 
-  it('lists same-category substitutes by price, nearest pre-selected, with the difference', async () => {
+  it('a short item shows how many are missing and offers a substitute', async () => {
     await mount(shortDraft())
-    click(buttonByText(host, 'بديل'))
+    const c = card('نخاعي للفخذ')!
+    expect(c.getAttribute('data-state')).toBe('short')
+    expect(c.textContent).toContain('ناقص 2')
+    expect(c.textContent).toContain('اتصرف منه 4')
+    expect(dot('نخاعي للفخذ')).toBe('ناقص')
+    expect(buttonByText(c, 'بديل')).not.toBeNull()
+  })
+
+  it('a substitute shows under the item it replaces, and can be taken back', async () => {
+    await mount(coveredDraft())
+    const c = card('نخاعي للفخذ')!
+    expect(c.textContent).toContain('متغطّي · 2 منهم ببديل')
+    const sub = c.querySelector('[data-testid="substitute"]')
+    expect(sub?.textContent).toContain('بديل: نخاعي للساق · 2 قطعة')
+    click(buttonByText(sub!, 'إلغاء البديل'))
+    expect(card('نخاعي للفخذ')?.textContent).toContain('ناقص 2')
+    expect(latest.issued.some((l) => l.forItemCode !== null)).toBe(false)
+  })
+})
+
+describe('Issue: the substitute sheet', () => {
+  async function openSheet() {
+    await mount(shortDraft())
+    click(buttonByText(card('نخاعي للفخذ')!, 'بديل'))
+  }
+
+  it('lists same-category substitutes by price, nearest pre-selected, with the difference', async () => {
+    await openSheet()
     const options = [...(dialog()?.querySelectorAll('li') ?? [])]
     expect(options.map((o) => o.textContent)).toEqual([
       expect.stringContaining('نخاعي للساق'),
@@ -431,30 +397,24 @@ describe('Issue: a short item and its substitute', () => {
   })
 
   it('the all-categories toggle also lists other categories', async () => {
-    await mount(shortDraft())
-    click(buttonByText(host, 'بديل'))
+    await openSheet()
     expect(dialog()?.textContent).not.toContain('طقم DHS')
     click(inputByLabel(dialog()!, 'كل الفئات'))
     expect(dialog()?.textContent).toContain('طقم DHS')
   })
 
-  it('issuing the pre-selected substitute covers the shortage and unblocks approving', async () => {
-    await mount(shortDraft())
-    click(buttonByText(host, 'بديل'))
+  it('issuing the pre-selected substitute covers the shortage', async () => {
+    await openSheet()
     click(sheetButton('صرف 2 بديل'))
     expect(latest.issued.map((l) => [l.itemCode, l.qty, l.forItemCode])).toEqual([
       ['NAL-01', 4, null],
       ['NAL-07', 2, 'NAL-01'],
     ])
-    expect(rows()).toHaveLength(2)
-    expect(rowText(1)).toContain('بديل عن 2 نخاعي للفخذ')
-    expect(rows()[1]?.querySelectorAll('td')[1]?.textContent).toBe('—')
-    expect(post()?.disabled).toBe(false)
+    expect(card('نخاعي للفخذ')?.getAttribute('data-state')).toBe('covered')
   })
 
   it('picking another option issues that one', async () => {
-    await mount(shortDraft())
-    click(buttonByText(host, 'بديل'))
+    await openSheet()
     click(dialog()!.querySelectorAll<HTMLInputElement>('input[type="radio"]')[1] ?? null)
     click(sheetButton('صرف 2 بديل'))
     expect(latest.issued.at(-1)).toMatchObject({
@@ -463,83 +423,202 @@ describe('Issue: a short item and its substitute', () => {
       qty: 2,
     })
   })
-
-  it('taking the substitute back makes the item short again', async () => {
-    await mount(addSubstitute(shortDraft(), 'NAL-01', 'NAL-07', 2, stock))
-    click(buttonByText(host, 'إلغاء البديل'))
-    expect(rowText(0)).toContain('ناقص 2')
-    expect(rows()).toHaveLength(1)
-  })
 })
 
 describe('Issue: issuing beyond the balance', () => {
   async function chooseNegative() {
     await mount(shortDraft())
-    click(buttonByText(host, 'بديل'))
+    click(buttonByText(card('نخاعي للفخذ')!, 'بديل'))
     click(sheetButton('صرف بالسالب + سبب'))
   }
 
-  it('asks for a reason, and the batch stays blocked without one', async () => {
+  it('asks for a reason, and saves nothing without one', async () => {
     await chooseNegative()
     expect(dialog()?.textContent).toContain('سبب الصرف بالسالب')
+    expect(dialog()?.textContent).toContain('تسويات معلّقة')
     expect(latest.issued.every((l) => l.negativeReason === null)).toBe(true)
     expect(buttonByText(dialog()!, 'حفظ السبب')?.disabled).toBe(true)
   })
 
-  it('records the reason, covers the shortage and shows the amber note', async () => {
+  it('records the reason, covers the shortage and marks the item beyond the balance', async () => {
     await chooseNegative()
     click(sheetButton('حالة مستعجلة'))
     click(sheetButton('حفظ السبب'))
     expect(latest.issued.reduce((s, l) => s + l.qty, 0)).toBe(6)
     expect(latest.issued.every((l) => l.negativeReason === 'حالة مستعجلة')).toBe(true)
-    expect(rowText(0)).toContain('الصرف أكتر من الرصيد · السبب: حالة مستعجلة')
-    expect(post()?.disabled).toBe(false)
+    const c = card('نخاعي للفخذ')!
+    expect(c.getAttribute('data-state')).toBe('beyond')
+    expect(c.textContent).toContain('الصرف أكتر من الرصيد · السبب: حالة مستعجلة')
+    expect(buttonByText(c, 'تعديل السبب')).not.toBeNull()
+  })
+
+  it('the reason can be changed from the item', async () => {
+    await chooseNegative()
+    click(sheetButton('حالة مستعجلة'))
+    click(sheetButton('حفظ السبب'))
+    click(buttonByText(card('نخاعي للفخذ')!, 'تعديل السبب'))
+    click(sheetButton('هتتسوّى بعد الجرد'))
+    click(sheetButton('حفظ السبب'))
+    expect(latest.issued.every((l) => l.negativeReason === 'هتتسوّى بعد الجرد')).toBe(true)
   })
 })
 
-describe('Issue: the totals and the seal', () => {
-  const okResult = (): IssuePostResult => ({ ok: true, committed: Promise.resolve('acked') })
+describe('Issue: راجع only ever goes to the review', () => {
+  it('keeps its label, and posts nothing', async () => {
+    onPost.mockResolvedValue({ ok: true, committed: Promise.resolve('acked') })
+    await mount(coveredDraft())
+    expect(reviewButton()?.textContent).toContain('راجع')
+    expect(reviewButton()?.textContent).not.toContain('اعتماد')
+    toReview()
+    await flush()
+    expect(onPost).not.toHaveBeenCalled()
+    expect(host.querySelector('[data-testid="issue-review"]')).not.toBeNull()
+    expect(currentStep()).toBe('المراجعة')
+    expect(host.querySelector('[role="search"]')).toBeNull()
+  })
 
-  it('shows requested value, issued value and the difference (FR-045)', async () => {
-    await mount(addSubstitute(shortDraft(), 'NAL-01', 'NAL-07', 2, stock))
+  it('the review goes back to the items as they were', async () => {
+    await mount(coveredDraft())
+    toReview()
+    click(buttonByText(host, 'ارجع للأصناف'))
+    expect(host.querySelector('[data-testid="issue-review"]')).toBeNull()
+    expect(cards()).toHaveLength(1)
+    expect(reviewButton()?.textContent).toContain('راجع')
+  })
+})
+
+describe('Issue: step 3, the review', () => {
+  it('shows requested against issued per item, with the substitute under it', async () => {
+    await mount(coveredDraft())
+    toReview()
+    expect(rows()).toHaveLength(2)
+    const cells = [...(rows()[0]?.querySelectorAll('td') ?? [])].map((c) => c.textContent)
+    expect(cells[1]).toBe('6')
+    expect(cells[2]).toBe('4')
+    expect(rowText(1)).toContain('بديل عن 2 نخاعي للفخذ')
+    expect(rows()[1]?.querySelectorAll('td')[1]?.textContent).toBe('—')
+    expect(host.querySelector('[data-testid="permits"]')?.textContent).toContain('1001')
+  })
+
+  it('a covered row has a tick', async () => {
+    await mount(addRequested(draftOf(), SCR_01, 3, stock))
+    toReview()
+    expect(rows()[0]?.querySelector('[role="img"]')?.getAttribute('aria-label')).toBe('مطابق')
+  })
+
+  it('shows the reason on its row', async () => {
+    await mount(shortDraft())
+    click(buttonByText(card('نخاعي للفخذ')!, 'بديل'))
+    click(sheetButton('صرف بالسالب + سبب'))
+    click(sheetButton('حالة مستعجلة'))
+    click(sheetButton('حفظ السبب'))
+    toReview()
+    expect(rowText(0)).toContain('الصرف أكتر من الرصيد · السبب: حالة مستعجلة')
+  })
+
+  it('shows the counts, the requested and issued values and the difference (FR-045)', async () => {
+    await mount(coveredDraft())
+    toReview()
+    const counts = host.querySelector('[data-testid="counts"]')?.textContent ?? ''
+    expect(counts).toContain('1صنف مطلوب')
+    expect(counts).toContain('6قطعة خارجة')
+    expect(counts).toContain('1بديل')
     const text = host.querySelector('[data-testid="totals"]')?.textContent ?? ''
     // 6 x 2,895.70 = 17,374.20 on both sides: the substitute costs the same.
     expect(text).toContain('17,374.20')
     expect(text).toContain('0.00')
   })
 
-  it('posting seals the batch and makes it read-only', async () => {
+  it('lists what blocks posting and keeps اعتماد off: the representative', async () => {
+    await mount(addRequested(draftOf({ rep: '', permits: [] }), SCR_01, 3, stock))
+    toReview()
+    expect(host.querySelector('[data-testid="problems"]')?.textContent).toContain(
+      'اكتب اسم المندوب',
+    )
+    expect(postButton()?.disabled).toBe(true)
+  })
+
+  it('a short item blocks posting and says what to do', async () => {
+    await mount(shortDraft())
+    toReview()
+    expect(rowText(0)).toContain('ناقص 2')
+    expect(host.querySelector('[data-testid="problems"]')?.textContent).toContain(
+      'ناقص 2. اختار بديل',
+    )
+    expect(postButton()?.disabled).toBe(true)
+  })
+})
+
+describe('Issue: step 4, posting', () => {
+  const okResult = (): IssuePostResult => ({ ok: true, committed: Promise.resolve('acked') })
+
+  async function confirmOpen() {
+    await mount(coveredDraft())
+    toReview()
+    click(postButton())
+  }
+
+  it('اعتماد asks first, restating items, pieces and value', async () => {
+    await confirmOpen()
+    expect(onPost).not.toHaveBeenCalled()
+    expect(dialog()?.textContent).toContain('اعتماد دفعة 14')
+    const summary = dialog()?.querySelector('[data-testid="confirm-summary"]')?.textContent ?? ''
+    expect(summary).toContain('1 صنف')
+    expect(summary).toContain('6 قطعة')
+    expect(summary).toContain('17,374.20')
+    expect(summary).toContain('إيجي فيكس')
+    expect(dialog()?.textContent).toContain('مش هتتعدّل')
+  })
+
+  it('"لسه، ارجع" posts nothing', async () => {
+    await confirmOpen()
+    click(sheetButton('لسه، ارجع'))
+    await flush()
+    expect(onPost).not.toHaveBeenCalled()
+    expect(host.querySelector('[data-testid="issue-review"]')).not.toBeNull()
+  })
+
+  it('confirming posts the batch, seals it and offers print, a new batch and home', async () => {
     onPost.mockResolvedValue(okResult())
-    await mount(addSubstitute(shortDraft(), 'NAL-01', 'NAL-07', 2, stock))
-    click(post())
+    await confirmOpen()
+    click(sheetButton('أيوه، اعتمد الدفعة'))
     await flush()
     expect(onPost).toHaveBeenCalledOnce()
-    expect(host.querySelector('svg[aria-label*="معتمد"]')).not.toBeNull()
-    expect(post()).toBeNull()
-    expect(buttonByText(host, 'بديل')).toBeNull()
+    expect(onPost.mock.calls[0]?.[0]).toEqual(coveredDraft())
+    expect(host.querySelector('svg[aria-label*="معتمد"]')?.getAttribute('aria-label')).toContain(
+      'دفعة 14',
+    )
     expect(host.textContent).toContain('الدفعة اتعتمدت')
+    expect(currentStep()).toBe('الاعتماد')
+    expect(host.querySelector('[role="search"]')).toBeNull()
+    expect(buttonByText(host, 'بديل')).toBeNull()
+    expect(buttonByText(host, 'اعتماد')).toBeNull()
+    click(buttonByText(host, 'دفعة جديدة'))
+    expect(onNewBatch).toHaveBeenCalledOnce()
     click(buttonByText(host, 'رجوع للرئيسية'))
     expect(onFinish).toHaveBeenCalledOnce()
   })
 
-  it('shows the problems when the post is refused, and stays editable', async () => {
+  it('shows the problems when the post is refused, and stays on the review', async () => {
     onPost.mockResolvedValue({
       ok: false,
       problems: [{ code: 'no-rep', message: 'اكتب اسم المندوب' }],
     })
-    await mount(addSubstitute(shortDraft(), 'NAL-01', 'NAL-07', 2, stock))
-    click(post())
+    await confirmOpen()
+    click(sheetButton('أيوه، اعتمد الدفعة'))
     await flush()
     expect(host.querySelector('[role="alert"]')?.textContent).toContain('اكتب اسم المندوب')
-    expect(post()?.disabled).toBe(false)
+    expect(postButton()?.disabled).toBe(false)
   })
 
-  it('a failure shows a message and keeps the batch editable', async () => {
+  it('a failure shows a message and keeps the batch', async () => {
     onPost.mockRejectedValue(new Error('idb'))
-    await mount(addSubstitute(shortDraft(), 'NAL-01', 'NAL-07', 2, stock))
-    click(post())
+    await confirmOpen()
+    click(sheetButton('أيوه، اعتمد الدفعة'))
     await flush()
     expect(host.querySelector('[role="alert"]')?.textContent).toContain('ما قدرناش نعتمد')
+    click(buttonByText(host, 'ارجع للأصناف'))
+    expect(cards()).toHaveLength(1)
   })
 })
 
@@ -550,7 +629,7 @@ describe('Issue: a posted batch', () => {
   })
 
   it('shows the seal and the stored totals, and offers no way to edit', async () => {
-    await mount(addSubstitute(shortDraft(), 'NAL-01', 'NAL-07', 2, stock), posted())
+    await mount(coveredDraft(), posted())
     expect(host.querySelector('svg[aria-label*="معتمد"]')?.getAttribute('aria-label')).toContain(
       'دفعة 14',
     )
@@ -559,9 +638,10 @@ describe('Issue: a posted batch', () => {
     expect(totals).toContain('9.00')
     expect(totals).toContain('-1.00')
     expect(host.querySelector('[role="search"]')).toBeNull()
-    expect(post()).toBeNull()
+    expect(host.querySelector('ol[aria-label="خطوات الصرف"]')).toBeNull()
     expect(host.querySelectorAll('button')).toHaveLength(0)
     expect(host.textContent).not.toContain('لسه ناقص')
+    expect(host.textContent).not.toContain('اتحفظت كمسودة')
   })
 
   it('shows the permit numbers of the batch (FR-040)', async () => {
@@ -573,7 +653,7 @@ describe('Issue: a posted batch', () => {
   })
 
   it('still shows the substitute under the item it replaced', async () => {
-    await mount(addSubstitute(shortDraft(), 'NAL-01', 'NAL-07', 2, stock), posted())
+    await mount(coveredDraft(), posted())
     expect(rowText(1)).toContain('بديل عن 2 نخاعي للفخذ')
   })
 
@@ -592,35 +672,5 @@ describe('Issue: a duplicate batch number (R10)', () => {
   it('stays quiet when the number is its own', async () => {
     await mount(shortDraft())
     expect(host.querySelector('[data-testid="duplicate-number"]')).toBeNull()
-  })
-})
-
-describe('Issue: the permit number typed in the batch sheet', () => {
-  const open = () => click(buttonByText(host, 'بيانات الدفعة'))
-  const permitBox = () => inputByLabel(dialog()!, 'رقم إذن المريض (أرقام بس)')
-
-  it('is added by تم even when إضافة إذن was not tapped', async () => {
-    await mount(draftOf({ rep: 'إيجي فيكس', permits: ['1001'] }))
-    open()
-    type(permitBox(), '1002')
-    click(sheetButton('تم'))
-    expect(latest.permits).toEqual(['1001', '1002'])
-  })
-
-  it('keeps the sheet open, and the text, when it is not a number', async () => {
-    await mount(draftOf({ rep: 'إيجي فيكس', permits: ['1001'] }))
-    open()
-    type(permitBox(), '12x')
-    click(sheetButton('تم'))
-    expect(latest.permits).toEqual(['1001'])
-    expect(permitBox()?.value).toBe('12x')
-    expect(dialog()?.textContent).toContain('رقم الإذن لازم يكون أرقام بس')
-  })
-
-  it('closes as before when nothing is typed', async () => {
-    await mount(draftOf({ rep: 'إيجي فيكس', permits: ['1001'] }))
-    open()
-    click(sheetButton('تم'))
-    expect(latest.permits).toEqual(['1001'])
   })
 })

@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react'
-import type { CancelAttempt } from '../../data/posting'
-import type { IssuePostResult } from '../../data/posting'
+import type { CancelAttempt, IssuePostResult } from '../../data/posting'
 import { formatDay } from '../../domain/fieldInput'
 import {
   coverage,
@@ -11,6 +10,7 @@ import {
 } from '../../domain/issue'
 import {
   addSubstitute,
+  isBlankIssueDraft,
   issueNegative,
   removeRequested,
   removeSubstitute,
@@ -18,24 +18,22 @@ import {
   setRequestedQty,
 } from '../../domain/issueEdit'
 import { availableOf, balanceOf, linesNeedingReason, type StockView } from '../../domain/issueStock'
-import { formatMoney } from '../../domain/money'
 import type { Item } from '../../domain/types'
-import { Bdi } from '../components/Bdi'
 import { Button } from '../components/Button'
 import { BATCH_NOUN, CancelAction, CancelledNote } from '../components/CancelAction'
-import { CountTable } from '../components/CountTable'
 import { PrintButton } from '../components/PrintButton'
 import { ReasonSheet } from '../components/ReasonSheet'
 import { Seal } from '../components/Seal'
 import { postedHaptic } from '../haptics'
+import styles from './Issue.module.css'
 import { IssueAdd } from './IssueAdd'
 import { IssueHeader } from './IssueHeader'
-import styles from './Issue.module.css'
-import { buildIssueRows, type IssueRowActions } from './issueRows'
+import { IssueItemCard, type IssueItemActions } from './IssueItemCard'
+import { IssueRecord, IssueReview } from './IssueReview'
+import { IssueTopBar } from './IssueTopBar'
 import { SubstituteSheet } from './SubstituteSheet'
-import type { SealInfo } from './ReceiptReview'
+import type { IssueSeal, SealedBatch } from './useIssueLoad'
 import { useIssueRequest } from './useIssueRequest'
-import type { SealedBatch } from './useIssueLoad'
 
 export interface IssueProps {
   readonly draft: IssueDraft
@@ -48,15 +46,20 @@ export interface IssueProps {
   /** Another batch (made on another device while offline) has the same number (R10). */
   readonly duplicateNumber?: boolean
   readonly onChange: (draft: IssueDraft) => void
-  /** Posts the batch as given: it may hold the open line that joined just now. */
   readonly onPost: (draft: IssueDraft) => Promise<IssuePostResult>
   /** Cancels the posted batch. Without it a posted batch has no cancel action. */
   readonly onCancel?: (reason: string) => Promise<CancelAttempt>
   /** Downloads the A4 print file of the posted (or cancelled) batch. */
   readonly onPrint?: () => Promise<void>
-  /** Shown after posting: leave the batch. */
+  /** The ✕ of the task bar: leave the batch (a draft stays saved). */
+  readonly onExit?: () => void
+  /** Shown after posting: go home. */
   readonly onFinish?: () => void
+  /** Shown after posting: start the next batch. */
+  readonly onNewBatch?: () => void
 }
+
+type View = 'items' | 'review'
 
 type Phase =
   | { readonly kind: 'edit' }
@@ -67,41 +70,7 @@ const NEGATIVE_PRESETS = ['حالة مستعجلة', 'الرصيد على الو
 const POST_FAILED = 'ما قدرناش نعتمد الدفعة. جرّب تاني.'
 const CANCEL_PRESETS = ['اتصرفت للمندوب الغلط', 'الدفعة اتكررت', 'الأصناف أو الكميات غلط'] as const
 const CANCEL_SUMMARY = 'هيتعمل عكس لكل صنف في الدفعة والأرصدة هترجع. الحركات الأصلية هتفضل ظاهرة.'
-
-function Totals({ totals }: { readonly totals: BatchTotals }) {
-  const diff = totals.differenceMinor
-  return (
-    <div className={styles.sum} data-testid="totals" role="group" aria-label="ملخص القيمة">
-      <div>
-        <b>{formatMoney(totals.requestedMinor)}</b>
-        <span>قيمة المطلوب (ج)</span>
-      </div>
-      <div>
-        <b>{formatMoney(totals.issuedMinor)}</b>
-        <span>اللي اتسلّم (ج)</span>
-      </div>
-      <div className={diff === 0 ? styles.same : styles.off}>
-        <b>{formatMoney(diff)}</b>
-        <span>الفرق (ج)</span>
-      </div>
-    </div>
-  )
-}
-
-/** FR-040 / US3-7: a posted batch shows the permit numbers it was issued against. */
-function PermitList({ permits }: { readonly permits: readonly string[] }) {
-  if (permits.length === 0) return null
-  return (
-    <p className={styles.permits} data-testid="permits">
-      أرقام الأذون:{' '}
-      {permits.map((p) => (
-        <span key={p} className={styles.permit}>
-          <Bdi>{p}</Bdi>
-        </span>
-      ))}
-    </p>
-  )
-}
+const NO_OVERDRAW: ReadonlySet<string> = new Set()
 
 /** The item codes that have at least one line beyond the balance. */
 function overdrawnItems(draft: IssueDraft, stock: StockView): Set<string> {
@@ -109,10 +78,73 @@ function overdrawnItems(draft: IssueDraft, stock: StockView): Set<string> {
   return new Set(draft.issued.filter((l) => lines.has(l.n)).map((l) => l.itemCode))
 }
 
-/** Issuing to the rep: requested lines, substitutes, negative issue with a reason, then the seal. */
+interface SealedViewProps {
+  readonly props: IssueProps
+  readonly seal: IssueSeal
+  readonly totals: BatchTotals
+  readonly justPosted: boolean
+  readonly onCancelled: (reason: string) => void
+}
+
+/** A posted (or cancelled) batch: the seal, the record, print, cancel; after posting, what next. */
+function SealedView({ props, seal, totals, justPosted, onCancelled }: SealedViewProps) {
+  const { draft, items } = props
+  const canCancel = props.onCancel !== undefined && seal.variant === 'posted'
+  return (
+    <>
+      <div className={styles.sealRow}>
+        {justPosted && seal.variant === 'posted' ? (
+          <p className={styles.done} role="status">
+            الدفعة اتعتمدت. لو النت مش موجود هتتبعت أول ما يرجع.
+          </p>
+        ) : (
+          <p className={styles.kind}>دفعة صرف</p>
+        )}
+        <Seal
+          variant={seal.variant}
+          date={formatDay(seal.day)}
+          docNumber={`دفعة ${draft.number}`}
+        />
+      </div>
+      {seal.variant === 'cancelled' ? (
+        <CancelledNote noun={BATCH_NOUN} reason={seal.reason ?? null} />
+      ) : null}
+      <IssueRecord draft={draft} items={items} totals={totals} overdrawn={NO_OVERDRAW} />
+      {props.onPrint ? <PrintButton run={props.onPrint} label="اطبع إذن الصرف" /> : null}
+      {canCancel && props.onCancel ? (
+        <CancelAction
+          noun={BATCH_NOUN}
+          presets={CANCEL_PRESETS}
+          summary={CANCEL_SUMMARY}
+          onCancel={props.onCancel}
+          onCancelled={onCancelled}
+        />
+      ) : null}
+      {justPosted && (props.onNewBatch || props.onFinish) ? (
+        <footer className={styles.footer}>
+          {props.onNewBatch ? (
+            <Button variant="primary" size="main" data-main onClick={props.onNewBatch}>
+              دفعة جديدة
+            </Button>
+          ) : null}
+          {props.onFinish ? <Button onClick={props.onFinish}>رجوع للرئيسية</Button> : null}
+        </footer>
+      ) : null}
+    </>
+  )
+}
+
+/**
+ * Issuing to the representative as one focused task: المندوب والأذون ← الأصناف ← المراجعة ←
+ * الاعتماد. The items step only ever goes on to the review ("راجع"); posting is on the review,
+ * behind a confirm sheet, since a posted batch can only be cancelled, never edited.
+ */
 export function Issue(props: IssueProps) {
   const { draft, items, stock, today, sealed, onChange } = props
+  const [view, setView] = useState<View>('items')
   const [phase, setPhase] = useState<Phase>({ kind: 'edit' })
+  // A new, empty batch opens on its details; one that has them opens on its items.
+  const [detailsOpen, setDetailsOpen] = useState(() => isBlankIssueDraft(draft))
   const [errors, setErrors] = useState<readonly string[]>([])
   const [substituteFor, setSubstituteFor] = useState<string | null>(null)
   const [reasonFor, setReasonFor] = useState<string | null>(null)
@@ -121,52 +153,68 @@ export function Issue(props: IssueProps) {
 
   const flow = useIssueRequest({ draft, items, stock, onChange })
   const readOnly = sealed !== null || phase.kind === 'done'
-  const posting = phase.kind === 'posting'
   const itemOf = (code: string | null): Item | null => items.find((i) => i.code === code) ?? null
+  const priceOf = (code: string): number => itemOf(code)?.priceMinor ?? 0
 
-  // A posted batch is shown as it was posted: no validation, no live balances, stored totals.
-  // What blocks approving is judged on the batch as it will read once a ready open line joined.
   const problems = useMemo(
-    () => (readOnly ? [] : validateForPost(flow.withOpen, { today, stock })),
-    [readOnly, flow.withOpen, today, stock],
+    () => (readOnly ? [] : validateForPost(draft, { today, stock })),
+    [readOnly, draft, today, stock],
   )
   const overdrawn = useMemo(
-    () => (readOnly ? new Set<string>() : overdrawnItems(draft, stock)),
+    () => (readOnly ? NO_OVERDRAW : overdrawnItems(draft, stock)),
     [readOnly, draft, stock],
   )
-  const shorts = useMemo(() => coverage(draft), [draft])
-  const totals =
-    sealed?.totals ??
-    (phase.kind === 'done' ? phase.totals : null) ??
-    draftTotals(draft, (code) => itemOf(code)?.priceMinor ?? 0)
+  const rows = useMemo(() => coverage(draft), [draft])
+
+  const seal: IssueSeal | null =
+    cancelledNow !== null
+      ? { variant: 'cancelled', day: today, reason: cancelledNow }
+      : (sealed?.seal ?? (phase.kind === 'done' ? { variant: 'posted', day: today } : null))
+
+  if (seal) {
+    const totals = sealed?.totals ?? (phase.kind === 'done' ? phase.totals : null)
+    return (
+      <section className={styles.screen} aria-labelledby="issue-title">
+        <IssueTopBar
+          number={draft.number}
+          step={sealed === null ? 3 : null}
+          savedAsDraft={false}
+          onExit={props.onExit}
+        />
+        {props.duplicateNumber ? <DuplicateWarning number={draft.number} /> : null}
+        <SealedView
+          props={props}
+          seal={seal}
+          totals={totals ?? draftTotals(draft, priceOf)}
+          justPosted={sealed === null}
+          onCancelled={setCancelledNow}
+        />
+      </section>
+    )
+  }
 
   const edit = (next: IssueDraft): void => onChange(next)
-  const actions: IssueRowActions = {
+  const actions: IssueItemActions = {
+    onQty: (code, qty) => edit(setRequestedQty(draft, code, qty, stock)),
+    onQtyValid: flow.setQtyValid,
+    onRemove: (code) => {
+      flow.setQtyValid(code, true)
+      edit(removeRequested(draft, code))
+    },
     onSubstitute: setSubstituteFor,
     onReason: setReasonFor,
-    onQty: (code, qty) => edit(setRequestedQty(draft, code, qty, stock)),
-    onRemove: (code) => edit(removeRequested(draft, code)),
     onDropSubstitute: (forCode, subCode) => edit(removeSubstitute(draft, forCode, subCode, stock)),
   }
-  const rows = buildIssueRows({
-    draft,
-    items,
-    stock: readOnly ? null : stock,
-    overdrawn,
-    actions: readOnly ? null : actions,
-  })
 
-  const post = async (batch: IssueDraft): Promise<void> => {
+  const post = async (): Promise<void> => {
+    const batch = draft
     setPhase({ kind: 'posting' })
     setErrors([])
     try {
       const result = await props.onPost(batch)
       if (result.ok) {
         postedHaptic()
-        return setPhase({
-          kind: 'done',
-          totals: draftTotals(batch, (code) => itemOf(code)?.priceMinor ?? 0),
-        })
+        return setPhase({ kind: 'done', totals: draftTotals(batch, priceOf) })
       }
       setErrors(result.problems.map((p) => p.message))
     } catch {
@@ -175,22 +223,8 @@ export function Issue(props: IssueProps) {
     setPhase({ kind: 'edit' })
   }
 
-  /**
-   * راجع واعتمد / اعتماد. With a line open, this tap only joins it (as the next item, leaving the
-   * screen or backgrounding the app also would): its row then shows the batch and expiry it was
-   * given (earliest first, changeable there) before anything is posted, since a posted movement
-   * can only be reversed, never removed. With no open line, it posts.
-   */
-  const approve = (): void => {
-    const hadOpen = flow.open !== null
-    const batch = flow.approve()
-    if (batch === null || hadOpen) return
-    if (validateForPost(batch, { today, stock }).length > 0) return
-    void post(batch)
-  }
-
   const saveReason = (reason: string): void => {
-    const short = shorts.find((c) => c.itemCode === reasonFor && c.shortQty > 0)
+    const short = rows.find((c) => c.itemCode === reasonFor && c.shortQty > 0)
     if (reasonFor) {
       edit(
         short
@@ -201,113 +235,86 @@ export function Issue(props: IssueProps) {
     setReasonFor(null)
   }
 
+  const badQty = rows.filter((r) => flow.badQty.has(r.itemCode))
+  const canReview = rows.length > 0 && badQty.length === 0
   const subTarget = itemOf(substituteFor)
-  const subShort = shorts.find((c) => c.itemCode === substituteFor)?.shortQty ?? 0
-  const seal: SealInfo | null =
-    cancelledNow !== null
-      ? { variant: 'cancelled', day: today, reason: cancelledNow }
-      : (sealed?.seal ?? (readOnly ? { variant: 'posted', day: today } : null))
-  const canCancel = props.onCancel !== undefined && seal?.variant === 'posted'
+  const subShort = rows.find((c) => c.itemCode === substituteFor)?.shortQty ?? 0
   const reasonItem = itemOf(reasonFor)
 
   return (
     <section className={styles.screen} aria-labelledby="issue-title">
-      <header className={styles.head}>
-        <div>
-          <h1 id="issue-title" className={styles.title}>
-            {readOnly ? 'دفعة صرف' : 'صرف للمندوب'} {draft.number}
-          </h1>
-          {readOnly ? (
-            <p className={styles.meta}>
-              {draft.rep || 'من غير مندوب'} · {formatDay(draft.businessDate)} ·{' '}
-              {draft.permits.length} إذن
-            </p>
-          ) : null}
-        </div>
-        {seal ? (
-          <Seal
-            variant={seal.variant}
-            date={formatDay(seal.day)}
-            docNumber={`دفعة ${draft.number}`}
-          />
-        ) : null}
-      </header>
+      <IssueTopBar
+        number={draft.number}
+        step={view === 'review' ? 2 : detailsOpen ? 0 : 1}
+        savedAsDraft={!isBlankIssueDraft(draft)}
+        onExit={props.onExit}
+      />
+      {props.duplicateNumber ? <DuplicateWarning number={draft.number} /> : null}
 
-      {props.duplicateNumber ? (
-        <p className={styles.warning} role="status" data-testid="duplicate-number">
-          فيه دفعة تانية بنفس الرقم {draft.number}، اتعملت من جهاز تاني. الرقم مش هيتغيّر عشان ممكن
-          يكون اتطبع.
-        </p>
-      ) : null}
-      {readOnly ? <PermitList permits={draft.permits} /> : null}
-
-      {readOnly ? null : (
-        <>
-          <IssueHeader draft={draft} onChange={edit} />
-          <IssueAdd
-            items={items}
-            flow={flow}
-            availableOf={(code) => availableOf(stock, code, draft.issued)}
-          />
-        </>
-      )}
-
-      {rows.length === 0 ? (
-        <p className={styles.note}>ابحث عن صنف بالصفحة أو الكود أو الاسم وضيفه للدفعة.</p>
+      {view === 'review' ? (
+        <IssueReview
+          draft={draft}
+          items={items}
+          totals={draftTotals(draft, priceOf)}
+          overdrawn={overdrawn}
+          problems={problems}
+          errors={errors}
+          posting={phase.kind === 'posting'}
+          onBack={() => setView('items')}
+          onPost={() => void post()}
+        />
       ) : (
-        <CountTable caption="المطلوب قصاد اللي اتسلّم" rows={rows} />
-      )}
-      <Totals totals={totals} />
-
-      {readOnly ? null : (
         <>
-          {problems.length > 0 ? (
-            <ul className={styles.issues} aria-label="لسه ناقص">
-              {problems.map((p, i) => (
-                <li key={`${p.code}-${p.itemCode ?? 'h'}-${i}`}>{p.message}</li>
+          <IssueHeader
+            draft={draft}
+            onChange={edit}
+            expanded={detailsOpen}
+            onExpandedChange={setDetailsOpen}
+          />
+          <h2 className={styles.step}>الأصناف</h2>
+          <IssueAdd items={items} flow={flow} />
+          {rows.length === 0 ? (
+            <p className={styles.note}>
+              ابحث عن صنف بالصفحة أو الكود أو الاسم. كل صنف بيتضاف بقطعة، وزوّد الكمية من الأزرار.
+            </p>
+          ) : (
+            <ul className={styles.list} aria-label="الأصناف المطلوبة">
+              {rows.map((row) => (
+                <IssueItemCard
+                  key={row.itemCode}
+                  row={row}
+                  draft={draft}
+                  items={items}
+                  balance={balanceOf(stock, row.itemCode)}
+                  overdrawn={overdrawn}
+                  last={flow.lastAdded === row.itemCode}
+                  actions={actions}
+                />
               ))}
             </ul>
-          ) : null}
-          {errors.length > 0 ? (
-            <div className={styles.errors} role="alert">
-              {errors.map((message) => (
-                <p key={message}>{message}</p>
-              ))}
-            </div>
-          ) : null}
+          )}
           <footer className={styles.footer}>
+            {badQty.length > 0 ? (
+              <p className={styles.blocked} role="status">
+                صلّح الكمية: لازم تكون رقم صحيح.
+              </p>
+            ) : null}
             <Button
-              variant={flow.open ? 'primary' : 'seal'}
+              variant="primary"
               size="main"
-              disabled={posting || (flow.open ? flow.problem !== null : problems.length > 0)}
-              onClick={approve}
+              data-main
+              disabled={!canReview}
+              onClick={() => {
+                setDetailsOpen(false)
+                setView('review')
+              }}
             >
-              {flow.open ? 'راجع واعتمد' : 'اعتماد'}
+              راجع
+              {rows.length > 0 ? <span className={styles.count}> · {rows.length} صنف</span> : null}
             </Button>
           </footer>
         </>
       )}
-
-      {seal?.variant === 'cancelled' ? (
-        <CancelledNote noun={BATCH_NOUN} reason={seal.reason ?? null} />
-      ) : null}
-      {seal && props.onPrint ? <PrintButton run={props.onPrint} /> : null}
-      {canCancel && props.onCancel ? (
-        <CancelAction
-          noun={BATCH_NOUN}
-          presets={CANCEL_PRESETS}
-          summary={CANCEL_SUMMARY}
-          onCancel={props.onCancel}
-          onCancelled={setCancelledNow}
-        />
-      ) : null}
-
-      {phase.kind === 'done' && cancelledNow === null ? (
-        <div className={styles.done} role="status">
-          <p>الدفعة اتعتمدت. لو النت مش موجود هتتبعت أول ما يرجع.</p>
-          {props.onFinish ? <Button onClick={props.onFinish}>رجوع للرئيسية</Button> : null}
-        </div>
-      ) : null}
 
       <SubstituteSheet
         open={substituteFor !== null}
@@ -342,5 +349,14 @@ export function Issue(props: IssueProps) {
         onClose={() => setReasonFor(null)}
       />
     </section>
+  )
+}
+
+function DuplicateWarning({ number }: { readonly number: number }) {
+  return (
+    <p className={styles.warning} role="status" data-testid="duplicate-number">
+      فيه دفعة تانية بنفس الرقم {number}، اتعملت من جهاز تاني. الرقم مش هيتغيّر عشان ممكن يكون
+      اتطبع.
+    </p>
   )
 }

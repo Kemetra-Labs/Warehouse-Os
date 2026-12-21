@@ -1,0 +1,121 @@
+/* The task bar stays at the top while the batch scrolls under it. */
+.bar {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 4;
+  display: grid;
+  gap: var(--space-2);
+  margin-inline: calc(-1 * var(--space-4));
+  padding: var(--space-2) var(--space-4) var(--space-3);
+  border-block-end: 1px solid var(--hair);
+  background: var(--ground);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.what {
+  display: grid;
+  flex: 1 1 auto;
+  min-inline-size: 0;
+}
+
+.kicker {
+  color: var(--muted);
+  font-size: var(--text-xs);
+  font-weight: 700;
+}
+
+.title {
+  margin: 0;
+  color: var(--bone);
+  font-size: var(--text-xl);
+  font-weight: 800;
+  line-height: 1.3;
+}
+
+.saved {
+  margin: 0;
+  color: var(--ok-ink);
+  font-size: var(--text-xs);
+  font-weight: 700;
+}
+
+.exit {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+  min-block-size: calc(var(--tap-min) + var(--space-1));
+  min-inline-size: calc(var(--tap-min) + var(--space-1));
+  padding-inline: var(--space-3);
+  border: 2px solid var(--control-line);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--bone);
+  font-family: inherit;
+  font-size: var(--text-sm);
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.exit svg {
+  inline-size: 18px;
+  block-size: 18px;
+}
+
+/* Four steps in a row: a bar on top of each label, filled up to the current one. */
+.steps {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.steps li {
+  display: flex;
+  align-items: flex-start;
+  gap: 2px;
+  padding-block-start: var(--space-2);
+  border-block-start: 4px solid var(--hair);
+  color: var(--muted);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.steps .done {
+  border-block-start-color: var(--ok);
+  color: var(--ok-ink);
+}
+
+.steps .current {
+  border-block-start-color: var(--count);
+  color: var(--bone);
+  font-weight: 800;
+}
+
+.tick {
+  flex: none;
+  inline-size: 14px;
+  block-size: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.sr {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

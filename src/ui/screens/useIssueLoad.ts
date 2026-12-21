@@ -4,11 +4,20 @@ import { useData } from '../../data/DataProvider'
 import { getIssueBatch, startIssueDraft, type IssueBatchDoc } from '../../data/repos/issues'
 import { cairoToday } from '../../domain/dates'
 import { postedTotals, type BatchTotals, type IssueDraft } from '../../domain/issue'
-import type { SealInfo } from './ReceiptReview'
+import type { SealVariant } from '../components/Seal'
+
+/** The seal of a posted or cancelled batch. */
+export interface IssueSeal {
+  readonly variant: SealVariant
+  /** The day it was posted, or cancelled, `YYYY-MM-DD`. */
+  readonly day: string
+  /** Why it was cancelled. */
+  readonly reason?: string | null
+}
 
 /** A posted or cancelled batch: its seal, and the totals stored when it was posted. */
 export interface SealedBatch {
-  readonly seal: SealInfo
+  readonly seal: IssueSeal
   readonly totals: BatchTotals
 }
 

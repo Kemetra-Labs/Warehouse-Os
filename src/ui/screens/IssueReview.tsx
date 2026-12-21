@@ -1,0 +1,220 @@
+import { useEffect, useRef, useState } from 'react'
+import { formatDay } from '../../domain/fieldInput'
+import type { BatchProblem, BatchTotals, IssueDraft } from '../../domain/issue'
+import { formatMoney } from '../../domain/money'
+import type { Item } from '../../domain/types'
+import { Bdi } from '../components/Bdi'
+import { BottomSheet } from '../components/BottomSheet'
+import { Button } from '../components/Button'
+import { CountTable } from '../components/CountTable'
+import styles from './IssueReview.module.css'
+import { buildIssueRows, sumQty } from './issueRows'
+
+/** Requested items, pieces that leave, substitutes: what the batch amounts to. */
+export function batchCounts(draft: IssueDraft) {
+  return {
+    items: draft.requested.length,
+    pieces: sumQty(draft.issued),
+    substitutes: new Set(
+      draft.issued
+        .filter((l) => l.forItemCode !== null)
+        .map((l) => `${l.forItemCode}>${l.itemCode}`),
+    ).size,
+  }
+}
+
+/** Requested value, issued value, the difference (FR-045). */
+export function Totals({ totals }: { readonly totals: BatchTotals }) {
+  const diff = totals.differenceMinor
+  return (
+    <div className={styles.sum} data-testid="totals" role="group" aria-label="ملخص القيمة">
+      <div>
+        <b>{formatMoney(totals.requestedMinor)}</b>
+        <span>قيمة المطلوب (ج)</span>
+      </div>
+      <div>
+        <b>{formatMoney(totals.issuedMinor)}</b>
+        <span>قيمة اللي اتصرف (ج)</span>
+      </div>
+      <div className={diff === 0 ? styles.same : styles.off}>
+        <b>
+          <bdi dir="ltr">{formatMoney(diff)}</bdi>
+        </b>
+        <span>الفرق (ج)</span>
+      </div>
+    </div>
+  )
+}
+
+/** FR-040 / US3-7: the permit numbers the batch is issued against. */
+function PermitList({ permits }: { readonly permits: readonly string[] }) {
+  if (permits.length === 0) return null
+  return (
+    <p className={styles.permits} data-testid="permits">
+      أرقام الأذون:{' '}
+      {permits.map((p) => (
+        <span key={p} className={styles.permit}>
+          <Bdi>{p}</Bdi>
+        </span>
+      ))}
+    </p>
+  )
+}
+
+export interface IssueRecordProps {
+  readonly draft: IssueDraft
+  readonly items: readonly Item[]
+  readonly totals: BatchTotals
+  /** Items whose lines go beyond the balance (empty for a posted batch). */
+  readonly overdrawn: ReadonlySet<string>
+}
+
+/**
+ * What the batch is, item by item: requested against issued, the substitutes under the item
+ * they replace, the reasons, the counts and the values. The review and a posted batch share it.
+ */
+export function IssueRecord({ draft, items, totals, overdrawn }: IssueRecordProps) {
+  const c = batchCounts(draft)
+  const rows = buildIssueRows({ draft, items, overdrawn })
+  return (
+    <>
+      <p className={styles.meta}>
+        {draft.rep.trim() === '' ? 'من غير مندوب' : <b>{draft.rep}</b>} ·{' '}
+        {formatDay(draft.businessDate)} · {draft.permits.length} إذن
+      </p>
+      <PermitList permits={draft.permits} />
+      <CountTable
+        caption="المطلوب قصاد اللي اتصرف"
+        labels={{ requested: 'مطلوب', delivered: 'اتصرف' }}
+        rows={rows}
+      />
+      <div className={styles.stats} data-testid="counts">
+        <div>
+          <b>{c.items}</b>
+          <span>صنف مطلوب</span>
+        </div>
+        <div>
+          <b>{c.pieces}</b>
+          <span>قطعة خارجة</span>
+        </div>
+        <div>
+          <b>{c.substitutes}</b>
+          <span>بديل</span>
+        </div>
+      </div>
+      <Totals totals={totals} />
+    </>
+  )
+}
+
+interface ConfirmProps {
+  readonly open: boolean
+  readonly draft: IssueDraft
+  readonly totals: BatchTotals
+  readonly onConfirm: () => void
+  readonly onClose: () => void
+}
+
+/** Posting cannot be undone: the sheet says what is about to leave before the one tap that posts. */
+function ConfirmSheet({ open, draft, totals, onConfirm, onClose }: ConfirmProps) {
+  const c = batchCounts(draft)
+  return (
+    <BottomSheet open={open} title={`اعتماد دفعة ${draft.number}`} onClose={onClose}>
+      <div className={styles.confirm}>
+        <p className={styles.restate} data-testid="confirm-summary">
+          <b>{c.items}</b> صنف · <b>{c.pieces}</b> قطعة · بقيمة{' '}
+          <b>{formatMoney(totals.issuedMinor)}</b> ج
+          {draft.rep.trim() !== '' ? <> للمندوب {draft.rep.trim()}</> : null}
+        </p>
+        <p className={styles.warnNote}>
+          بعد الاعتماد الدفعة مش هتتعدّل. لو طلع فيها غلط، إلغاؤها بيعمل حركات عكسية والأصلية بتفضل
+          ظاهرة.
+        </p>
+        <Button variant="seal" onClick={onConfirm}>
+          أيوه، اعتمد الدفعة
+        </Button>
+        <Button onClick={onClose}>لسه، ارجع</Button>
+      </div>
+    </BottomSheet>
+  )
+}
+
+export interface IssueReviewProps extends IssueRecordProps {
+  /** What blocks posting, from the domain validation. */
+  readonly problems: readonly BatchProblem[]
+  /** What the last post attempt was refused for. */
+  readonly errors: readonly string[]
+  readonly posting: boolean
+  readonly onBack: () => void
+  readonly onPost: () => void
+}
+
+/**
+ * Step 3, المراجعة: the whole batch as it will be posted, what still blocks it, and اعتماد. The
+ * violet button opens a sheet that restates the batch; only its own button posts.
+ */
+export function IssueReview(props: IssueReviewProps) {
+  const { draft, totals, problems, errors, posting, onBack, onPost } = props
+  const [confirming, setConfirming] = useState(false)
+  const heading = useRef<HTMLHeadingElement>(null)
+  const blocked = problems.length > 0 || posting
+
+  // Coming from the items, the reader starts at the top of the review.
+  useEffect(() => heading.current?.focus(), [])
+
+  return (
+    <div className={styles.review} data-testid="issue-review">
+      <button type="button" className={styles.back} onClick={onBack} disabled={posting}>
+        <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+          <path d="M6 3l5 5-5 5" />
+        </svg>
+        ارجع للأصناف
+      </button>
+      <h2 ref={heading} tabIndex={-1} className={styles.heading}>
+        مراجعة الدفعة
+      </h2>
+      <IssueRecord {...props} />
+
+      {problems.length > 0 ? (
+        <div className={styles.issues} data-testid="problems">
+          <p>لازم يتصلّح قبل الاعتماد:</p>
+          <ul aria-label="لسه ناقص">
+            {problems.map((p, i) => (
+              <li key={`${p.code}-${p.itemCode ?? 'h'}-${i}`}>{p.message}</li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      {errors.length > 0 ? (
+        <div className={styles.errors} role="alert">
+          {errors.map((message) => (
+            <p key={message}>{message}</p>
+          ))}
+        </div>
+      ) : null}
+
+      <footer className={styles.footer}>
+        <Button
+          variant="seal"
+          size="main"
+          data-main
+          disabled={blocked}
+          onClick={() => setConfirming(true)}
+        >
+          {posting ? 'جاري الاعتماد...' : 'اعتماد'}
+        </Button>
+      </footer>
+
+      <ConfirmSheet
+        open={confirming}
+        draft={draft}
+        totals={totals}
+        onConfirm={() => {
+          setConfirming(false)
+          onPost()
+        }}
+        onClose={() => setConfirming(false)}
+      />
+    </div>
+  )
+}

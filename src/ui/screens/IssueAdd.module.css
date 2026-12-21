@@ -1,77 +1,7 @@
-/* The open line is outlined in count blue, as on the receiving screen: it is the one being worked on. */
-.card {
+.add {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-3);
-  padding: 14px var(--space-4);
-  border: 2px solid var(--count);
-  border-radius: var(--radius-md);
-  background: var(--panel);
-}
-
-.head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--space-3);
-}
-
-.name {
-  font-size: 16px;
-  font-weight: 800;
-}
-
-.meta {
-  color: var(--muted);
-  font-size: var(--text-xs);
-  font-style: normal;
-}
-
-.short {
-  color: var(--attn);
-  font-weight: 800;
-}
-
-/* What the open line still needs, or that it is ready; a glyph goes with the words. */
-.ready,
-.problem {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin: 0;
-  font-size: var(--text-xs);
-  font-weight: 700;
-}
-
-.ready {
-  color: var(--ok-ink);
-}
-
-.problem {
-  color: var(--attn);
-}
-
-.ready svg,
-.problem svg {
-  inline-size: 14px;
-  block-size: 14px;
-  flex: none;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2.2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.actions {
-  display: flex;
-  flex-wrap: wrap;
   gap: var(--space-2);
-}
-
-.actions button {
-  font-size: var(--text-sm);
 }
 
 .notice {
