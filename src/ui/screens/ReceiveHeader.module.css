@@ -1,6 +1,23 @@
-.form {
+.step {
   display: grid;
   gap: var(--space-3);
+}
+
+.lead {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+/* Two short fields to a row; the supplier takes the whole row. */
+.form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.form > button {
+  grid-column: 1 / -1;
 }
 
 .field {
@@ -10,8 +27,13 @@
   font-size: var(--text-xs);
 }
 
+.wide,
+.extra {
+  grid-column: 1 / -1;
+}
+
 .input {
-  min-block-size: var(--tap-min);
+  min-block-size: calc(var(--tap-min) + var(--space-1));
   padding-inline: var(--space-3);
   border: 1px solid var(--control-line);
   border-radius: var(--radius-md);
@@ -19,4 +41,91 @@
   color: var(--bone);
   font-family: inherit;
   font-size: var(--text-md);
+}
+
+.extra summary {
+  display: flex;
+  align-items: center;
+  min-block-size: calc(var(--tap-min) + var(--space-1));
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.extraFields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+/* Step 1's one primary, in the thumb zone. The bottom nav is hidden in the receiving task. */
+.footer {
+  position: fixed;
+  inset-inline: var(--bar-inset);
+  inset-block-end: 0;
+  z-index: 5;
+  display: grid;
+  padding: var(--space-3) var(--space-4);
+  padding-block-end: max(var(--space-3), env(safe-area-inset-bottom));
+  background: var(--ground);
+}
+
+/* The header during counting: one compact chip, 48 px or more, that opens the fields. */
+.chip {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  inline-size: 100%;
+  min-block-size: calc(var(--tap-min) + var(--space-1));
+  padding: var(--space-1) var(--space-3);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--panel-2);
+  color: var(--muted);
+  font-family: inherit;
+  font-size: var(--text-xs);
+  font-weight: 700;
+  text-align: start;
+  cursor: pointer;
+}
+
+.chip svg {
+  inline-size: 16px;
+  block-size: 16px;
+  flex: none;
+  fill: none;
+  stroke: var(--bone);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.chipText {
+  min-inline-size: 0;
+}
+
+.chipText b {
+  color: var(--bone);
+  font-weight: 800;
+}
+
+/* A field the paper note always has, still empty: amber with a dashed underline. */
+.missing,
+.missing b {
+  color: var(--attn);
+}
+
+.missing {
+  text-decoration: underline dashed;
+  text-underline-offset: 4px;
+}
+
+.hidden {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }

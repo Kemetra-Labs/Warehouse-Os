@@ -62,6 +62,13 @@ async function mount(initial: ReceiptDraft, opts: Opts = {}) {
 }
 
 const post = () => buttonByText(host, 'اعتماد')
+const sheet = () => host.querySelector('[data-testid="confirm-post"]')
+const confirm = () => buttonByText(sheet() ?? host, 'اعتمد الإذن')
+/** اعتماد, then the confirm sheet's violet button. */
+const postAndConfirm = () => {
+  click(post())
+  click(confirm())
+}
 
 beforeEach(() => {
   vi.useFakeTimers()
@@ -201,7 +208,7 @@ describe('ReceiptReview: posting', () => {
     const onPost = vi.fn(() => Promise.resolve(okResult()))
     await mount(draftWith([goodLine(1, ITEM_A)]), { onPost })
     expect(host.querySelector('svg[aria-label*="معتمد"]')).toBeNull()
-    click(post())
+    postAndConfirm()
     await flush()
     expect(onPost).toHaveBeenCalledOnce()
     const seal = host.querySelector('svg[aria-label*="معتمد"]')
@@ -214,9 +221,10 @@ describe('ReceiptReview: posting', () => {
     let finish: (r: PostResult) => void = () => undefined
     const onPost = vi.fn(() => new Promise<PostResult>((res) => (finish = res)))
     await mount(draftWith([goodLine(1, ITEM_A)]), { onPost })
-    click(post())
+    postAndConfirm()
     expect(post()?.disabled).toBe(true)
-    click(post())
+    expect(confirm()?.disabled).toBe(true)
+    click(confirm())
     expect(onPost).toHaveBeenCalledOnce()
     finish(okResult())
     await flush()
@@ -230,7 +238,7 @@ describe('ReceiptReview: posting', () => {
       } as PostResult),
     )
     await mount(draftWith([goodLine(1, ITEM_A)]), { onPost })
-    click(post())
+    postAndConfirm()
     await flush()
     expect(host.querySelector('[role="alert"]')?.textContent).toContain('متسجّل قبل كده')
     expect(host.querySelector('svg[aria-label*="معتمد"]')).toBeNull()
@@ -239,7 +247,7 @@ describe('ReceiptReview: posting', () => {
   it('shows an error when posting throws', async () => {
     const onPost = vi.fn(() => Promise.reject(new Error('offline storage blocked')))
     await mount(draftWith([goodLine(1, ITEM_A)]), { onPost })
-    click(post())
+    postAndConfirm()
     await flush()
     expect(host.querySelector('[role="alert"]')?.textContent).toContain('ما قدرناش')
   })
@@ -261,5 +269,79 @@ describe('ReceiptReview: a receipt that is already posted', () => {
       sealed: { variant: 'cancelled', day: '2026-10-11' },
     })
     expect(host.querySelector('svg[aria-label*="ملغي"]')).not.toBeNull()
+  })
+})
+
+describe('ReceiptReview: posting asks once more', () => {
+  it('اعتماد opens a sheet that restates lines, pieces and value; nothing is posted yet', async () => {
+    const onPost = vi.fn(() => Promise.resolve(okResult()))
+    await mount(draftWith([goodLine(1, ITEM_A), goodLine(2, ITEM_B, { countedQty: 4 })]), {
+      onPost,
+    })
+    click(post())
+    const text = sheet()?.textContent ?? ''
+    expect(text).toContain('سطور2') // 2 lines
+    expect(text).toContain('قطعة8') // 4 + 4 pieces
+    expect(text).toContain('82.00') // 4 x 12.50 + 4 x 8.00
+    expect(onPost).not.toHaveBeenCalled()
+  })
+
+  it('backing out of the sheet posts nothing and keeps the review', async () => {
+    const onPost = vi.fn(() => Promise.resolve(okResult()))
+    await mount(draftWith([goodLine(1, ITEM_A)]), { onPost })
+    click(post())
+    click(buttonByText(sheet()!, 'ارجع للمراجعة'))
+    act(() => void vi.advanceTimersByTime(500))
+    expect(sheet()).toBeNull()
+    expect(onPost).not.toHaveBeenCalled()
+    expect(post()?.disabled).toBe(false)
+  })
+
+  it('shows the step indicator: المراجعة, then الاعتماد once posted', async () => {
+    await mount(draftWith([goodLine(1, ITEM_A)]))
+    const current = () => host.querySelector('[aria-current="step"]')?.textContent
+    expect(current()).toBe('المراجعة')
+    postAndConfirm()
+    await flush()
+    expect(current()).toBe('الاعتماد')
+  })
+})
+
+describe('ReceiptReview: after posting', () => {
+  it('offers to print the receipt, start a new one, or go home', async () => {
+    const onPrint = vi.fn(() => Promise.resolve())
+    const onNew = vi.fn()
+    const onFinish = vi.fn()
+    latest = draftWith([goodLine(1, ITEM_A)])
+    await act(async () => {
+      root.render(
+        <ReceiptReview
+          draft={latest}
+          items={ITEMS}
+          existing={[]}
+          selfId="self"
+          today={TODAY}
+          sealed={null}
+          onChange={() => undefined}
+          onBack={onBack}
+          onPost={() => Promise.resolve(okResult())}
+          onPrint={onPrint}
+          onNew={onNew}
+          onFinish={onFinish}
+        />,
+      )
+    })
+    postAndConfirm()
+    await flush()
+    const done = host.querySelector('[data-testid="posted"]')!
+    expect(done.textContent).toContain('الإذن اتعتمد')
+    click(buttonByText(done, 'اطبع إذن الاستلام'))
+    await flush()
+    expect(onPrint).toHaveBeenCalledOnce()
+    click(buttonByText(host, 'استلام جديد'))
+    expect(onNew).toHaveBeenCalledOnce()
+    click(buttonByText(done, 'الرئيسية'))
+    expect(onFinish).toHaveBeenCalledOnce()
+    expect(post()).toBeNull()
   })
 })

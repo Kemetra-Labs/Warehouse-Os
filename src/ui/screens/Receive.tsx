@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
-import { patchLine, removeLine } from '../../domain/receiptEdit'
+import { patchLine, removeLine, isBlankDraft } from '../../domain/receiptEdit'
 import type { ExistingReceipt, ReceiptDraft } from '../../domain/receipt'
 import type { Item, ReceiptLine } from '../../domain/types'
 import { Scanner } from '../../scan/Scanner'
@@ -10,7 +10,8 @@ import { ItemPickerSheet } from '../components/ItemPickerSheet'
 import { SearchBox } from '../components/SearchBox'
 import { LineCard } from './LineCard'
 import styles from './Receive.module.css'
-import { ReceiveHeader } from './ReceiveHeader'
+import { headerStarted, ReceiveHeader, ReceiveHeaderStep } from './ReceiveHeader'
+import { ReceiveTopBar } from './receive/ReceiveTopBar'
 import { useReceiveFlow } from './useReceiveFlow'
 
 export interface ReceiveProps {
@@ -25,15 +26,27 @@ export interface ReceiveProps {
   readonly onChange: (draft: ReceiptDraft) => void
   readonly onOpenExisting: (id: string) => void
   readonly onReview: () => void
+  /** The ✕: leave the task (the draft is autosaved). */
+  readonly onExit?: () => void
+}
+
+/** Lines and pieces in hand: the receipt's lines plus the open one. */
+function tally(draft: ReceiptDraft, pending: ReceiptLine | null) {
+  const lines = pending ? [...draft.lines, pending] : draft.lines
+  return { lines: lines.length, pieces: lines.reduce((sum, l) => sum + l.countedQty, 0) }
 }
 
 /**
- * Receiving: scan or type each item, count it with −/+, and the line joins the receipt on its own
- * when the next item comes or review is pressed. One primary button: راجع واعتمد.
+ * Receiving as a focused task. Step 1 (البيانات) types the paper note's header once. Step 2
+ * (العدّ) docks the camera at the top, keeps the header as a chip, and lists the lines below it,
+ * newest first; each line joins the receipt by itself when the next item comes or review is
+ * pressed. One primary button in the thumb zone: "ابدأ العدّ", then "راجع واعتمد".
  */
 export function Receive(props: ReceiveProps) {
   const { draft, items, scanSource, onChange } = props
   const [cameraOff, setCameraOff] = useState(false)
+  // A draft that already has a header or lines opens straight on counting.
+  const [counting, setCounting] = useState(() => headerStarted(draft))
   const flow = useReceiveFlow(props)
   // Fields holding text that is not a number: review waits until they are fixed.
   const invalidFields = useRef(new Set<string>())
@@ -47,75 +60,125 @@ export function Receive(props: ReceiveProps) {
   const itemOf = (line: ReceiptLine): Item | null =>
     line.itemCode === null ? null : (byCode.get(line.itemCode) ?? null)
   const { pending } = flow
+  const exit = props.onExit ?? (() => undefined)
+  const savedAsDraft = !isBlankDraft(draft)
 
-  return (
-    <FieldValidityProvider value={reportValidity}>
+  if (!counting) {
+    return (
       <section className={styles.screen} aria-labelledby="receive-title">
-        <h1 id="receive-title" className={styles.title}>
-          استلام · {draft.supplier.trim() === '' ? 'مسودة' : draft.supplier.trim()}
-        </h1>
-        <ReceiveHeader
+        <ReceiveTopBar step={0} title="بيانات الإذن" onExit={exit} savedAsDraft={savedAsDraft} />
+        <ReceiveHeaderStep
           draft={draft}
           existing={props.existing}
           selfId={props.selfId}
           onChange={onChange}
           onOpenExisting={props.onOpenExisting}
+          onStart={() => setCounting(true)}
         />
-        <Scanner
-          source={scanSource}
-          onCode={flow.onCode}
-          onUnavailable={() => setCameraOff(true)}
-        />
-        {cameraOff ? <p className={styles.note}>الكاميرا مش شغالة. اكتب الرقم في الخانة.</p> : null}
-        <SearchBox
-          clearOnSubmit
-          onResolve={flow.onSearch}
-          suggestFrom={items}
-          onPickItem={flow.pickChosen}
-        />
-        {badFields ? (
-          <p className={styles.notice} role="alert" data-testid="bad-fields">
-            فيه خانة مكتوب فيها رقم مش صحيح (باللون الأحمر). صلّحها الأول وبعدين راجع.
-          </p>
-        ) : null}
-        {flow.notice ? (
-          <p className={styles.notice} role="status" data-testid="notice">
-            {flow.notice}
-          </p>
-        ) : null}
+      </section>
+    )
+  }
 
-        {pending ? (
-          <LineCard
-            key={flow.pendingKey}
-            mode="pending"
-            line={pending}
-            item={itemOf(pending)}
-            businessDate={draft.businessDate}
-            problem={flow.problem}
-            onChange={flow.patchPending}
-            onCountedValidChange={flow.setCountedValid}
-            onInvoicedValidChange={flow.setInvoicedValid}
-            onPickItem={() => flow.askResolve({ kind: 'pending' })}
-            onDiscard={flow.discardPending}
-          />
-        ) : null}
+  const count = tally(draft, pending)
+  // Newest on top: the receipt's lines in reverse, under the open line.
+  const newestFirst = [...draft.lines].reverse()
 
-        {draft.lines.map((line) => (
-          <LineCard
-            key={line.n}
-            mode="saved"
-            line={line}
-            item={itemOf(line)}
-            businessDate={draft.businessDate}
-            onChange={(patch) => onChange(patchLine(draft, line.n, patch))}
-            onPickItem={() => flow.askResolve({ kind: 'line', n: line.n })}
-            onRemove={() => onChange(removeLine(draft, line.n))}
-            onAddBatch={() => {
-              const item = itemOf(line)
-              if (item) flow.startBatch(item)
-            }}
+  return (
+    <FieldValidityProvider value={reportValidity}>
+      <section
+        className={`${styles.screen} ${styles.counting}`}
+        aria-labelledby="receive-title"
+        data-camera={cameraOff ? 'off' : 'on'}
+      >
+        <div className={styles.dock}>
+          <ReceiveTopBar step={1} title="العدّ" onExit={exit} savedAsDraft={savedAsDraft} />
+          <ReceiveHeader
+            draft={draft}
+            existing={props.existing}
+            selfId={props.selfId}
+            onChange={onChange}
+            onOpenExisting={props.onOpenExisting}
           />
-        ))}
+          {cameraOff ? null : (
+            <div className={styles.camera}>
+              <Scanner
+                fill
+                source={scanSource}
+                onCode={flow.onCode}
+                onUnavailable={() => setCameraOff(true)}
+              />
+            </div>
+          )}
+        </div>
+
+        <div className={styles.list}>
+          <div className={styles.tally} data-testid="tally">
+            <div>
+              <b>{count.lines}</b>
+              <span>سطور</span>
+            </div>
+            <div>
+              <b>{count.pieces}</b>
+              <span>قطعة</span>
+            </div>
+          </div>
+          {cameraOff ? (
+            <p className={styles.note}>الكاميرا مش شغالة. اكتب الرقم أو اسم الصنف في الخانة.</p>
+          ) : null}
+          <SearchBox
+            clearOnSubmit
+            onResolve={flow.onSearch}
+            suggestFrom={items}
+            onPickItem={flow.pickChosen}
+          />
+          {badFields ? (
+            <p className={styles.notice} role="alert" data-testid="bad-fields">
+              فيه خانة مكتوب فيها رقم مش صحيح (باللون الأحمر). صلّحها الأول وبعدين راجع.
+            </p>
+          ) : null}
+          {flow.notice ? (
+            <p className={styles.notice} role="status" data-testid="notice">
+              {flow.notice}
+            </p>
+          ) : null}
+
+          {pending ? (
+            <LineCard
+              key={flow.pendingKey}
+              mode="pending"
+              line={pending}
+              item={itemOf(pending)}
+              businessDate={draft.businessDate}
+              problem={flow.problem}
+              onChange={flow.patchPending}
+              onCountedValidChange={flow.setCountedValid}
+              onInvoicedValidChange={flow.setInvoicedValid}
+              onPickItem={() => flow.askResolve({ kind: 'pending' })}
+              onDiscard={flow.discardPending}
+            />
+          ) : null}
+
+          {newestFirst.map((line) => (
+            <LineCard
+              key={line.n}
+              mode="saved"
+              line={line}
+              item={itemOf(line)}
+              businessDate={draft.businessDate}
+              onChange={(patch) => onChange(patchLine(draft, line.n, patch))}
+              onPickItem={() => flow.askResolve({ kind: 'line', n: line.n })}
+              onRemove={() => onChange(removeLine(draft, line.n))}
+              onAddBatch={() => {
+                const item = itemOf(line)
+                if (item) flow.startBatch(item)
+              }}
+            />
+          ))}
+
+          {pending === null && draft.lines.length === 0 ? (
+            <p className={styles.empty}>وجّه الكاميرا على باركود أول علبة، أو دوّر على الصنف.</p>
+          ) : null}
+        </div>
 
         <footer className={styles.footer}>
           <Button

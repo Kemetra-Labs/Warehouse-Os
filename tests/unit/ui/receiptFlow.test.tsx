@@ -69,6 +69,47 @@ const savedCalls = (): [string, ReceiptDraft][] =>
   h.saveDraft.mock.calls as unknown as [string, ReceiptDraft][]
 
 describe('ReceiptFlow', () => {
+  it('the ✕ goes home', async () => {
+    const router = mountAt('/receive')
+    await flush()
+    click(host.querySelector('button[aria-label^="خروج للرئيسية"]'))
+    await flush()
+    expect(router.state.location.pathname).toBe('/')
+  })
+
+  it('"استلام جديد" after posting starts a fresh receipt under a new id', async () => {
+    vi.useFakeTimers()
+    h.postReceipt.mockResolvedValue({ ok: true, warnings: [], committed: new Promise(() => {}) })
+    const router = mountAt('/receive')
+    await flush()
+    type(inputByLabel(host, 'الشركة'), 'شركة س')
+    submit(host.querySelector('form'))
+    // A typed page number opens the item; the invoiced quantity makes the line ready.
+    type(host.querySelector('[role="search"] input'), '1')
+    submit(host.querySelector('[role="search"]'))
+    type(inputByLabel(host, 'الكمية في الفاتورة'), '1')
+    click(buttonByText(host, 'راجع واعتمد'))
+    await flush()
+    click(buttonByText(host, 'اعتماد'))
+    click(buttonByText(host, 'اعتمد الإذن'))
+    await flush()
+    await flush()
+    const firstId = (h.postReceipt.mock.calls[0]?.[0] as { id: string }).id
+    click(buttonByText(host, 'استلام جديد'))
+    await flush()
+    expect(router.state.location.pathname).toBe('/receive')
+    expect(router.state.location.search).toBe('')
+    expect(buttonByText(host, 'ابدأ العدّ')).not.toBeNull()
+    type(inputByLabel(host, 'الشركة'), 'شركة ص')
+    submit(host.querySelector('form'))
+    await act(async () => {
+      vi.advanceTimersByTime(1000)
+    })
+    const last = savedCalls().at(-1)
+    expect(last?.[1].supplier).toBe('شركة ص')
+    expect(last?.[0]).not.toBe(firstId)
+  })
+
   it('keeps a receipt posted here read-only after the browser back', async () => {
     h.getReceipt.mockResolvedValue({
       id: 'R1',
@@ -82,6 +123,8 @@ describe('ReceiptFlow', () => {
     click(buttonByText(host, 'راجع واعتمد'))
     await flush()
     click(buttonByText(host, 'اعتماد'))
+    expect(h.postReceipt).not.toHaveBeenCalled() // اعتماد asks once more first
+    click(buttonByText(host, 'اعتمد الإذن'))
     await flush()
     await flush()
     expect(h.postReceipt).toHaveBeenCalledTimes(1)
@@ -106,9 +149,10 @@ describe('ReceiptFlow', () => {
     })
     const router = mountAt('/receive')
     await flush()
-    click(buttonByText(host, 'بيانات الإذن'))
+    // Step 1: the header, typed in the screen itself; "ابدأ العدّ" goes on to counting.
     type(inputByLabel(host, 'الشركة'), 'شركة س')
     submit(host.querySelector('form'))
+    expect(buttonByText(host, 'ابدأ العدّ')).toBeNull()
     await act(async () => {
       vi.advanceTimersByTime(1000)
     })
@@ -128,7 +172,7 @@ describe('ReceiptFlow', () => {
     })
     await flush()
     expect(router.state.location.pathname).toBe('/receive')
-    click(buttonByText(host, 'بيانات الإذن'))
+    expect(buttonByText(host, 'ابدأ العدّ')).not.toBeNull() // a blank draft: step 1 again
     type(inputByLabel(host, 'رقم الفاتورة'), '77')
     submit(host.querySelector('form'))
     await act(async () => {

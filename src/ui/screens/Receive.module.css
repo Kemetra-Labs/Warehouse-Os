@@ -2,21 +2,83 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
-  /* Room for the fixed review button under the last line. */
+  /* Room for the fixed primary under the last line. */
   padding-block-end: calc(var(--tap-main) + var(--space-5));
 }
 
-.title {
-  margin: 0;
-  color: var(--bone);
-  font-size: var(--text-xl);
-  font-weight: 800;
+/*
+ * Counting: the task bar, the header chip and the camera stay docked at the top while the list
+ * scrolls under them. The camera takes about 45% of the screen. While a field in the list has
+ * focus (the keyboard is up), the dock lets go so the field is not hidden behind the camera.
+ */
+.dock {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 4;
+  display: grid;
+  gap: var(--space-2);
+  margin-inline: calc(-1 * var(--space-4));
+  padding: var(--space-2) var(--space-4);
+  background: var(--ground);
 }
 
-.note {
+.counting:has(.list :focus) .dock {
+  position: static;
+}
+
+.camera {
+  block-size: 42dvh;
+  min-block-size: 190px;
+}
+
+.list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+}
+
+/* Lines and pieces in hand: two loud numerals, the labels small and muted. */
+.tally {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.tally > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+}
+
+.tally b {
+  color: var(--bone);
+  font-size: var(--text-2xl);
+  font-weight: 800;
+  line-height: 1;
+}
+
+.tally span {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-weight: 700;
+}
+
+.note,
+.empty {
   margin: 0;
   color: var(--muted);
   font-size: var(--text-sm);
+}
+
+.empty {
+  padding: var(--space-4);
+  border: 2px dashed var(--hair);
+  border-radius: var(--radius-md);
+  text-align: center;
 }
 
 .notice {
@@ -30,13 +92,14 @@
   font-weight: 800;
 }
 
-/* The one primary of the screen, in the thumb zone above the bottom navigation. */
+/* The one primary, in the thumb zone. The bottom nav is hidden in the receiving task. */
 .footer {
   position: fixed;
   inset-inline: var(--bar-inset);
-  inset-block-end: calc(var(--nav-height) + env(safe-area-inset-bottom));
+  inset-block-end: 0;
   z-index: 5;
   display: grid;
   padding: var(--space-3) var(--space-4);
+  padding-block-end: max(var(--space-3), env(safe-area-inset-bottom));
   background: var(--ground);
 }

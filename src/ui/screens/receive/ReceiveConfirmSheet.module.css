@@ -1,0 +1,44 @@
+.body {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.body > button + button {
+  min-block-size: calc(var(--tap-min) + var(--space-1));
+}
+
+/* What will be posted: three loud numbers, small labels under them. */
+.stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.stats > div {
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: center;
+  padding: var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--panel-2);
+}
+
+.stats dt {
+  color: var(--muted);
+  font-size: var(--text-xs);
+  font-weight: 700;
+}
+
+.stats dd {
+  margin: 0;
+  color: var(--bone);
+  font-size: var(--text-xl);
+  font-weight: 800;
+}
+
+.warn {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}

@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { Fragment, useState, type FormEvent } from 'react'
 import { cairoToday } from '../../domain/dates'
 import { formatDay } from '../../domain/fieldInput'
 import {
@@ -9,7 +9,6 @@ import {
 import { Bdi } from '../components/Bdi'
 import { BottomSheet } from '../components/BottomSheet'
 import { Button } from '../components/Button'
-import { HeaderSummary, type SummaryItem } from './HeaderSummary'
 import styles from './ReceiveHeader.module.css'
 
 export interface ReceiveHeaderProps {
@@ -21,29 +20,33 @@ export interface ReceiveHeaderProps {
   readonly onOpenExisting: (id: string) => void
 }
 
-const field = (label: string, value: string, required: boolean): SummaryItem => ({
-  label,
-  value: <Bdi>{value}</Bdi>,
-  empty: value === '',
-  required,
-})
+interface SummaryItem {
+  readonly label: string
+  readonly value: string
+  /** A field the paper note always has: shown in amber with a dash while it is empty. */
+  readonly required: boolean
+}
 
 /**
- * The header fields for the summary line. The supplier is already in the screen's title, so it
- * only appears here while it is missing; the fields the paper note always has show a dash in
- * amber when empty; the two optional numbers show only once they are filled.
+ * The header as one chip: the supplier, then the fields the paper note always has (a dash in
+ * amber when empty), then the two optional numbers once they are filled.
  */
 function summaryOf(draft: ReceiptDraft): SummaryItem[] {
   const invoice = [draft.invoiceNo, formatDay(draft.invoiceDate ?? '')].filter((p) => p !== '')
   const all: SummaryItem[] = [
-    field('إذن', draft.deliveryNo, true),
-    field('فاتورة', invoice.join(' · '), true),
-    field('طلب إمداد', draft.supplyRequestNo ?? '', false),
-    field('أمر توريد', draft.supplyOrderNo ?? '', false),
-    field('تاريخ الاستلام', formatDay(draft.businessDate), true),
+    { label: 'الشركة', value: draft.supplier.trim(), required: true },
+    { label: 'إذن', value: draft.deliveryNo, required: true },
+    { label: 'فاتورة', value: invoice.join(' · '), required: true },
+    { label: 'طلب إمداد', value: draft.supplyRequestNo ?? '', required: false },
+    { label: 'أمر توريد', value: draft.supplyOrderNo ?? '', required: false },
+    { label: 'تاريخ الاستلام', value: formatDay(draft.businessDate), required: true },
   ]
-  const supplier = draft.supplier.trim() === '' ? [field('الشركة', '', true)] : []
-  return [...supplier, ...all.filter((c) => c.required === true || c.empty !== true)]
+  return all.filter((c) => c.required || c.value !== '')
+}
+
+/** Step 1 is done enough to count: the header has a supplier or a delivery number, or lines exist. */
+export function headerStarted(draft: ReceiptDraft): boolean {
+  return draft.supplier.trim() !== '' || draft.deliveryNo.trim() !== '' || draft.lines.length > 0
 }
 
 interface FormValues {
@@ -86,17 +89,29 @@ interface FieldSpec {
   readonly label: string
   readonly type?: 'date'
   readonly ltr?: boolean
+  /** Takes the whole row; the rest sit two to a row. */
+  readonly wide?: boolean
+  /** Not on every paper note: folded under "بيانات زيادة". */
+  readonly extra?: boolean
 }
 
 const FIELDS: readonly FieldSpec[] = [
-  { key: 'supplier', label: 'الشركة' },
+  { key: 'supplier', label: 'الشركة', wide: true },
   { key: 'deliveryNo', label: 'رقم الإذن', ltr: true },
   { key: 'invoiceNo', label: 'رقم الفاتورة', ltr: true },
   { key: 'invoiceDate', label: 'تاريخ الفاتورة', type: 'date' },
-  { key: 'supplyRequestNo', label: 'طلب إمداد', ltr: true },
-  { key: 'supplyOrderNo', label: 'أمر توريد', ltr: true },
   { key: 'businessDate', label: 'تاريخ الاستلام', type: 'date' },
+  { key: 'supplyRequestNo', label: 'طلب إمداد', ltr: true, extra: true },
+  { key: 'supplyOrderNo', label: 'أمر توريد', ltr: true, extra: true },
 ]
+
+interface HeaderFormProps extends ReceiveHeaderProps {
+  readonly onDone: () => void
+  /** The submit button: "حفظ" in the sheet, "ابدأ العدّ" as step 1's primary. */
+  readonly submitLabel: string
+  /** Step 1: the submit is the screen's one primary, fixed in the thumb zone. */
+  readonly inline?: boolean
+}
 
 function HeaderForm({
   draft,
@@ -105,7 +120,9 @@ function HeaderForm({
   onChange,
   onOpenExisting,
   onDone,
-}: ReceiveHeaderProps & { onDone: () => void }) {
+  submitLabel,
+  inline = false,
+}: HeaderFormProps) {
   const [opened] = useState(() => valuesOf(draft))
   const [values, setValues] = useState(opened)
   const today = cairoToday()
@@ -118,46 +135,98 @@ function HeaderForm({
     const next = { ...valuesOf(draft) }
     for (const f of typed) next[f.key] = values[f.key]
     const dup = findDuplicateDelivery(existing, next.deliveryNo, selfId)
-    if (dup) onOpenExisting(dup.id)
-    else onChange(applyValues(draft, next))
+    if (dup) {
+      // The other receipt opens; step 1 stays put rather than start counting this one.
+      onOpenExisting(dup.id)
+      if (!inline) onDone()
+      return
+    }
+    onChange(applyValues(draft, next))
     onDone()
   }
 
+  const input = (f: FieldSpec) => (
+    <label key={f.key} className={`${styles.field} ${f.wide ? styles.wide : ''}`}>
+      <span>{f.label}</span>
+      <input
+        className={styles.input}
+        type={f.type ?? 'text'}
+        dir={f.ltr ? 'ltr' : 'auto'}
+        autoComplete="off"
+        max={f.key === 'businessDate' ? today : undefined}
+        value={values[f.key]}
+        onChange={(e) => setValues({ ...values, [f.key]: e.target.value })}
+      />
+    </label>
+  )
+  const extrasFilled = values.supplyRequestNo !== '' || values.supplyOrderNo !== ''
+
   return (
     <form className={styles.form} onSubmit={submit}>
-      {FIELDS.map((f) => (
-        <label key={f.key} className={styles.field}>
-          <span>{f.label}</span>
-          <input
-            className={styles.input}
-            type={f.type ?? 'text'}
-            dir={f.ltr ? 'ltr' : 'auto'}
-            autoComplete="off"
-            max={f.key === 'businessDate' ? today : undefined}
-            value={values[f.key]}
-            onChange={(e) => setValues({ ...values, [f.key]: e.target.value })}
-          />
-        </label>
-      ))}
-      <Button type="submit" variant="primary">
-        حفظ
-      </Button>
+      {FIELDS.filter((f) => f.extra !== true).map(input)}
+      <details className={styles.extra} open={extrasFilled || undefined}>
+        <summary>طلب إمداد وأمر توريد (اختياري)</summary>
+        <div className={styles.extraFields}>
+          {FIELDS.filter((f) => f.extra === true).map(input)}
+        </div>
+      </details>
+      {inline ? (
+        <div className={styles.footer}>
+          <Button type="submit" variant="primary" size="main">
+            {submitLabel}
+          </Button>
+        </div>
+      ) : (
+        <Button type="submit" variant="primary">
+          {submitLabel}
+        </Button>
+      )}
     </form>
   )
 }
 
-/** Delivery note, invoice, supply request, order and date as one line; the button edits them all. */
+/**
+ * Step 1: the paper note's header, typed once. Every field can wait (a delivery-note QR fills its
+ * number during counting), so "ابدأ العدّ" is always open.
+ */
+export function ReceiveHeaderStep(props: ReceiveHeaderProps & { readonly onStart: () => void }) {
+  return (
+    <div className={styles.step}>
+      <p className={styles.lead}>
+        اكتب بيانات إذن التسليم والفاتورة. اللي مش معاك دلوقتي تقدر تكمّله بعدين.
+      </p>
+      <HeaderForm {...props} inline submitLabel="ابدأ العدّ" onDone={props.onStart} />
+    </div>
+  )
+}
+
+/** During counting: the header as one compact chip; tapping it edits the fields in a sheet. */
 export function ReceiveHeader(props: ReceiveHeaderProps) {
   const [open, setOpen] = useState(false)
   return (
     <>
-      <HeaderSummary
-        items={summaryOf(props.draft)}
-        editLabel="بيانات الإذن"
-        onEdit={() => setOpen(true)}
-      />
+      <button type="button" className={styles.chip} onClick={() => setOpen(true)}>
+        <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+          <path d="M2.5 13.5l.7-3L10.8 3a1.5 1.5 0 012.1 2.1L5.5 12.8l-3 .7zM9.5 4.3l2.2 2.2" />
+        </svg>
+        <span className={styles.chipText}>
+          <span className={styles.hidden}>بيانات الإذن: </span>
+          {summaryOf(props.draft).map((item, i) => {
+            const empty = item.value === ''
+            return (
+              <Fragment key={item.label}>
+                {i > 0 ? ' · ' : null}
+                <span className={empty ? styles.missing : undefined}>
+                  {item.label === 'الشركة' && !empty ? null : `${item.label} `}
+                  <b>{empty ? '—' : <Bdi>{item.value}</Bdi>}</b>
+                </span>
+              </Fragment>
+            )
+          })}
+        </span>
+      </button>
       <BottomSheet open={open} title="بيانات الإذن" onClose={() => setOpen(false)}>
-        <HeaderForm {...props} onDone={() => setOpen(false)} />
+        <HeaderForm {...props} submitLabel="حفظ" onDone={() => setOpen(false)} />
       </BottomSheet>
     </>
   )

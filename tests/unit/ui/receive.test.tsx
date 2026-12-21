@@ -20,6 +20,7 @@ let latest: ReceiptDraft
 let mounts = 0
 const onOpenExisting = vi.fn()
 const onReview = vi.fn()
+const onExit = vi.fn()
 
 function Harness(props: {
   initial: ReceiptDraft
@@ -40,17 +41,28 @@ function Harness(props: {
       }}
       onOpenExisting={onOpenExisting}
       onReview={onReview}
+      onExit={onExit}
     />
   )
 }
 
-async function mount(initial: ReceiptDraft = newDraft(DAY), extra: { camera?: boolean } = {}) {
+const startButton = () => buttonByText(host, 'ابدأ العدّ')
+
+/** Mounts the screen. A blank draft opens on step 1; unless `stay`, it goes on to counting. */
+async function mount(
+  initial: ReceiptDraft = newDraft(DAY),
+  extra: { camera?: boolean; stay?: boolean } = {},
+) {
   const fake = fakeScanSource(extra)
   latest = initial
   await act(async () => {
     root.render(<Harness key={++mounts} initial={initial} source={fake.source} />)
   })
   await flush()
+  if (!extra.stay && startButton()) {
+    submit(startButton()?.closest('form') ?? null)
+    await flush()
+  }
   return fake
 }
 
@@ -63,6 +75,7 @@ beforeEach(() => {
   vi.useFakeTimers()
   onOpenExisting.mockClear()
   onReview.mockClear()
+  onExit.mockClear()
   host = document.createElement('div')
   document.body.append(host)
   root = createRoot(host)
@@ -427,7 +440,11 @@ describe('Receive: line rules', () => {
     const card = await open()
     type(field('الكمية في الفاتورة', card), '1')
     type(field('الصلاحية', card), '01/2020')
-    expect(pending()!.textContent).toContain('الصلاحية منتهية')
+    const chip = pending()!.querySelector('[data-testid="expired-chip"]')
+    expect(chip?.textContent).toContain('الصلاحية منتهية')
+    expect(host.querySelector('[role="alert"]')).toBeNull() // a calm chip, not an alert
+    expect(field('ملاحظة الصلاحية (اختياري)', pending()!)).toBeNull() // the note waits for a tap
+    click(buttonByText(pending()!, 'ملاحظة (اختياري)'))
     type(field('ملاحظة الصلاحية (اختياري)', pending()!), 'تعويض عن صنف ناقص')
     click(buttonByText(host, 'راجع واعتمد'))
     expect(latest.lines[0]?.expiredReason).toBe('تعويض عن صنف ناقص')
@@ -469,7 +486,8 @@ describe('Receive: line rules', () => {
 
   it('a saved line can be edited and removed', async () => {
     await mount(draftWith([goodLine(1, ITEM_A), goodLine(2, ITEM_D)]))
-    const first = saved()[0]!
+    const first = saved().at(-1)! // newest on top: line 1 is at the bottom
+    expect(first.textContent).toContain('AAA-01')
     click(buttonByText(first, 'تعديل'))
     type(field('اللي اتعدّ', first), '7')
     expect(latest.lines[0]?.countedQty).toBe(7)
@@ -686,5 +704,103 @@ describe('Receive: header sheet', () => {
     click(buttonByText(pending()!, 'تم'))
     expect(host.querySelector('[data-testid="bad-field-note"]')).not.toBeNull()
     expect(field('السعر', pending()!)?.value).toBe('12,5')
+  })
+})
+
+describe('Receive: a focused task in steps', () => {
+  const steps = () => [...host.querySelectorAll('ol[aria-label="خطوات الاستلام"] li')]
+  const current = () => host.querySelector('[aria-current="step"]')?.textContent
+
+  it('a blank draft opens on step 1 (البيانات) with no camera, and "ابدأ العدّ" goes on', async () => {
+    await mount(newDraft(DAY), { stay: true })
+    expect(steps().map((s) => s.textContent)).toEqual(['البيانات', 'العدّ', 'المراجعة', 'الاعتماد'])
+    expect(current()).toBe('البيانات')
+    expect(host.querySelector('h1')?.textContent).toBe('بيانات الإذن')
+    expect(host.querySelector('video')).toBeNull()
+    type(inputByLabel(host, 'الشركة'), 'إيجي فيكس')
+    type(inputByLabel(host, 'رقم الإذن'), '70000409')
+    submit(startButton()?.closest('form') ?? null)
+    await flush()
+    expect(latest).toMatchObject({ supplier: 'إيجي فيكس', deliveryNo: '70000409' })
+    expect(current()).toBe('العدّ')
+    expect(host.querySelector('video')).not.toBeNull()
+    expect(startButton()).toBeNull()
+  })
+
+  it('step 1 can be left empty: every header field can wait', async () => {
+    await mount(newDraft(DAY), { stay: true })
+    submit(startButton()?.closest('form') ?? null)
+    await flush()
+    expect(current()).toBe('العدّ')
+  })
+
+  it('step 1 refuses a delivery number another receipt holds and opens that one', async () => {
+    const fake = fakeScanSource()
+    await act(async () => {
+      root.render(
+        <Harness
+          key={++mounts}
+          initial={newDraft(DAY)}
+          source={fake.source}
+          existing={[{ id: 'ex3', deliveryNo: '555', status: 'posted' }]}
+        />,
+      )
+    })
+    await flush()
+    type(inputByLabel(host, 'رقم الإذن'), '555')
+    submit(startButton()?.closest('form') ?? null)
+    expect(onOpenExisting).toHaveBeenCalledWith('ex3')
+    expect(current()).toBe('البيانات')
+  })
+
+  it('a draft that already has a header opens straight on counting, the header as one chip', async () => {
+    await mount(draftWith([]), { stay: true })
+    expect(current()).toBe('العدّ')
+    const chip = buttonByText(host, 'بيانات الإذن')!
+    expect(chip.textContent).toContain('المركز الدولي')
+    expect(chip.textContent).toContain('19808953')
+  })
+
+  it('the ✕ leaves the task and says the draft is kept', async () => {
+    await mount(newDraft(DAY), { stay: true })
+    expect(host.querySelector('[data-testid="saved-as-draft"]')).toBeNull() // nothing to keep yet
+    await mount(draftWith([goodLine(1, ITEM_A)]))
+    expect(host.querySelector('[data-testid="saved-as-draft"]')?.textContent).toBe('اتحفظت كمسودة')
+    const exit = host.querySelector<HTMLButtonElement>('button[aria-label^="خروج للرئيسية"]')
+    expect(exit?.getAttribute('aria-label')).toContain('مسودة')
+    click(exit)
+    expect(onExit).toHaveBeenCalledOnce()
+  })
+
+  it('shows a big count of lines and pieces, the open line included', async () => {
+    const cam = await mount(draftWith([goodLine(1, ITEM_A, { countedQty: 4 })]))
+    const tally = () => host.querySelector('[data-testid="tally"]')?.textContent
+    expect(tally()).toContain('1سطور')
+    expect(tally()).toContain('4قطعة')
+    act(() => cam.emit(ean('6001234567891')))
+    expect(tally()).toContain('2سطور')
+    expect(tally()).toContain('5قطعة')
+  })
+
+  it('lists the newest line on top, under the open line', async () => {
+    const cam = await mount(draftWith([goodLine(1, ITEM_A), goodLine(2, ITEM_D)]))
+    expect(saved().map((c) => (c.textContent?.includes('BBB-02') ? 2 : 1))).toEqual([2, 1])
+    act(() => cam.emit(ean('6001234567891')))
+    const cards = [...host.querySelectorAll('[data-testid$="-line"]')]
+    expect(cards[0]?.getAttribute('data-testid')).toBe('pending-line')
+  })
+
+  it('docks the camera above the list, and there is one primary only', async () => {
+    await mount(draftWith([goodLine(1, ITEM_A)]))
+    const video = host.querySelector('video')!
+    const list = host.querySelector('[data-testid="tally"]')!
+    expect(video.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(host.querySelectorAll('footer')).toHaveLength(1)
+  })
+
+  it('a saved line with an expired batch carries the calm chip', async () => {
+    await mount(draftWith([goodLine(1, ITEM_A, { expiry: '2020-01' })]))
+    expect(saved()[0]?.querySelector('[data-testid="expired-chip"]')).not.toBeNull()
+    expect(host.querySelector('[role="alert"]')).toBeNull()
   })
 })

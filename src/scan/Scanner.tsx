@@ -13,6 +13,8 @@ export interface ScannerProps {
   readonly source?: ScanSource
   /** The camera is missing or was refused. The scanner hides itself; typed search stays. */
   readonly onUnavailable?: () => void
+  /** Fill the parent's height (the docked camera of the counting step) instead of a fixed strip. */
+  readonly fill?: boolean
 }
 
 type Status = 'starting' | 'ready' | 'unavailable'
@@ -27,6 +29,9 @@ const LABELS: Readonly<Record<ScanFeedback, string>> = {
   unknown: 'الباركود مش معروف',
 }
 
+/** The button's name says what a tap does now. */
+const ACTION_LABELS = { scanning: 'إيقاف المسح مؤقتًا', paused: 'كمّل المسح' } as const
+
 const defaultSource = createCameraSource()
 
 /** What the gate counts once: the box's GTIN when the code carries one, else the code itself. */
@@ -36,10 +41,16 @@ function gateKey(rawValue: string): string {
 }
 
 /**
- * Camera viewfinder. The whole view is one button (pause or resume), scanning is continuous,
+ * Camera viewfinder. The whole view is one button (pause or resume, and its name says which),
+ * scanning is continuous,
  * and each counted code gets a beep, a vibration and a coloured outline with a glyph.
  */
-export function Scanner({ onCode, source = defaultSource, onUnavailable }: ScannerProps) {
+export function Scanner({
+  onCode,
+  source = defaultSource,
+  onUnavailable,
+  fill = false,
+}: ScannerProps) {
   const videoRef = useRef<HTMLVideoElement>(null)
   const onCodeRef = useRef(onCode)
   const onUnavailableRef = useRef(onUnavailable)
@@ -107,12 +118,11 @@ export function Scanner({ onCode, source = defaultSource, onUnavailable }: Scann
 
   if (status === 'unavailable') return null
   return (
-    <div className={styles.root}>
+    <div className={`${styles.root} ${fill ? styles.fill : ''}`} data-paused={paused}>
       <button
         type="button"
         className={styles.view}
-        aria-pressed={paused}
-        aria-label="إيقاف المسح مؤقتًا"
+        aria-label={paused ? ACTION_LABELS.paused : ACTION_LABELS.scanning}
         onClick={toggle}
       >
         <video ref={videoRef} className={styles.video} muted playsInline />
