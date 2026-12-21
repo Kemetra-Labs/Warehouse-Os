@@ -1,0 +1,98 @@
+.screen {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+}
+
+.title {
+  margin: 0;
+  color: var(--bone);
+  font-size: var(--text-xl);
+  font-weight: 800;
+}
+
+.list {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* One panel row per place: icon, name over a muted hint, a count when there is one, a chevron. */
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-block-size: var(--tap-main);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+  color: var(--bone);
+  text-decoration: none;
+  transition: transform var(--dur-press) linear;
+}
+
+.row:active {
+  transform: scale(0.98);
+}
+
+.icon {
+  inline-size: 24px;
+  block-size: 24px;
+  flex: none;
+  fill: none;
+  stroke: var(--count-ink);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.text {
+  display: grid;
+  flex: 1;
+  min-inline-size: 0;
+}
+
+.label {
+  font-size: var(--text-md);
+  font-weight: 800;
+}
+
+.hint {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+/* The count of unsent documents: an amber badge with dark ink, filled because it is a state. */
+.badge {
+  display: grid;
+  place-items: center;
+  flex: none;
+  min-inline-size: 28px;
+  block-size: 28px;
+  padding-inline: var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--attn);
+  color: var(--ink-on-fill);
+  font-size: var(--text-sm);
+  font-weight: 800;
+}
+
+.chevron {
+  inline-size: 16px;
+  block-size: 16px;
+  flex: none;
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .row:active {
+    transform: none;
+    opacity: 0.82;
+  }
+}

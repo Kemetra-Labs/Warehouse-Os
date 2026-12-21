@@ -1,0 +1,70 @@
+/* A snackbar: a raised panel floating above the bottom bar (never over it), inside the column. */
+.snackbar {
+  position: fixed;
+  inset-inline: calc(var(--bar-inset) + var(--space-3));
+  inset-block-end: calc(var(--nav-height) + env(safe-area-inset-bottom) + var(--space-3));
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding-block: var(--space-2);
+  padding-inline: var(--space-4) var(--space-2);
+  border: 1px solid var(--hair);
+  border-radius: var(--radius-md);
+  background: var(--panel-2);
+  color: var(--bone);
+  font-size: var(--text-md);
+  animation: snackbar-in var(--dur-sheet-in) var(--ease-decelerate) both;
+}
+
+.text {
+  min-inline-size: 0;
+  font-weight: 700;
+}
+
+.reload {
+  flex: none;
+  min-block-size: var(--tap-min);
+  padding-inline: var(--space-4);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--bone);
+  color: var(--ground);
+  font-family: inherit;
+  font-size: var(--text-md);
+  font-weight: 800;
+  cursor: pointer;
+}
+
+@keyframes snackbar-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--space-4));
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .snackbar {
+    animation-name: fade-in;
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media print {
+  .snackbar {
+    display: none;
+  }
+}

@@ -1,13 +1,14 @@
-import { lazy, Suspense } from 'react'
+import { lazy, Suspense, type ReactNode } from 'react'
 import { Navigate, Route, Routes } from 'react-router'
+import { RouteSkeleton } from './RouteSkeleton'
 import { Shell } from './Shell'
 import { Adjust } from '../ui/screens/Adjust'
 import { Home } from '../ui/screens/Home'
 import { ItemCard } from '../ui/screens/ItemCard'
 import { ItemEdit } from '../ui/screens/ItemEdit'
 import { Items } from '../ui/screens/Items'
+import { More } from '../ui/screens/More'
 import { Settings } from '../ui/screens/Settings'
-import { MovementsScreen } from './screens'
 
 // Lazy: keeps SheetJS (xlsx) out of the main bundle until the import screen is opened.
 const ImportParity = lazy(() => import('../ui/screens/ImportParity'))
@@ -19,6 +20,15 @@ const IssueFlow = lazy(() => import('../ui/screens/IssueFlow'))
 const Exports = lazy(() => import('../ui/screens/Exports'))
 // Lazy: the unsent screen pulls in the Excel exporter only when it is opened.
 const Unsent = lazy(() => import('../ui/screens/Unsent'))
+// Lazy: the movements ledger, by its named export.
+const Movements = lazy(() =>
+  import('../ui/screens/Movements').then((m) => ({ default: m.Movements })),
+)
+
+/** A lazy screen behind the loading skeleton. */
+function Loading({ children }: { readonly children: ReactNode }) {
+  return <Suspense fallback={<RouteSkeleton />}>{children}</Suspense>
+}
 
 export function AppRoutes() {
   return (
@@ -32,47 +42,55 @@ export function AppRoutes() {
         <Route path="items/:code/edit" element={<ItemEdit />} />
         <Route path="items/:code/adjust" element={<Adjust />} />
         <Route path="settings" element={<Settings />} />
-        <Route path="movements" element={<MovementsScreen />} />
+        <Route path="more" element={<More />} />
+        <Route
+          path="movements"
+          element={
+            <Loading>
+              <Movements />
+            </Loading>
+          }
+        />
         {/* The old placeholder address now lands on the exports screen. */}
         <Route path="reports" element={<Navigate to="/exports" replace />} />
         <Route
           path="exports"
           element={
-            <Suspense fallback={<p>جاري التحميل...</p>}>
+            <Loading>
               <Exports />
-            </Suspense>
+            </Loading>
           }
         />
         <Route
           path="import"
           element={
-            <Suspense fallback={<p>جاري التحميل...</p>}>
+            <Loading>
               <ImportParity />
-            </Suspense>
+            </Loading>
           }
         />
         <Route
           path="receive/:id?"
           element={
-            <Suspense fallback={<p>جاري التحميل...</p>}>
+            <Loading>
               <ReceiptFlow />
-            </Suspense>
+            </Loading>
           }
         />
         <Route
           path="issue/:id?"
           element={
-            <Suspense fallback={<p>جاري التحميل...</p>}>
+            <Loading>
               <IssueFlow />
-            </Suspense>
+            </Loading>
           }
         />
         <Route
           path="unsent"
           element={
-            <Suspense fallback={<p>جاري التحميل...</p>}>
+            <Loading>
               <Unsent />
-            </Suspense>
+            </Loading>
           }
         />
         <Route path="*" element={<Home />} />

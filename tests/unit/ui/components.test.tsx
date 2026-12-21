@@ -269,17 +269,31 @@ describe('SearchBox suggestions', () => {
 })
 
 describe('SyncPill', () => {
-  it('renders the Arabic label per state and a retry button when failed', () => {
-    const onRetry = vi.fn()
-    render(<SyncPill state={{ kind: 'pending', count: 3 }} />)
+  it('renders the Arabic label per state, always as a button that opens the unsent screen', () => {
+    const onOpen = vi.fn()
+    render(<SyncPill state={{ kind: 'pending', count: 3 }} onOpen={onOpen} />)
     expect(host.textContent).toBe('3 مستنية النت')
-    render(<SyncPill state={{ kind: 'synced', count: 0 }} />)
+    act(() => host.querySelector('button')?.click())
+    render(<SyncPill state={{ kind: 'synced', count: 0 }} onOpen={onOpen} />)
     expect(host.textContent).toBe('متزامن')
-    render(<SyncPill state={{ kind: 'failed', count: 2 }} onRetry={onRetry} />)
+    act(() => host.querySelector('button')?.click())
+    render(<SyncPill state={{ kind: 'failed', count: 2 }} onOpen={onOpen} />)
     const btn = host.querySelector('button')
     expect(btn?.textContent).toBe('فشل الإرسال')
+    expect(btn?.getAttribute('aria-label')).toContain('افتح المستندات اللي ما اتبعتتش')
     act(() => btn?.click())
-    expect(onRetry).toHaveBeenCalledOnce()
+    expect(onOpen).toHaveBeenCalledTimes(3)
+  })
+
+  it('says offline calmly, with what is waiting, and lets a refusal win', () => {
+    render(<SyncPill state={{ kind: 'pending', count: 4 }} online={false} />)
+    expect(host.textContent).toBe('أوفلاين · 4 مستنية')
+    expect(host.querySelector('button')?.dataset.kind).toBe('offline')
+    render(<SyncPill state={{ kind: 'synced', count: 0 }} online={false} />)
+    expect(host.textContent).toBe('أوفلاين')
+    render(<SyncPill state={{ kind: 'failed', count: 1 }} online={false} />)
+    expect(host.textContent).toBe('فشل الإرسال')
+    expect(host.querySelector('button')?.dataset.kind).toBe('failed')
   })
 })
 

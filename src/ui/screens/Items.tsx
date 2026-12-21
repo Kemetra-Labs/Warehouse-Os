@@ -107,10 +107,6 @@ export function ItemsView({ rows, query, onQueryChange, onOpen }: ItemsViewProps
         <p className={styles.note}>مفيش أصناف بالشروط دي.</p>
       ) : null}
 
-      <p className={styles.foot}>
-        <Link to="/settings">إعدادات المخزن</Link>
-      </p>
-
       <div className={styles.actions}>
         <Link to="/items/new" className={styles.add}>
           إضافة صنف

@@ -124,8 +124,38 @@ function ratio(a: string, b: string): number {
 
 describe('colour tokens', () => {
   const css = FILES.find((f) => f.name === 'ui/tokens.css')?.css ?? ''
-  const t: Record<string, string> = {}
-  for (const m of css.matchAll(/--([\w-]+):\s*(#[0-9a-fA-F]{6})/g)) t[m[1] ?? ''] = m[2] ?? ''
+
+  /** The hex tokens of one `:root { … }` block. */
+  const hexes = (block: string): Record<string, string> => {
+    const out: Record<string, string> = {}
+    for (const m of block.matchAll(/--([\w-]+):\s*(#[0-9a-fA-F]{6})/g)) out[m[1] ?? ''] = m[2] ?? ''
+    return out
+  }
+  /** The `:root` block inside the first `@media` whose condition matches `head`. */
+  const mediaRoot = (head: RegExp): string => {
+    const at = css.search(head)
+    if (at < 0) return ''
+    return /:root\s*\{([^}]*)\}/.exec(css.slice(at))?.[1] ?? ''
+  }
+
+  // The phone's dark station board is the first `:root`; the wide-screen and print boards are
+  // complete palettes of their own, laid over it.
+  const dark = hexes(/:root\s*\{([^}]*)\}/.exec(css)?.[1] ?? '')
+  const wideBlock = mediaRoot(/@media\s+screen\s+and\s+\(min-width:\s*900px\)/)
+  const printBlock = mediaRoot(/@media\s+print/)
+  const PALETTES = [
+    ['dark (phone)', dark],
+    ['light (wide screen)', { ...dark, ...hexes(wideBlock) }],
+    ['print', { ...dark, ...hexes(printBlock) }],
+  ] as const
+
+  it('has a light board for wide screens and a print board, each a full palette', () => {
+    expect(wideBlock).toMatch(/color-scheme:\s*light/)
+    expect(printBlock).toMatch(/color-scheme:\s*light/)
+    for (const block of [wideBlock, printBlock]) {
+      expect(Object.keys(hexes(block)).sort()).toEqual(Object.keys(dark).sort())
+    }
+  })
 
   // Text pairs need 4.5:1 (WCAG AA). Dim light is the working condition, so none is waived.
   // Body text sits on the ground or a panel; the state inks are the text form of each state;
@@ -163,37 +193,39 @@ describe('colour tokens', () => {
     ['ground', 'bone'], // the reversed primary button
     ['bone', 'seal'], // the posted seal and the approve button
   ]
-  it.each(TEXT)('%s on %s is at least 4.5:1', (fg, bg) => {
-    expect(t[fg], fg).toBeDefined()
-    expect(t[bg], bg).toBeDefined()
-    expect(ratio(t[fg] ?? '', t[bg] ?? '')).toBeGreaterThanOrEqual(4.5)
+  describe.each(PALETTES)('%s', (_name, t: Record<string, string>) => {
+    it.each(TEXT)('%s on %s is at least 4.5:1', (fg, bg) => {
+      expect(t[fg], fg).toBeDefined()
+      expect(t[bg], bg).toBeDefined()
+      expect(ratio(t[fg] ?? '', t[bg] ?? '')).toBeGreaterThanOrEqual(4.5)
+    })
+
+    // Large text (the 40 px stepper numeral, the 46 px tile numerals) needs 3:1.
+    it.each([
+      ['count', 'panel'],
+      ['count', 'ground'],
+    ] as const)('%s numerals on %s are at least 3:1', (fg, bg) => {
+      expect(ratio(t[fg] ?? '', t[bg] ?? '')).toBeGreaterThanOrEqual(3)
+    })
+
+    // Non-text parts that carry meaning need 3:1 (WCAG 1.4.11): the edge of an input, a state fill
+    // against the ground it sits on.
+    it.each([
+      ['control-line', 'panel'],
+      ['control-line', 'ground'],
+      ['control-line', 'panel-2'],
+      ['count', 'panel-2'],
+      ['ok', 'ground'],
+      ['short', 'ground'],
+      ['attn', 'ground'],
+      ['count', 'ground'],
+    ] as const)('%s against %s is at least 3:1', (fg, bg) => {
+      expect(ratio(t[fg] ?? '', t[bg] ?? '')).toBeGreaterThanOrEqual(3)
+    })
   })
 
-  // Large text (the 40 px stepper numeral, the 46 px tile numerals) needs 3:1.
-  it.each([
-    ['count', 'panel'],
-    ['count', 'ground'],
-  ] as const)('%s numerals on %s are at least 3:1', (fg, bg) => {
-    expect(ratio(t[fg] ?? '', t[bg] ?? '')).toBeGreaterThanOrEqual(3)
-  })
-
-  // Non-text parts that carry meaning need 3:1 (WCAG 1.4.11): the edge of an input, a state fill
-  // against the ground it sits on.
-  it.each([
-    ['control-line', 'panel'],
-    ['control-line', 'ground'],
-    ['control-line', 'panel-2'],
-    ['count', 'panel-2'],
-    ['ok', 'ground'],
-    ['short', 'ground'],
-    ['attn', 'ground'],
-    ['count', 'ground'],
-  ] as const)('%s against %s is at least 3:1', (fg, bg) => {
-    expect(ratio(t[fg] ?? '', t[bg] ?? '')).toBeGreaterThanOrEqual(3)
-  })
-
-  it('is dark only: the document asks for dark form controls and scrollbars', () => {
-    expect(css).toMatch(/color-scheme:\s*dark/)
+  it('is dark on a phone, and never follows the system colour preference', () => {
+    expect(/:root\s*\{([^}]*)\}/.exec(css)?.[1]).toMatch(/color-scheme:\s*dark/)
     expect(css).not.toMatch(/prefers-color-scheme/)
   })
 
@@ -224,5 +256,15 @@ describe('legacy token names', () => {
     const text =
       'var(--ink-on-fill) var(--ok-ink) var(--control-line) var(--amber-line) var(--tint-miss)'
     expect(text.match(LEGACY)).toBeNull()
+  })
+})
+
+describe('inline styles', () => {
+  it('are not used in the shell or the screens: tokens and CSS modules only', () => {
+    const found = sourceFiles(join(SRC, 'app'), /\.tsx$/)
+      .concat(sourceFiles(join(SRC, 'ui', 'screens'), /^(Home|More|Unsent|Movements)\w*\.tsx$/))
+      .filter((path) => /\sstyle=\{/.test(readFileSync(path, 'utf8')))
+      .map((path) => relative(SRC, path))
+    expect(found).toEqual([])
   })
 })

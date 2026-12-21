@@ -2,8 +2,6 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
-  /* Room for the fixed action bar under the last row. */
-  padding-block-end: calc(var(--tap-main) + var(--space-5));
 }
 
 /* The page title is for screen readers: the station bar already names the store. */
@@ -38,6 +36,12 @@
   padding: var(--space-3) var(--space-3) 10px;
   border: 2px solid transparent;
   border-radius: var(--radius-md);
+  text-decoration: none;
+  transition: transform var(--dur-press) linear;
+}
+
+.tile:active {
+  transform: scale(0.97);
 }
 
 .tile b {
@@ -86,17 +90,12 @@
   color: var(--muted);
 }
 
-/* The two thumb-zone actions, fixed above the bottom navigation. Receive is the reversed one. */
+/* The two jobs, right under the board. Receive is the reversed one. The + in the navigation
+   opens the same two from every other screen. */
 .actions {
-  position: fixed;
-  inset-inline: var(--bar-inset);
-  inset-block-end: calc(var(--nav-height) + env(safe-area-inset-bottom));
-  z-index: 5;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
-  padding: var(--space-3) var(--space-4);
-  background: var(--ground);
 }
 
 .action {
@@ -139,6 +138,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .tile:active,
   .action:active {
     transform: none;
     opacity: 0.82;

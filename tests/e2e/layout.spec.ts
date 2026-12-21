@@ -19,8 +19,9 @@ import { addRequest, field, fillBatchHeader, joinOpenLine, receiveOneLine } from
  *   1. `document.documentElement.scrollWidth <= clientWidth` (the page does not scroll sideways);
  *   2. no element's box reaches past either edge of the viewport. In RTL the overflow runs off
  *      the left edge, so this check also names the element that caused it.
- * A last test clicks the bottom navigation on the sealed receipt page: a click that lands on
- * something else would mean content is stacked over the bar.
+ * The sealed receipt page is a task screen, so it has no navigation; back on home, a click on
+ * the bottom bar must land on the bar (content stacked over it would take the click). The +
+ * sheet is measured too, and a wide screen must show the side rail instead of the bottom bar.
  *
  * Needs the Firebase emulators (see the comment at the top of receive.spec.ts):
  *   E2E_EMULATORS=1 npx playwright test tests/e2e/layout.spec.ts
@@ -181,6 +182,7 @@ test.describe('no horizontal overflow at 412 px', () => {
     await visit(page, `/items/${code(2)}/adjust`, 'adjust')
     await visit(page, '/items/new', 'new item')
     await visit(page, '/movements', 'movements')
+    await visit(page, '/more', 'more')
     await visit(page, '/exports', 'exports')
     await visit(page, '/import', 'import')
     await visit(page, '/settings', 'settings')
@@ -266,8 +268,46 @@ test.describe('no horizontal overflow at 412 px', () => {
     })
     await expectNoOverflow(page, 'sealed receipt')
 
+    // A receipt is a task: the flow has the whole screen.
     const nav = page.getByRole('navigation', { name: 'التنقل الرئيسي' })
+    await expect(nav).toHaveCount(0)
+    await page.goto('/')
     await nav.getByRole('link', { name: 'الأصناف', exact: true }).click()
     await expect(page).toHaveURL(/\/items$/)
+  })
+
+  test('the + opens a sheet with receive and issue', async ({ page }) => {
+    await signInAsOwner(page, OWNER_UID)
+    await page.getByRole('button', { name: 'عملية جديدة: استلام أو صرف' }).click()
+    const sheet = page.getByRole('dialog', { name: 'عملية جديدة' })
+    await expect(sheet.getByRole('link', { name: 'استلام' })).toBeVisible()
+    await expectNoOverflow(page, 'the + sheet')
+    await sheet.getByRole('link', { name: 'صرف' }).click()
+    await expect(page).toHaveURL(/\/issue$/)
+    await expect(page.getByRole('navigation', { name: 'التنقل الرئيسي' })).toHaveCount(0)
+  })
+})
+
+test.describe('a wide screen', () => {
+  test.skip(
+    process.env.E2E_EMULATORS !== '1',
+    'needs the Firebase emulators (see the comment at the top of this file)',
+  )
+  test.use({ viewport: { width: 1280, height: 800 } })
+
+  test('shows the side rail with the two jobs, and does not scroll sideways', async ({ page }) => {
+    await ensureOwnerAccount(page.request, OWNER_UID)
+    await signInAsOwner(page, OWNER_UID)
+    const nav = page.getByRole('navigation', { name: 'التنقل الرئيسي' })
+    await expect(nav.getByRole('link', { name: 'استلام' })).toBeVisible()
+    await expect(nav.getByRole('button', { name: 'عملية جديدة: استلام أو صرف' })).toBeHidden()
+    // RTL: the rail sits at the right edge.
+    const box = await nav.boundingBox()
+    expect(box?.x ?? 0).toBeGreaterThan(1000)
+    const widths = await page.evaluate(() => ({
+      scroll: document.documentElement.scrollWidth,
+      client: document.documentElement.clientWidth,
+    }))
+    expect(widths.scroll).toBeLessThanOrEqual(widths.client)
   })
 })
