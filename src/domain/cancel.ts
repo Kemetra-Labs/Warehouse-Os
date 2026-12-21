@@ -1,5 +1,5 @@
 import { buildReversal, type ReversibleMovement } from './ledger'
-import type { PlannedMovement, PriceUpdate } from './receipt'
+import type { PlannedMovement } from './receipt'
 import type { Movement, MovementSource, Receipt } from './types'
 
 /** The two documents that can be cancelled. Their movements carry `source.kind` of the same name. */
@@ -20,24 +20,10 @@ export interface CancelProblem {
   readonly message: string
 }
 
-/** A reversal restores an item's price to what it was before the receipt. */
-export interface PriceRestore {
-  readonly itemCode: string
-  readonly priceMinor: number
-}
-
-/** What the document patch of a cancel says; the adapter adds `cancelledAt: serverTimestamp()`. */
-export interface CancelPatch {
-  readonly status: 'cancelled'
-  readonly cancelReason: string
-}
-
 export interface CancelPlan {
   /** One `rev-{id}` تسوية per movement the document wrote. */
   readonly reversals: readonly PlannedMovement[]
-  /** Receipts only. Items whose price a later receipt changed are left alone. */
-  readonly priceRestores: readonly PriceRestore[]
-  readonly patch: CancelPatch
+  readonly reason: string
 }
 
 export type CancelOutcome =
@@ -62,8 +48,8 @@ export interface CancelInput {
   readonly expectedMovements: number
 }
 
-/** The Firestore batch limit. A cancel is one atomic batch. */
-export const MAX_BATCH_WRITES = 500
+/** A cancel is one entry; an entry holds at most this many movements (the rules agree). */
+export const MAX_ENTRY_MOVEMENTS = 500
 
 const problem = (code: CancelProblemCode, message: string): CancelOutcome => ({
   ok: false,
@@ -76,8 +62,8 @@ const STATUS_MESSAGES: Readonly<Record<Receipt['status'], string>> = {
   cancelled: 'المستند ده اتلغى قبل كده.',
 }
 
-/** The id of the movement a reversal would be written under. */
-export const reversalId = (movementId: string): string => `rev-${movementId}`
+/** The id of the entry that cancels document `docId`: at most one per document, ever. */
+export const cancelEntryId = (docId: string): string => `cancel-${docId}`
 
 /** The movements the document wrote itself: its lines, never a reversal of them. */
 export function movementsOfDocument(
@@ -102,10 +88,18 @@ function checkInput(input: CancelInput, own: readonly StoredMovement[]): CancelO
   if (own.some((m) => reversed.has(m.id))) {
     return problem('already-reversed', 'فيه حركات من المستند ده اتعكست قبل كده.')
   }
+  if (own.length > MAX_ENTRY_MOVEMENTS) {
+    return problem('too-large', 'المستند كبير أوي ومينفعش يتلغي مرة واحدة.')
+  }
   return null
 }
 
-function planFor(input: CancelInput, priceRestores: readonly PriceRestore[]): CancelOutcome {
+/**
+ * Cancels a posted receipt or issue batch: a reversal for every movement it wrote. Nothing else
+ * changes: the price in use is derived from the ledger, so a cancelled receipt stops counting
+ * by itself, and GTIN links the receipt taught stay (the barcode-to-item fact is still true).
+ */
+export function planCancel(input: CancelInput): CancelOutcome {
   const own = movementsOfDocument(input.movements, input.kind, input.docId)
   const refused = checkInput(input, own)
   if (refused) return refused
@@ -116,65 +110,8 @@ function planFor(input: CancelInput, priceRestores: readonly PriceRestore[]): Ca
     createdBy: input.uid,
     source: { kind: input.kind, id: input.docId },
   }
-  const reversals = own.map((m) => buildReversal(m, ctx))
-  if (reversals.length + priceRestores.length + 1 > MAX_BATCH_WRITES) {
-    return problem('too-large', 'المستند كبير أوي ومينفعش يتلغي مرة واحدة.')
-  }
   return {
     ok: true,
-    plan: {
-      reversals,
-      priceRestores,
-      patch: { status: 'cancelled', cancelReason: input.reason.trim() },
-    },
+    plan: { reversals: own.map((m) => buildReversal(m, ctx)), reason: input.reason.trim() },
   }
-}
-
-/** Cancels a posted issue batch: a reversal for every movement it wrote, then the status. */
-export function planIssueCancel(input: Omit<CancelInput, 'kind'>): CancelOutcome {
-  return planFor({ ...input, kind: 'issue' }, [])
-}
-
-export interface ReceiptCancelInput extends Omit<CancelInput, 'kind'> {
-  /** The price changes the receipt made when it was posted (`receipt.priceUpdates`). */
-  readonly priceUpdates: readonly PriceUpdate[]
-  /** The items as they are now. */
-  readonly items: readonly { readonly code: string; readonly priceMinor: number }[]
-  /**
-   * Items a receipt posted after this one received. That receipt's price is the latest purchase
-   * price, even when it equals the one this receipt set (it then recorded no price change).
-   */
-  readonly receivedLater?: readonly string[]
-}
-
-/**
- * The price a cancel gives back: an item goes back to its price before the receipt only while it
- * still holds the price the receipt set and no later receipt received it. A later receipt wins,
- * whether it changed the price again or bought at the same price.
- */
-export function priceRestores(
-  updates: readonly PriceUpdate[],
-  items: ReceiptCancelInput['items'],
-  receivedLater: readonly string[] = [],
-): PriceRestore[] {
-  const current = new Map(items.map((i) => [i.code, i.priceMinor]))
-  const later = new Set(receivedLater)
-  return updates
-    .filter(
-      (u) =>
-        u.fromMinor !== u.toMinor &&
-        current.get(u.itemCode) === u.toMinor &&
-        !later.has(u.itemCode),
-    )
-    .map((u) => ({ itemCode: u.itemCode, priceMinor: u.fromMinor }))
-}
-
-/**
- * Cancels a posted receipt (data-model "Cancel rule"): a reversal per line movement, the price
- * restore where it still applies, then the status. GTIN links the receipt made are kept: the
- * barcode-to-item fact is still true, so the plan never touches them.
- */
-export function planReceiptCancel(input: ReceiptCancelInput): CancelOutcome {
-  const { priceUpdates, items, receivedLater, ...rest } = input
-  return planFor({ ...rest, kind: 'receipt' }, priceRestores(priceUpdates, items, receivedLater))
 }

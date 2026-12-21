@@ -1,4 +1,3 @@
-import type { BatchBalance } from './ledger'
 import { MOVEMENT_TYPES, type NewMovement } from './types'
 
 /** A return (مرتجع, adds stock back) or a signed adjustment (تسوية, up or down). */
@@ -96,19 +95,11 @@ export interface Settlement {
 }
 
 /**
- * What clears a pending settlement (balance below 0): add the shortfall to the batch that is
- * below zero, so that batch returns to 0 instead of leaving a negative one next to a positive one.
+ * What clears a pending settlement (item balance below 0): add exactly the shortfall, so the item
+ * returns to 0. Balances are kept per item (issues carry no batch), so no batch is suggested.
  * Null when the item is not below zero.
  */
-export function suggestSettlement(
-  batches: readonly BatchBalance[],
-  balance: number,
-): Settlement | null {
+export function suggestSettlement(balance: number): Settlement | null {
   if (balance >= 0) return null
-  const lowest = batches.reduce<BatchBalance | null>(
-    (low, b) => (b.balance < 0 && (low === null || b.balance < low.balance) ? b : low),
-    null,
-  )
-  if (lowest === null) return { qty: -balance, batchNo: null, expiry: null }
-  return { qty: -lowest.balance, batchNo: lowest.batchNo, expiry: lowest.expiry }
+  return { qty: -balance, batchNo: null, expiry: null }
 }

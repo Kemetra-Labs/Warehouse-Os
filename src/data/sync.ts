@@ -9,7 +9,8 @@ export interface SyncState {
 
 /**
  * Failed entries win over pending writes; both win over synced. `rejected` counts writes the
- * server refused that never went through the outbox (draft autosave, item edit, settings).
+ * server refused that never went through the outbox (draft autosave, item edit, settings);
+ * `invalid` counts stored documents the app could not read (never dropped silently).
  */
 export function deriveSyncState(pending: number, failed: number, rejected = 0): SyncState {
   if (failed + rejected > 0) return { kind: 'failed', count: failed + rejected }
@@ -26,6 +27,8 @@ export function syncLabel(state: SyncState): string {
 export interface SyncStore {
   reportPending(source: string, count: number): void
   reportFailed(count: number): void
+  /** Stored documents that failed to parse, as of the latest snapshots. */
+  reportInvalid(count: number): void
   /** The server refused a write that has no outbox entry. Stays until `clearRejected`. */
   reportRejected(): void
   clearRejected(): void
@@ -52,13 +55,14 @@ export function createSyncStore(options: SyncStoreOptions = {}): SyncStore {
   const listeners = new Set<() => void>()
   let failed = 0
   let rejected = 0
+  let invalid = 0
   let shown: SyncState = deriveSyncState(0, 0)
   let timer: ReturnType<typeof setTimeout> | null = null
 
   const raw = (): SyncState => {
     let pending = 0
     for (const n of pendingBySource.values()) pending += n
-    return deriveSyncState(pending, failed, rejected)
+    return deriveSyncState(pending, failed + invalid, rejected)
   }
 
   const show = (next: SyncState): void => {
@@ -92,6 +96,10 @@ export function createSyncStore(options: SyncStoreOptions = {}): SyncStore {
     },
     reportFailed(count) {
       failed = count
+      update()
+    },
+    reportInvalid(count) {
+      invalid = count
       update()
     },
     reportRejected() {

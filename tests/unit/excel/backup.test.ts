@@ -12,6 +12,7 @@ import {
   backupFile,
   backupFileName,
   DOCUMENT_COLUMNS,
+  DATA_SHEET,
   DOCUMENTS_SHEET,
   ITEM_COLUMNS,
   ITEMS_SHEET,
@@ -50,6 +51,7 @@ const DATA: BackupData = {
   ],
   receipts: [receiptDoc(), receiptDoc({ id: 'r2', status: 'draft', lines: [], deliveryNo: 'D-2' })],
   issueBatches: [issueDoc()],
+  stored: { items: [], entries: [], drafts: [] },
 }
 
 async function reload(data: BackupData = DATA): Promise<ExcelJS.Workbook> {
@@ -62,21 +64,22 @@ const headersOf = (sheet: ExcelJS.Worksheet | undefined): string[] =>
   (sheet?.getRow(1).values as (string | undefined)[]).slice(1).map(String)
 
 describe('the backup workbook', () => {
-  it('has three sheets, right to left: الأصناف, الحركات, المستندات', async () => {
+  it('has three readable sheets and the restore data, right to left', async () => {
     const book = await reload()
     expect(book.worksheets.map((s) => s.name)).toEqual([
       ITEMS_SHEET,
       MOVEMENTS_SHEET,
       DOCUMENTS_SHEET,
+      DATA_SHEET,
     ])
     for (const sheet of book.worksheets) {
       expect(sheet.views[0]).toMatchObject({ rightToLeft: true })
     }
   })
 
-  it('follows the contract for every sheet: A4 portrait, fit to one page wide, Arial', async () => {
+  it('follows the contract for every readable sheet: A4 portrait, one page wide, Arial', async () => {
     const book = await reload()
-    for (const sheet of book.worksheets) {
+    for (const sheet of book.worksheets.filter((s) => s.name !== DATA_SHEET)) {
       expect(sheet.pageSetup.paperSize).toBe(9)
       expect(sheet.pageSetup.orientation).toBe('portrait')
       expect(sheet.pageSetup.fitToPage).toBe(true)
@@ -182,7 +185,6 @@ describe('the backup workbook', () => {
       postedAt: ['وقت الاعتماد'],
       cancelledAt: ['وقت الإلغاء'],
       cancelReason: ['سبب الإلغاء'],
-      priceUpdates: ['تحديثات الأسعار'],
       rep: ['الشركة / المندوب'],
       permits: ['أرقام الأذون'],
       requested: ['نوع السطر'],
@@ -215,8 +217,15 @@ describe('the backup workbook', () => {
   })
 
   it('still builds when the store is empty', async () => {
-    const book = await reload({ items: [], movements: [], receipts: [], issueBatches: [] })
-    expect(book.worksheets.map((s) => s.rowCount)).toEqual([1, 1, 1])
+    const book = await reload({
+      items: [],
+      movements: [],
+      receipts: [],
+      issueBatches: [],
+      stored: { items: [], entries: [], drafts: [] },
+    })
+    // The data sheet still holds its format row.
+    expect(book.worksheets.map((s) => s.rowCount)).toEqual([1, 1, 1, 2])
   })
 
   it('is named by the day', () => {

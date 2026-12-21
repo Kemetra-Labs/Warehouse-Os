@@ -1,6 +1,6 @@
 import ExcelJS from 'exceljs'
-import { toMillis } from '../data/convert'
-import type { MovementDoc } from '../data/deriveLedger'
+import { toMillis } from '../domain/dates'
+import type { MovementRow, StoredDraft, StoredEntry } from '../domain/entry'
 import type { IssueBatch, Item, Receipt } from '../domain/types'
 import { workbookBytes, type XlsxFile } from './bytes'
 import { PAGE_SETUP, withArial } from './sheetSetup'
@@ -17,6 +17,11 @@ type Column<T> = {
 export const ITEMS_SHEET = 'الأصناف'
 export const MOVEMENTS_SHEET = 'الحركات'
 export const DOCUMENTS_SHEET = 'المستندات'
+/** The exact data a restore reads: one JSON value per row, split over rows when long. */
+export const DATA_SHEET = 'بيانات الاستعادة'
+export const DATA_FORMAT = 'warehouse-os-backup-v2'
+/** Excel holds at most 32,767 characters in a cell. */
+export const DATA_PART_CHARS = 30_000
 
 /** A server timestamp as ISO text (UTC), or empty. */
 function iso(ts: unknown): string {
@@ -46,13 +51,14 @@ export const ITEM_COLUMNS: readonly Column<Item>[] = [
   col('authorityCode', 'كود الهيئة', 14, (i) => i.authorityCode),
   col('priceMinor', 'السعر بالقرش', 12, (i) => i.priceMinor),
   col('priceMinor', 'السعر (ج)', 12, (i) => i.priceMinor / 100),
+  col('priceSetAt', 'وقت تعديل السعر يدويًا', 24, (i) => iso(i.priceSetAt)),
   col('reorderManual', 'حد الطلب اليدوي', 12, (i) => i.reorderManual),
   col('active', 'نشط', 8, (i) => i.active),
   col('updatedAt', 'آخر تعديل', 24, (i) => iso(i.updatedAt)),
 ]
 
 /** Every movement field, with its id, source and reversal link. */
-export const MOVEMENT_COLUMNS: readonly Column<MovementDoc>[] = [
+export const MOVEMENT_COLUMNS: readonly Column<MovementRow>[] = [
   col('id', 'المعرّف', 28, (m) => m.id),
   col('type', 'نوع الحركة', 10, (m) => m.type),
   col('itemCode', 'الكود', 12, (m) => m.itemCode),
@@ -96,7 +102,6 @@ interface DocRow {
   readonly supplyRequestNo: string | null
   readonly supplyOrderNo: string | null
   readonly permits: string
-  readonly priceUpdates: string
   readonly requestedValueMinor: number | null
   readonly issuedValueMinor: number | null
   readonly lineKind: 'سطر استلام' | 'مطلوب' | 'مصروف' | ''
@@ -158,7 +163,6 @@ function receiptHead(r: BackupReceipt) {
     supplyRequestNo: r.supplyRequestNo,
     supplyOrderNo: r.supplyOrderNo,
     permits: '',
-    priceUpdates: JSON.stringify(r.priceUpdates),
     requestedValueMinor: null,
     issuedValueMinor: null,
   }
@@ -180,7 +184,6 @@ function batchHead(b: BackupBatch) {
     supplyRequestNo: null,
     supplyOrderNo: null,
     permits: b.permits.join(', '),
-    priceUpdates: '',
     requestedValueMinor: b.requestedValueMinor,
     issuedValueMinor: b.issuedValueMinor,
   }
@@ -254,7 +257,6 @@ export const DOCUMENT_COLUMNS: readonly Column<DocRow>[] = [
   dcol('رقم طلب التوريد', 14, (r) => r.supplyRequestNo),
   dcol('رقم أمر التوريد', 14, (r) => r.supplyOrderNo),
   dcol('أرقام الأذون', 20, (r) => r.permits),
-  dcol('تحديثات الأسعار', 24, (r) => r.priceUpdates),
   dcol('قيمة المطلوب بالقرش', 14, (r) => r.requestedValueMinor),
   dcol('قيمة المصروف بالقرش', 14, (r) => r.issuedValueMinor),
   dcol('نوع السطر', 12, (r) => r.lineKind),
@@ -276,10 +278,62 @@ export const DOCUMENT_COLUMNS: readonly Column<DocRow>[] = [
 ]
 
 export interface BackupData {
+  /** Items as shown (the price in use), for the readable sheets. */
   readonly items: readonly Item[]
-  readonly movements: readonly MovementDoc[]
+  readonly movements: readonly MovementRow[]
   readonly receipts: readonly BackupReceipt[]
   readonly issueBatches: readonly BackupBatch[]
+  /** What the database holds, exactly: the restore puts this back. */
+  readonly stored: {
+    readonly items: readonly Item[]
+    readonly entries: readonly StoredEntry[]
+    readonly drafts: readonly StoredDraft[]
+  }
+}
+
+type DataRow = readonly [type: string, id: string, part: number, json: string]
+
+/** One stored document as JSON rows; timestamps become milliseconds. */
+function dataRows(type: string, id: string, value: unknown): DataRow[] {
+  const json = JSON.stringify(value)
+  const rows: DataRow[] = []
+  for (let i = 0, part = 1; i < json.length || part === 1; i += DATA_PART_CHARS, part += 1) {
+    rows.push([type, id, part, json.slice(i, i + DATA_PART_CHARS)])
+  }
+  return rows
+}
+
+function storedRows(stored: BackupData['stored']): DataRow[] {
+  const ms = (ts: unknown): number | null => {
+    const v = toMillis(ts)
+    return v > 0 ? v : null
+  }
+  return [
+    ['format', DATA_FORMAT, 1, '{}'],
+    ...stored.items.flatMap(({ updatedAt: _u, priceSetAt, ...item }) =>
+      dataRows('item', item.code, { ...item, priceSetAtMs: ms(priceSetAt) }),
+    ),
+    ...stored.entries.flatMap(({ id, postedAt, originalPostedAt, ...entry }) =>
+      dataRows('entry', id, {
+        ...entry,
+        id,
+        postedAtMs: ms(postedAt) ?? 0,
+        originalPostedAtMs: ms(originalPostedAt),
+      }),
+    ),
+    ...stored.drafts.flatMap((draft) => dataRows('draft', draft.id, draft)),
+  ]
+}
+
+function addDataSheet(workbook: ExcelJS.Workbook, stored: BackupData['stored']): void {
+  const sheet = workbook.addWorksheet(DATA_SHEET, { views: [{ rightToLeft: true }] })
+  sheet.columns = [
+    { header: 'النوع', width: 10 },
+    { header: 'المعرّف', width: 30 },
+    { header: 'الجزء', width: 8 },
+    { header: 'البيانات', width: 80 },
+  ]
+  for (const row of storedRows(stored)) sheet.addRow([...row])
 }
 
 function addSheet<T>(
@@ -300,13 +354,17 @@ function addSheet<T>(
   })
 }
 
-/** FR-062: three sheets, every field, plain values (no formulas). */
+/**
+ * FR-062: three readable sheets (every field, plain values, no formulas), and the exact data a
+ * restore reads (every item, entry and draft, with their times).
+ */
 export function buildBackupWorkbook(data: BackupData): ExcelJS.Workbook {
   const workbook = new ExcelJS.Workbook()
   const documents = [...data.receipts.flatMap(receiptRows), ...data.issueBatches.flatMap(batchRows)]
   addSheet(workbook, ITEMS_SHEET, ITEM_COLUMNS, data.items)
   addSheet(workbook, MOVEMENTS_SHEET, MOVEMENT_COLUMNS, data.movements)
   addSheet(workbook, DOCUMENTS_SHEET, DOCUMENT_COLUMNS, documents)
+  addDataSheet(workbook, data.stored)
   return workbook
 }
 

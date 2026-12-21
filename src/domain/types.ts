@@ -46,7 +46,13 @@ export const itemSchema = z.object({
     .regex(/^\d{8,9}$/)
     .nullable()
     .default(null),
+  /** The item's own price: from the workbook import or a manual edit. */
   priceMinor: minor.min(0),
+  /**
+   * When `priceMinor` was last set by hand (absent for an imported price). The price in use is
+   * derived: the latest of this and the latest non-cancelled purchase in the ledger.
+   */
+  priceSetAt: timestamp.nullish(),
   reorderManual: z.number().int().nullable().default(null),
   active: z.boolean().default(true),
   updatedAt: timestamp,
@@ -60,34 +66,38 @@ export const movementSourceSchema = z.object({
 })
 export type MovementSource = z.infer<typeof movementSourceSchema>
 
-export const movementSchema = z
-  .object({
-    type: z.enum(MOVEMENT_TYPE_LIST),
-    itemCode: z.string().min(1),
-    qty: z.number().int(),
-    businessDate: z.string().regex(DATE_PATTERN),
-    postedAt: timestamp,
-    priceMinor: minor.min(0),
-    batchNo: nullableString,
-    expiry: z.string().regex(EXPIRY_PATTERN).nullable().default(null),
-    docNumber: nullableString,
-    reference: nullableString,
-    note: nullableString,
-    supplier: nullableString,
-    source: movementSourceSchema,
-    substituteFor: z
-      .object({ itemCode: z.string().min(1), qty: z.number().int() })
-      .nullable()
-      .default(null),
-    reverses: nullableString,
-    reason: nullableString,
-    deviceId: z.string().min(1),
-    createdBy: z.string().min(1),
-  })
-  .refine((m) => m.qty !== 0 && (m.type === MOVEMENT_TYPES.ADJUST || m.qty > 0), {
-    message: 'qty must be > 0 (signed non-zero for تسوية)',
-    path: ['qty'],
-  })
+/** The stored fields of a movement, before the quantity rule. */
+export const movementBaseSchema = z.object({
+  type: z.enum(MOVEMENT_TYPE_LIST),
+  itemCode: z.string().min(1),
+  qty: z.number().int(),
+  businessDate: z.string().regex(DATE_PATTERN),
+  postedAt: timestamp,
+  priceMinor: minor.min(0),
+  batchNo: nullableString,
+  expiry: z.string().regex(EXPIRY_PATTERN).nullable().default(null),
+  docNumber: nullableString,
+  reference: nullableString,
+  note: nullableString,
+  supplier: nullableString,
+  source: movementSourceSchema,
+  substituteFor: z
+    .object({ itemCode: z.string().min(1), qty: z.number().int() })
+    .nullable()
+    .default(null),
+  reverses: nullableString,
+  reason: nullableString,
+  deviceId: z.string().min(1),
+  createdBy: z.string().min(1),
+})
+
+/** Every quantity is non-zero; only a تسوية may be negative. */
+export const validQty = (m: { readonly type: string; readonly qty: number }): boolean =>
+  m.qty !== 0 && (m.type === MOVEMENT_TYPES.ADJUST || m.qty > 0)
+
+const QTY_RULE = { message: 'qty must be > 0 (signed non-zero for تسوية)', path: ['qty'] }
+
+export const movementSchema = movementBaseSchema.refine(validQty, QTY_RULE)
 export type Movement = z.infer<typeof movementSchema>
 
 /** A movement before the server stamps `postedAt`. */
@@ -125,9 +135,6 @@ export const receiptSchema = z.object({
   postedAt: timestamp.nullable().default(null),
   cancelledAt: timestamp.nullable().default(null),
   cancelReason: z.string().nullable().default(null),
-  priceUpdates: z
-    .array(z.object({ itemCode: z.string(), fromMinor: minor, toMinor: minor }))
-    .default([]),
 })
 export type Receipt = z.infer<typeof receiptSchema>
 
@@ -180,3 +187,59 @@ export const settingsSchema = z.object({
     .default(null),
 })
 export type Settings = z.infer<typeof settingsSchema>
+
+/** Where every posted document lives: one immutable journal entry, created once. */
+export const ENTRY_KINDS = ['receipt', 'issue', 'manual', 'cancel', 'import'] as const
+export type EntryKind = (typeof ENTRY_KINDS)[number]
+
+/** A movement as an entry holds it: its own id, and no `postedAt` (the entry has it). */
+export const entryMovementSchema = movementBaseSchema
+  .omit({ postedAt: true })
+  .extend({ id: z.string().min(1) })
+  .refine(validQty, QTY_RULE)
+export type EntryMovement = z.infer<typeof entryMovementSchema>
+
+/** A receipt as posted: the header and lines, frozen. Status comes from the ledger. */
+export const receiptBodySchema = receiptSchema.omit({
+  status: true,
+  postedAt: true,
+  cancelledAt: true,
+  cancelReason: true,
+})
+export type ReceiptBody = z.infer<typeof receiptBodySchema>
+
+/** An issue batch as posted, with its snapshotted prices and values. */
+export const issueBodySchema = issueBatchSchema.omit({
+  status: true,
+  postedAt: true,
+  cancelledAt: true,
+  cancelReason: true,
+})
+export type IssueBody = z.infer<typeof issueBodySchema>
+
+export const entrySchema = z.object({
+  kind: z.enum(ENTRY_KINDS),
+  businessDate: z.string().regex(DATE_PATTERN),
+  postedAt: timestamp,
+  /** Set only by a restore: when the entry was first posted. */
+  originalPostedAt: timestamp.nullable().default(null),
+  createdBy: z.string().min(1),
+  deviceId: z.string().min(1),
+  movements: z.array(entryMovementSchema),
+  receipt: receiptBodySchema.nullable().default(null),
+  issue: issueBodySchema.nullable().default(null),
+  /** A cancel: the id of the entry it reverses. */
+  target: nullableString,
+  /** A cancel: why. */
+  reason: nullableString,
+})
+export type Entry = z.infer<typeof entrySchema>
+/** An entry before the server stamps `postedAt`. */
+export type NewEntry = Omit<Entry, 'postedAt' | 'originalPostedAt'>
+
+/** A draft: editable and deletable until it is posted as an entry under the same id. */
+export const draftSchema = z.discriminatedUnion('kind', [
+  receiptSchema.extend({ kind: z.literal('receipt'), status: z.literal('draft') }),
+  issueBatchSchema.extend({ kind: z.literal('issue'), status: z.literal('draft') }),
+])
+export type DraftDoc = z.infer<typeof draftSchema>

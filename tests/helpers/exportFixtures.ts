@@ -105,7 +105,6 @@ export function receiptDoc(over: Partial<ReceiptFixture> = {}): ReceiptFixture {
     postedAt: ts(Date.UTC(2026, 9, 12, 9, 30)),
     cancelledAt: null,
     cancelReason: null,
-    priceUpdates: [],
     ...over,
   }
 }

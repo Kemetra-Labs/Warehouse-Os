@@ -1,33 +1,16 @@
 import type { Outbox, OutboxEntry } from '../outbox'
-import { retryUnsent, type RetryResult } from '../unsent'
-import { commitCancel } from './cancelCommit'
-import {
-  commitPlan as commitIssue,
-  issueBatchCancelledOnServer,
-  issueBatchPostedOnServer,
-} from './issues'
-import { commitManualMovement, movementExistsOnServer } from './movements'
-import {
-  commitPlan as commitReceipt,
-  receiptCancelledOnServer,
-  receiptPostedOnServer,
-} from './receipts'
+import { retryEntry, type PostOutcome } from '../post'
+import { entryDeps } from './entries'
 
-/** Thin Firestore adapter over `unsent.ts`: sends a stored post again. */
+export type RetryResult =
+  | { readonly ok: false }
+  /** `outcome` settles when the server answers; never while offline, never rejects. */
+  | { readonly ok: true; readonly outcome: Promise<PostOutcome> }
+
+/** Sends a stored entry again. */
 export function retryOutboxEntry(
   entry: OutboxEntry,
-  outbox: Pick<Outbox, 'put' | 'markAcked' | 'reconcile'>,
+  outbox: Pick<Outbox, 'put' | 'markAcked' | 'markFailed'>,
 ): Promise<RetryResult> {
-  return retryUnsent(entry, {
-    outbox,
-    commitReceipt,
-    commitIssue,
-    checkReceipt: receiptPostedOnServer,
-    checkIssue: issueBatchPostedOnServer,
-    commitCancel,
-    checkReceiptCancel: receiptCancelledOnServer,
-    checkIssueCancel: issueBatchCancelledOnServer,
-    commitManual: commitManualMovement,
-    checkManual: movementExistsOnServer,
-  })
+  return retryEntry(entry, entryDeps(outbox))
 }

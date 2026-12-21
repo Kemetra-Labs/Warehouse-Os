@@ -3,10 +3,12 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PlannedOp } from '../../../src/data/importWriter'
 import type { RestoreStore } from '../../../src/data/restoreWriter'
+import { project, type StoredEntry } from '../../../src/domain/entry'
+import { entrySchema } from '../../../src/domain/types'
 import { backupFile, type BackupData } from '../../../src/excel/backup'
 import { RestoreBackup } from '../../../src/ui/screens/RestoreBackup'
 import { buttonByText, click, flush } from '../../helpers/dom'
-import { item, mov } from '../../helpers/exportFixtures'
+import { item, mov, ts } from '../../helpers/exportFixtures'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -14,24 +16,46 @@ vi.mock('../../../src/app/AuthProvider', () => ({
   useAuth: () => ({ state: { status: 'signedIn', user: { uid: 'owner-uid' } } }),
 }))
 
-const DATA: BackupData = {
-  items: [item('SCR-01', { page: 1 }), item('SCR-02', { page: 2, gtins: [] })],
-  movements: [
-    mov({ id: 'r1-L1', itemCode: 'SCR-01', source: { kind: 'receipt', id: 'r1' } }),
-    mov({ id: 'r1-L2', itemCode: 'SCR-02', source: { kind: 'receipt', id: 'r1' } }),
-  ],
-  receipts: [],
-  issueBatches: [],
+const entryOf = (id: string, over: Record<string, unknown>): StoredEntry => {
+  const { postedAt: _p, id: _i, ...m1 } = mov({ id: 'r1-L1', itemCode: 'SCR-01' })
+  const { postedAt: _q, id: _j, ...m2 } = mov({ id: 'r1-L2', itemCode: 'SCR-02' })
+  return {
+    ...entrySchema.parse({
+      kind: 'manual',
+      businessDate: '2026-10-12',
+      postedAt: ts(Date.UTC(2026, 9, 12)),
+      createdBy: 'someone',
+      deviceId: 'dev',
+      movements: [
+        { ...m1, id: 'r1-L1' },
+        { ...m2, id: 'r1-L2' },
+      ],
+      ...over,
+    }),
+    id,
+  }
 }
+
+function dataOf(entries: StoredEntry[]): BackupData {
+  const items = [item('SCR-01', { page: 1 }), item('SCR-02', { page: 2, gtins: [] })]
+  const p = project({ items, entries, drafts: [] })
+  return { ...p, stored: { items, entries, drafts: [] } }
+}
+
+const DATA = dataOf([entryOf('r1', {})])
 
 let host: HTMLDivElement
 let root: Root
 let committed: (readonly PlannedOp[])[]
 
-function makeStore(existing: { items?: string[]; movements?: string[] } = {}): RestoreStore {
+function makeStore(existing: { items?: string[]; entries?: string[] } = {}): RestoreStore {
   return {
-    existingItemCodes: () => Promise.resolve(new Set(existing.items ?? [])),
-    existingMovementIds: () => Promise.resolve(new Set(existing.movements ?? [])),
+    existing: () =>
+      Promise.resolve({
+        itemCodes: new Set(existing.items ?? []),
+        entryIds: new Set(existing.entries ?? []),
+        draftIds: new Set<string>(),
+      }),
     commit: (ops) => {
       committed.push(ops)
       return Promise.resolve()
@@ -84,12 +108,12 @@ describe('RestoreBackup', () => {
       'اتستعاد 2 صنف و2 حركة',
     )
     const ops = committed.flat()
-    expect(ops.map((o) => o.id)).toEqual(['SCR-01', 'SCR-02', 'r1-L1', 'r1-L2'])
-    expect(ops.find((o) => o.id === 'r1-L1')?.data).toMatchObject({ createdBy: 'owner-uid' })
+    expect(ops.map((o) => o.id)).toEqual(['SCR-01', 'SCR-02', 'r1'])
+    expect(ops.find((o) => o.id === 'r1')?.data).toMatchObject({ createdBy: 'owner-uid' })
   })
 
   it('leaves what already exists alone, and offers nothing when everything is there', async () => {
-    await mount(makeStore({ items: ['SCR-01', 'SCR-02'], movements: ['r1-L1', 'r1-L2'] }))
+    await mount(makeStore({ items: ['SCR-01', 'SCR-02'], entries: ['r1'] }))
     await pick((await backupFile(DATA, '2026-10-12')).bytes)
     expect(host.querySelector('[data-testid="restore-summary"]')?.textContent).toContain(
       'موجود قبل كده: 2',
@@ -100,10 +124,10 @@ describe('RestoreBackup', () => {
 
   it('refuses a file with problems, lists them, and writes nothing', async () => {
     await mount(makeStore())
-    const bad = { ...DATA, movements: [mov({ id: 'x', itemCode: 'ZZZ-99' })] }
+    const bad = dataOf([entryOf('cancel-zz', { kind: 'cancel', target: 'zz', reason: 'x' })])
     await pick((await backupFile(bad, '2026-10-12')).bytes)
     const errors = host.querySelector('[data-testid="restore-errors"]')
-    expect(errors?.textContent).toContain('ZZZ-99')
+    expect(errors?.textContent).toContain('cancel-zz')
     expect(host.querySelector('[data-testid="restore-summary"]')).toBeNull()
     expect(committed).toEqual([])
   })
@@ -111,7 +135,9 @@ describe('RestoreBackup', () => {
   it('says so when the file is not a backup', async () => {
     await mount(makeStore())
     await pick(new Uint8Array([1, 2, 3, 4]))
-    expect(host.querySelector('[data-testid="restore-errors"]')?.textContent).toMatch(/مش ملف/)
+    expect(host.querySelector('[data-testid="restore-errors"]')?.textContent).toMatch(
+      /مش (ملف|نسخة)/,
+    )
   })
 
   it('keeps the button, and says it can be run again, when the write stops halfway', async () => {

@@ -2,7 +2,7 @@ import { act, type ReactElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { ManualAttempt } from '../../../src/data/cancelPost'
+import type { ManualAttempt } from '../../../src/data/posting'
 import type { ItemRow } from '../../../src/data/deriveLedger'
 import type { ManualInput } from '../../../src/domain/adjust'
 import { batchBalances } from '../../../src/domain/ledger'
@@ -41,10 +41,11 @@ const rowOf = (balance: number): ItemRow => ({
   changedSinceSeen: false,
 })
 
-// Added 4 in batch N1, issued 6 in batch N2: N2 is the one below zero. Balance is -2.
+// Added 4 in batch N1, issued 6 from the item (no batch). Balance is -2.
 const MOVES = [
   { type: 'إضافة', qty: 4, itemCode: 'SCR-01', batchNo: 'N1', expiry: '2027-01' },
-  { type: 'صرف', qty: 6, itemCode: 'SCR-01', batchNo: 'N2', expiry: '2028-01' },
+  // Issues carry no batch: they draw on the item total.
+  { type: 'صرف', qty: 6, itemCode: 'SCR-01', batchNo: null, expiry: null },
 ] as const
 const batches = batchBalances(MOVES, 'SCR-01')
 
@@ -64,18 +65,18 @@ const select = () => host.querySelector('select') as HTMLSelectElement
 const save = (text: string) => buttonByText(host, text)
 
 describe('the adjust form state', () => {
-  it('opens a pending settlement as the adjustment that clears it, on the negative batch', () => {
+  it('opens a pending settlement as the adjustment that clears the item total, with no batch', () => {
     const form = initialForm(-2, batches, TODAY)
     expect(form).toMatchObject({
       kind: 'adjust',
       direction: 'up',
-      qtyText: '6',
+      qtyText: '2',
       reason: 'تسوية رصيد سالب',
     })
     const result = toManualInput(form, { itemCode: 'SCR-01', priceMinor: 1250 }, batches)
     expect(result).toMatchObject({
       ok: true,
-      input: { kind: 'adjust', qty: 6, batchNo: 'N2', expiry: '2028-01' },
+      input: { kind: 'adjust', qty: 2, batchNo: null, expiry: null },
     })
   })
 
@@ -126,24 +127,24 @@ describe('AdjustView', () => {
   it('prefills the settlement, previews the balance at 0 and saves one signed adjustment', async () => {
     const onSave = vi.fn(() => Promise.resolve(ok))
     await mount(view(-2, onSave))
-    expect(field('الكمية')?.value).toBe('6')
-    expect(select().value).toBe('N2\u00002028-01')
+    expect(field('الكمية')?.value).toBe('2')
+    expect(select().value).toBe('\u0000')
     expect(host.querySelector('[data-testid="adjust-preview"]')?.textContent).toContain(
-      'الرصيد بعد الحركة 4',
+      'الرصيد بعد الحركة 0',
     )
     click(save('سجّل التسوية'))
     await flush()
     expect(onSave).toHaveBeenCalledWith({
       kind: 'adjust',
       itemCode: 'SCR-01',
-      qty: 6,
-      batchNo: 'N2',
-      expiry: '2028-01',
+      qty: 2,
+      batchNo: null,
+      expiry: null,
       priceMinor: 1250,
       reason: 'تسوية رصيد سالب',
       businessDate: TODAY,
     })
-    expect(host.querySelector('[data-testid="adjust-done"]')?.textContent).toContain('تسوية +6')
+    expect(host.querySelector('[data-testid="adjust-done"]')?.textContent).toContain('تسوية +2')
     expect(save('سجّل التسوية')).toBeNull()
   })
 

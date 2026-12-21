@@ -1,25 +1,21 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import {
+  project,
+  type IssueRow,
+  type MovementRow,
+  type ReceiptRow,
+  type StoredDraft,
+  type StoredEntry,
+} from '../domain/entry'
 import type { Item, Settings } from '../domain/types'
 import { DEFAULT_SETTINGS } from './convert'
-import type { MovementDoc } from './deriveLedger'
 import type { DataError } from './listener'
 import { createOutbox, type Outbox } from './outbox'
-import { createPriceHealer } from './priceHeal'
+import { reattachPending } from './post'
 import { startReconciling } from './reconcileAll'
-import {
-  reconcilePendingIssueBatches,
-  reconcilePendingIssueCancels,
-  subscribeIssueBatches,
-  type IssueBatchDoc,
-} from './repos/issues'
-import { subscribeItems, updateItem } from './repos/items'
-import { reconcilePendingManualMovements, subscribeMovements } from './repos/movements'
-import {
-  reconcilePendingReceiptCancels,
-  reconcilePendingReceipts,
-  subscribeReceipts,
-  type ReceiptDoc,
-} from './repos/receipts'
+import { entryDeps, subscribeDrafts, subscribeEntries } from './repos/entries'
+import { subscribeItems } from './repos/items'
+import type { InvalidDoc } from './repos/shared'
 import { subscribeSettings } from './repos/settings'
 import { syncStore } from './sync'
 
@@ -28,15 +24,24 @@ export type DataStatus = 'loading' | 'ready' | 'denied' | 'error'
 export interface DataValue {
   readonly status: DataStatus
   readonly error: DataError | null
+  /** Items with `priceMinor` as the price in use (derived from the ledger). */
   readonly items: readonly Item[]
-  readonly movements: readonly MovementDoc[]
+  readonly movements: readonly MovementRow[]
   readonly settings: Settings
-  /** Live receipts of every status; not part of the ready gate. */
-  readonly receipts: readonly ReceiptDoc[]
-  /** Live issue batches of every status; not part of the ready gate. */
-  readonly issueBatches: readonly IssueBatchDoc[]
-  /** True once the issue-batch listener has answered at least once (numbering waits for it). */
+  /** Receipts of every status: drafts, posted, cancelled. */
+  readonly receipts: readonly ReceiptRow[]
+  /** Issue batches of every status. */
+  readonly issueBatches: readonly IssueRow[]
+  /** True once entries and drafts have answered at least once (numbering waits for it). */
   readonly issueBatchesLoaded: boolean
+  /** Stored documents the app could not read. They are shown, never silently dropped. */
+  readonly invalidDocs: readonly InvalidDoc[]
+  /** What the database holds, exactly (the backup keeps this). */
+  readonly stored: {
+    readonly items: readonly Item[]
+    readonly entries: readonly StoredEntry[]
+    readonly drafts: readonly StoredDraft[]
+  }
   readonly outbox: Outbox
 }
 
@@ -50,72 +55,75 @@ export function useData(): DataValue {
 
 interface Loaded {
   items: boolean
-  movements: boolean
+  entries: boolean
+  drafts: boolean
   settings: boolean
 }
 
-interface Confirmed {
-  items: boolean
-  movements: boolean
-}
+type InvalidBy = Readonly<Record<string, readonly InvalidDoc[]>>
 
-function withConfirmed(state: Confirmed, key: keyof Confirmed, value: boolean): Confirmed {
-  return state[key] === value ? state : { ...state, [key]: value }
-}
-
-/** One live listener per collection, fed into the sync store; the outbox feeds failures. */
+/**
+ * One live listener per collection (items, entries, drafts, settings). Everything the screens
+ * read is projected from them; the outbox feeds failures to the sync pill.
+ */
 export function DataProvider({ children }: { readonly children: ReactNode }) {
   const outbox = useMemo(() => createOutbox(), [])
-  const [items, setItems] = useState<readonly Item[]>([])
-  const [movements, setMovements] = useState<readonly MovementDoc[]>([])
+  const [rawItems, setRawItems] = useState<readonly Item[]>([])
+  const [entries, setEntries] = useState<readonly StoredEntry[]>([])
+  const [drafts, setDrafts] = useState<readonly StoredDraft[]>([])
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS)
-  const [receipts, setReceipts] = useState<readonly ReceiptDoc[]>([])
-  const [issueBatches, setIssueBatches] = useState<readonly IssueBatchDoc[]>([])
-  const [issueBatchesLoaded, setIssueBatchesLoaded] = useState(false)
-  const [loaded, setLoaded] = useState<Loaded>({ items: false, movements: false, settings: false })
+  const [loaded, setLoaded] = useState<Loaded>({
+    items: false,
+    entries: false,
+    drafts: false,
+    settings: false,
+  })
   const [error, setError] = useState<DataError | null>(null)
-  // Items and movements as the server last confirmed them (not from the cache, nothing waiting).
-  const [confirmed, setConfirmed] = useState({ items: false, movements: false })
+  const [invalidBy, setInvalidBy] = useState<InvalidBy>({})
 
   useEffect(() => {
     const mark = (key: keyof Loaded): void => setLoaded((l) => (l[key] ? l : { ...l, [key]: true }))
     const fail = (e: DataError): void => setError((prev) => (prev?.kind === 'denied' ? prev : e))
+    const invalid =
+      (key: string) =>
+      (bad: readonly InvalidDoc[]): void =>
+        setInvalidBy((prev) =>
+          (prev[key]?.length ?? 0) === 0 && bad.length === 0 ? prev : { ...prev, [key]: bad },
+        )
     const offs = [
-      subscribeItems({
-        onData: (rows, meta) => {
-          setItems(rows)
-          setConfirmed((c) => withConfirmed(c, 'items', !meta.fromCache && meta.pendingCount === 0))
-          syncStore.reportPending('items', meta.pendingCount)
-          mark('items')
+      subscribeItems(
+        {
+          onData: (rows, meta) => {
+            setRawItems(rows)
+            syncStore.reportPending('items', meta.pendingCount)
+            mark('items')
+          },
+          onError: fail,
         },
-        onError: fail,
-      }),
-      subscribeMovements({
-        onData: (rows, meta) => {
-          setMovements(rows)
-          setConfirmed((c) =>
-            withConfirmed(c, 'movements', !meta.fromCache && meta.pendingCount === 0),
-          )
-          syncStore.reportPending('movements', meta.pendingCount)
-          mark('movements')
+        invalid('items'),
+      ),
+      subscribeEntries(
+        {
+          onData: (rows, meta) => {
+            setEntries(rows)
+            syncStore.reportPending('entries', meta.pendingCount)
+            mark('entries')
+          },
+          onError: fail,
         },
-        onError: fail,
-      }),
-      subscribeReceipts({
-        onData: (rows, meta) => {
-          setReceipts(rows)
-          syncStore.reportPending('receipts', meta.pendingCount)
+        invalid('entries'),
+      ),
+      subscribeDrafts(
+        {
+          onData: (rows, meta) => {
+            setDrafts(rows)
+            syncStore.reportPending('drafts', meta.pendingCount)
+            mark('drafts')
+          },
+          onError: fail,
         },
-        onError: fail,
-      }),
-      subscribeIssueBatches({
-        onData: (rows, meta) => {
-          setIssueBatches(rows)
-          setIssueBatchesLoaded(true)
-          syncStore.reportPending('issueBatches', meta.pendingCount)
-        },
-        onError: fail,
-      }),
+        invalid('drafts'),
+      ),
       subscribeSettings({
         onData: (s, meta) => {
           setSettings(s)
@@ -128,38 +136,22 @@ export function DataProvider({ children }: { readonly children: ReactNode }) {
     return () => offs.forEach((off) => off())
   }, [])
 
+  const invalidDocs = useMemo(() => Object.values(invalidBy).flat(), [invalidBy])
+  useEffect(() => syncStore.reportInvalid(invalidDocs.length), [invalidDocs])
+
   useEffect(() => {
-    // Posts, cancels, returns and adjustments that were pending when the app closed: re-attach,
-    // then ask the server (R12). Offline the answer is "cannot tell yet": ask again when the
-    // network is back, and show those as waiting meanwhile, not as synced.
-    const stop = startReconciling(
-      [
-        () => reconcilePendingReceipts(outbox),
-        () => reconcilePendingIssueBatches(outbox),
-        () => reconcilePendingReceiptCancels(outbox),
-        () => reconcilePendingIssueCancels(outbox),
-        () => reconcilePendingManualMovements(outbox),
-      ],
-      {
-        target: window,
-        report: (unverified) => syncStore.reportPending('unverified', unverified),
-      },
-    )
+    // Entries that were waiting when the app closed: ask the server, send again if it does not
+    // hold them. Offline the answer is "cannot tell yet": ask again when the network is back,
+    // and show those as waiting meanwhile, not as synced.
+    const stop = startReconciling([() => reattachPending({ ...entryDeps(outbox), outbox })], {
+      target: window,
+      report: (unverified) => syncStore.reportPending('unverified', unverified),
+    })
     return () => {
       stop()
       syncStore.reportPending('unverified', 0)
     }
   }, [outbox])
-
-  // The price follows the latest purchase. A receipt posted offline and synced late can put an
-  // older purchase's price over a newer one; correct that, from a server-confirmed view only.
-  const healPrices = useMemo(
-    () => createPriceHealer((h) => updateItem(h.itemCode, { priceMinor: h.priceMinor })),
-    [],
-  )
-  useEffect(() => {
-    healPrices(items, movements, confirmed.items && confirmed.movements, receipts)
-  }, [healPrices, items, movements, receipts, confirmed])
 
   useEffect(() => {
     const refresh = (): void => {
@@ -176,8 +168,14 @@ export function DataProvider({ children }: { readonly children: ReactNode }) {
     }
   }, [outbox])
 
+  const projection = useMemo(
+    () => project({ items: rawItems, entries, drafts }),
+    [rawItems, entries, drafts],
+  )
+  const stored = useMemo(() => ({ items: rawItems, entries, drafts }), [rawItems, entries, drafts])
+
   const value = useMemo<DataValue>(() => {
-    const ready = loaded.items && loaded.movements && loaded.settings
+    const ready = loaded.items && loaded.entries && loaded.settings
     const status: DataStatus = error
       ? error.kind === 'denied'
         ? 'denied'
@@ -188,25 +186,17 @@ export function DataProvider({ children }: { readonly children: ReactNode }) {
     return {
       status,
       error,
-      items,
-      movements,
+      items: projection.items,
+      movements: projection.movements,
       settings,
-      receipts,
-      issueBatches,
-      issueBatchesLoaded,
+      receipts: projection.receipts,
+      issueBatches: projection.issueBatches,
+      issueBatchesLoaded: loaded.entries && loaded.drafts,
+      invalidDocs,
+      stored,
       outbox,
     }
-  }, [
-    loaded,
-    error,
-    items,
-    movements,
-    settings,
-    receipts,
-    issueBatches,
-    issueBatchesLoaded,
-    outbox,
-  ])
+  }, [loaded, error, projection, settings, invalidDocs, stored, outbox])
 
   return <DataContext.Provider value={value}>{children}</DataContext.Provider>
 }

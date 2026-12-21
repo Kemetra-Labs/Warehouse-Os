@@ -4,8 +4,8 @@ import { useAuth } from '../../app/AuthProvider'
 import { useData } from '../../data/DataProvider'
 import { getDeviceId } from '../../data/deviceId'
 import { cancelReceiptDoc, postReceipt, saveDraft } from '../../data/repos/receipts'
-import type { CancelAttempt } from '../../data/cancelPost'
-import type { PostResult } from '../../data/receiptPost'
+import type { CancelAttempt } from '../../data/posting'
+import type { PostResult } from '../../data/posting'
 import { cairoToday } from '../../domain/dates'
 import type { ReceiptDraft } from '../../domain/receipt'
 import { isBlankDraft } from '../../domain/receiptEdit'
@@ -76,7 +76,7 @@ function ReceiptEditor({ id, initial, sealed, isNew }: EditorProps) {
     if (!receipt) return Promise.resolve(NOT_LOADED)
     return cancelReceiptDoc(
       receipt,
-      { reason, movements, items, receipts, uid: state.user.uid, deviceId: getDeviceId() },
+      { reason, movements, uid: state.user.uid, deviceId: getDeviceId() },
       outbox,
     ).then((attempt) => {
       if (attempt.ok) setSeal({ variant: 'cancelled', day: cairoToday(), reason: reason.trim() })

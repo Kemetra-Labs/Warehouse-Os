@@ -72,18 +72,10 @@ export interface PlannedMovement {
   readonly data: NewMovement
 }
 
-export interface ItemUpdate {
+/** Barcodes a receipt teaches an item: appended to the item with `arrayUnion`. */
+export interface GtinLink {
   readonly code: string
-  /** The new price, or null when the price is unchanged (the patch then leaves it alone). */
-  readonly priceMinor: number | null
-  /** GTINs to append with `arrayUnion`. */
   readonly addGtins: readonly string[]
-}
-
-export interface PriceUpdate {
-  readonly itemCode: string
-  readonly fromMinor: number
-  readonly toMinor: number
 }
 
 export type PostWarning =
@@ -101,16 +93,14 @@ export type PostWarning =
       readonly message: string
     }
 
+/**
+ * A posted receipt changes no item price: the price in use is derived from the ledger (the latest
+ * non-cancelled purchase), so cancelling a receipt gives the old price back by itself.
+ */
 export interface PostBatch {
   readonly movements: readonly PlannedMovement[]
-  readonly itemUpdates: readonly ItemUpdate[]
-  readonly priceUpdates: readonly PriceUpdate[]
+  readonly gtinLinks: readonly GtinLink[]
   readonly warnings: readonly PostWarning[]
-  /** Fields written on the receipt document; the adapter adds `postedAt: serverTimestamp()`. */
-  readonly receiptPatch: {
-    readonly status: 'posted'
-    readonly priceUpdates: readonly PriceUpdate[]
-  }
 }
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
@@ -165,7 +155,6 @@ export function toDraftDoc(draft: ReceiptDraft): Omit<Receipt, 'postedAt' | 'can
     postedAt: null,
     cancelledAt: null,
     cancelReason: null,
-    priceUpdates: [],
   }
 }
 
@@ -314,18 +303,6 @@ function resolveLines(draft: ReceiptDraft, ctx: PostContext): ResolvedLine[] {
   })
 }
 
-function planPrices(received: readonly ResolvedLine[]): PriceUpdate[] {
-  const finalPrice = new Map<string, number>()
-  const original = new Map<string, number>()
-  for (const { line, item } of received) {
-    original.set(item.code, item.priceMinor)
-    finalPrice.set(item.code, line.priceMinor)
-  }
-  return [...finalPrice.entries()]
-    .filter(([code, to]) => to !== original.get(code))
-    .map(([itemCode, toMinor]) => ({ itemCode, fromMinor: original.get(itemCode) ?? 0, toMinor }))
-}
-
 function planGtins(
   resolved: readonly ResolvedLine[],
   items: readonly PostItem[],
@@ -361,34 +338,18 @@ function planGtins(
   return { links, warnings }
 }
 
-function planItemUpdates(
-  prices: readonly PriceUpdate[],
-  links: ReadonlyMap<string, readonly string[]>,
-): ItemUpdate[] {
-  const priceBy = new Map(prices.map((p) => [p.itemCode, p.toMinor]))
-  const codes = [...new Set([...priceBy.keys(), ...links.keys()])]
-  return codes.map((code) => ({
-    code,
-    priceMinor: priceBy.get(code) ?? null,
-    addGtins: links.get(code) ?? [],
-  }))
-}
-
 /**
- * Pure plan of one atomic post (data-model "Post rule"). Throws when a line has no known item:
- * `validateForPost` must pass first. Lines with counted 0 write no movement and change no price.
+ * Pure plan of a post. Throws when a line has no known item: `validateForPost` must pass first.
+ * Lines with counted 0 write no movement.
  */
 export function toPostBatch(draft: ReceiptDraft, ctx: PostContext): PostBatch {
   const resolved = resolveLines(draft, ctx)
   const received = resolved.filter((r) => r.line.countedQty > 0)
-  const priceUpdates = planPrices(received)
   const { links, warnings } = planGtins(resolved, ctx.items)
   return {
     movements: received.map((r) => movementFor(draft, r.line, r.item.code, ctx)),
-    itemUpdates: planItemUpdates(priceUpdates, links),
-    priceUpdates,
+    gtinLinks: [...links].map(([code, addGtins]) => ({ code, addGtins })),
     warnings,
-    receiptPatch: { status: 'posted', priceUpdates },
   }
 }
 

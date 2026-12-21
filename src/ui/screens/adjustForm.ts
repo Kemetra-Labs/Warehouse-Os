@@ -47,7 +47,7 @@ export function initialForm(
     reason: '',
     businessDate: today,
   }
-  const settlement = suggestSettlement(batches, balance)
+  const settlement = suggestSettlement(balance)
   if (settlement === null) return base
   return {
     ...base,

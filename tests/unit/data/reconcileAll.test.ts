@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { startReconciling, type ReconcileRun } from '../../../src/data/reconcileAll'
-import type { ReattachResult } from '../../../src/data/receiptPost'
+import type { ReattachResult } from '../../../src/data/post'
 
 const flush = async (): Promise<void> => {
   for (let i = 0; i < 5; i += 1) await Promise.resolve()

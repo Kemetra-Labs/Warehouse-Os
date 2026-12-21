@@ -1,7 +1,16 @@
+import { cairoToday } from '../domain/dates'
+import { importEntry } from '../domain/entry'
+import type { NewMovement } from '../domain/types'
 import type { ImportedItem, ImportedMovement } from '../excel/types'
 
-/** Firestore allows 500 operations per batch; the contract keeps a margin. */
+/** Firestore allows 500 operations per batch; the items stay under it with a margin. */
 export const MAX_BATCH_OPS = 450
+
+/** Movements per import entry: one entry stays far below the 1 MiB document limit. */
+export const IMPORT_CHUNK = 400
+
+/** Import entries written per batch (each is one large document). */
+const ENTRIES_PER_BATCH = 5
 
 export type StampField = 'updatedAt' | 'postedAt'
 
@@ -10,10 +19,12 @@ export type StampField = 'updatedAt' | 'postedAt'
  * `serverTimestamp()` under `stamp`, which keeps the planner pure and testable.
  */
 export interface PlannedOp {
-  readonly collection: 'items' | 'movements'
+  readonly collection: 'items' | 'entries' | 'drafts'
   readonly id: string
   readonly data: Readonly<Record<string, unknown>>
-  readonly stamp: StampField
+  readonly stamp: StampField | null
+  /** Movements inside, for progress and counts (0 for an item). */
+  readonly movements: number
 }
 
 export interface WriterContext {
@@ -23,7 +34,7 @@ export interface WriterContext {
 }
 
 export interface ImportPlan {
-  /** Item batches first, then movement batches; each holds at most `MAX_BATCH_OPS` ops. */
+  /** Item batches first, then entry batches. */
   readonly batches: readonly (readonly PlannedOp[])[]
   readonly itemsToWrite: number
   readonly movementsToWrite: number
@@ -35,8 +46,11 @@ export interface PlanInput {
   readonly items: readonly ImportedItem[]
   readonly movements: readonly ImportedMovement[]
   readonly existingItemCodes: ReadonlySet<string>
-  readonly existingMovementIds: ReadonlySet<string>
+  /** Ids of the `import-*` entries the server already holds. */
+  readonly existingEntryIds: ReadonlySet<string>
   readonly ctx: WriterContext
+  /** The import day in Cairo: the business date of the import entries. */
+  readonly today?: string
 }
 
 export function chunk<T>(list: readonly T[], size: number): T[][] {
@@ -45,12 +59,12 @@ export function chunk<T>(list: readonly T[], size: number): T[][] {
   return out
 }
 
-/** The stored movement: no `id`/`row` keys (the rules allow a fixed key set), price = the item's. */
-function movementData(
-  m: ImportedMovement,
-  priceMinor: number,
-  ctx: WriterContext,
-): Record<string, unknown> {
+/** `import-001`, `import-002`, ...: fixed by the workbook's row order, so a resume skips them. */
+export const importEntryId = (index: number): string =>
+  `import-${String(index + 1).padStart(3, '0')}`
+
+/** The stored movement: price = the item's, source = the workbook row. */
+function movementData(m: ImportedMovement, priceMinor: number, ctx: WriterContext): NewMovement {
   return {
     type: m.type,
     itemCode: m.itemCode,
@@ -72,9 +86,10 @@ function movementData(
   }
 }
 
-/** Pure planner. Items and movements that already exist are skipped (resume, FR-004). */
+/** Pure planner. Items and import entries that already exist are skipped (resume, FR-004). */
 export function planImport(input: PlanInput): ImportPlan {
-  const { items, movements, existingItemCodes, existingMovementIds, ctx } = input
+  const { items, movements, existingItemCodes, existingEntryIds, ctx } = input
+  const today = input.today ?? cairoToday()
   const price = new Map(items.map((i) => [i.code, i.priceMinor]))
   const itemOps = items
     .filter((i) => !existingItemCodes.has(i.code))
@@ -83,25 +98,31 @@ export function planImport(input: PlanInput): ImportPlan {
       id: i.code,
       data: { ...i },
       stamp: 'updatedAt',
+      movements: 0,
     }))
-  const movementOps = movements
-    .filter((m) => !existingMovementIds.has(m.id))
-    .map((m): PlannedOp => {
-      const priceMinor = price.get(m.itemCode)
-      if (priceMinor === undefined) throw new Error(`Unknown item ${m.itemCode} in ${m.id}`)
+  const entryOps = chunk(movements, IMPORT_CHUNK)
+    .map((rows, index): PlannedOp => {
+      const planned = rows.map((m) => {
+        const priceMinor = price.get(m.itemCode)
+        if (priceMinor === undefined) throw new Error(`Unknown item ${m.itemCode} in ${m.id}`)
+        return { id: m.id, data: movementData(m, priceMinor, ctx) }
+      })
       return {
-        collection: 'movements',
-        id: m.id,
-        data: movementData(m, priceMinor, ctx),
+        collection: 'entries',
+        id: importEntryId(index),
+        data: importEntry(planned, today, ctx),
         stamp: 'postedAt',
+        movements: rows.length,
       }
     })
+    .filter((op) => !existingEntryIds.has(op.id))
+  const movementsToWrite = entryOps.reduce((sum, op) => sum + op.movements, 0)
   return {
-    batches: [...chunk(itemOps, MAX_BATCH_OPS), ...chunk(movementOps, MAX_BATCH_OPS)],
+    batches: [...chunk(itemOps, MAX_BATCH_OPS), ...chunk(entryOps, ENTRIES_PER_BATCH)],
     itemsToWrite: itemOps.length,
-    movementsToWrite: movementOps.length,
+    movementsToWrite,
     itemsSkipped: items.length - itemOps.length,
-    movementsSkipped: movements.length - movementOps.length,
+    movementsSkipped: movements.length - movementsToWrite,
   }
 }
 
@@ -114,8 +135,8 @@ export interface ImportStore {
   /** `settings/app.workbookImport` as the server holds it, or null. */
   readImportMark(): Promise<ImportMark | null>
   existingItemCodes(): Promise<ReadonlySet<string>>
-  /** IDs of the existing `imp-r*` movements. */
-  existingMovementIds(): Promise<ReadonlySet<string>>
+  /** Ids of the existing `import-*` entries. */
+  existingEntryIds(): Promise<ReadonlySet<string>>
   commit(ops: readonly PlannedOp[]): Promise<void>
   markImported(mark: { readonly movementCount: number; readonly fileName: string }): Promise<void>
 }
@@ -157,6 +178,9 @@ export interface RunImportArgs {
   readonly onProgress?: (p: ImportProgress) => void
 }
 
+/** Progress counts items and movements, so a large import entry moves the bar as it should. */
+const weight = (op: PlannedOp): number => (op.collection === 'items' ? 1 : op.movements)
+
 /**
  * Refuses when already imported, skips what exists, writes batch by batch, and writes the
  * `workbookImport` mark only after the last batch succeeded (so a failure can be resumed).
@@ -166,15 +190,15 @@ export async function runImport(args: RunImportArgs): Promise<ImportSummary> {
   try {
     const mark = await store.readImportMark()
     if (mark) throw new AlreadyImportedError(mark.importedAtMs)
-    const [existingItemCodes, existingMovementIds] = await Promise.all([
+    const [existingItemCodes, existingEntryIds] = await Promise.all([
       store.existingItemCodes(),
-      store.existingMovementIds(),
+      store.existingEntryIds(),
     ])
     const { batches, ...counts } = planImport({
       items,
       movements,
       existingItemCodes,
-      existingMovementIds,
+      existingEntryIds,
       ctx,
     })
     const totalOps = counts.itemsToWrite + counts.movementsToWrite
@@ -182,7 +206,7 @@ export async function runImport(args: RunImportArgs): Promise<ImportSummary> {
     onProgress?.({ doneOps, totalOps })
     for (const batch of batches) {
       await store.commit(batch)
-      doneOps += batch.length
+      doneOps += batch.reduce((sum, op) => sum + weight(op), 0)
       onProgress?.({ doneOps, totalOps })
     }
     await store.markImported({ movementCount: movements.length, fileName: ctx.fileName })

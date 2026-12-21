@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import type { CancelAttempt } from '../../data/cancelPost'
+import type { CancelAttempt } from '../../data/posting'
 import { Button } from './Button'
 import styles from './CancelAction.module.css'
 import { ReasonSheet } from './ReasonSheet'

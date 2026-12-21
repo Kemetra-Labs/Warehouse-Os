@@ -1,76 +1,92 @@
 // @vitest-environment node
 import ExcelJS from 'exceljs'
 import { describe, expect, it } from 'vitest'
-import {
-  backupFile,
-  ITEMS_SHEET,
-  MOVEMENTS_SHEET,
-  type BackupData,
-} from '../../../src/excel/backup'
+import { project, type StoredDraft, type StoredEntry } from '../../../src/domain/entry'
+import { toDraftDoc } from '../../../src/domain/receipt'
+import { entrySchema, type Item } from '../../../src/domain/types'
+import { backupFile, DATA_PART_CHARS, DATA_SHEET, type BackupData } from '../../../src/excel/backup'
 import { readBackup } from '../../../src/excel/readBackup'
-import { item, mov } from '../../helpers/exportFixtures'
+import { item, ts } from '../../helpers/exportFixtures'
+import { draftWith } from '../../helpers/receiptFixtures'
 
 const toBuffer = (bytes: Uint8Array): ArrayBuffer =>
   bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer
 
-function withoutKey<T extends object>(value: T, key: keyof T): Partial<T> {
-  const copy = { ...value }
-  delete copy[key]
-  return copy
-}
+const movement = (id: string, over: Record<string, unknown> = {}) => ({
+  id,
+  type: 'إضافة',
+  itemCode: 'SCR-01',
+  qty: 5,
+  businessDate: '2026-10-12',
+  priceMinor: 1000,
+  batchNo: 'LOT7',
+  expiry: '2028-03',
+  docNumber: null,
+  reference: null,
+  note: null,
+  supplier: 'إيجي فيكس',
+  source: { kind: 'receipt', id: 'r1' },
+  substituteFor: null,
+  reverses: null,
+  reason: null,
+  deviceId: 'dev',
+  createdBy: 'owner',
+  ...over,
+})
 
-const DATA: BackupData = {
-  items: [
-    item('SCR-01', {
-      page: 1,
-      authorityCode: '123456789',
-      reorderManual: 6,
-      gtins: ['6221234567890', '12345670'],
-      nameEn: 'Bone screw',
-      active: true,
-    }),
-    item('SCR-02', { page: 2, gtins: [], priceMinor: 999, active: false }),
-  ],
+const entry = (id: string, over: Record<string, unknown>): StoredEntry => ({
+  ...entrySchema.parse({
+    kind: 'receipt',
+    businessDate: '2026-10-12',
+    postedAt: ts(Date.UTC(2026, 9, 12, 9)),
+    createdBy: 'owner',
+    deviceId: 'dev',
+    movements: [],
+    ...over,
+  }),
+  id,
+})
+
+const ITEMS: Item[] = [
+  item('SCR-01', { gtins: ['6221234567890'], priceSetAt: ts(Date.UTC(2026, 9, 1)) }),
+  item('SCR-02', { priceMinor: 999, active: false }),
+]
+
+const RECEIPT = entry('r1', {
+  movements: [movement('r1-L1')],
+  receipt: { ...toDraftDoc(draftWith([])), lines: [] },
+})
+const CANCEL = entry('cancel-r1', {
+  kind: 'cancel',
+  target: 'r1',
+  reason: 'اتكرر',
+  postedAt: ts(Date.UTC(2026, 9, 13, 9)),
   movements: [
-    mov({
-      id: 'r1-L1',
-      type: 'إضافة',
-      qty: 10,
-      batchNo: 'LOT7',
-      expiry: '2028-03',
-      docNumber: '70000409',
-      supplier: 'إيجي فيكس',
-      source: { kind: 'receipt', id: 'r1' },
-    }),
-    mov({
-      id: 'b1-L1',
-      type: 'صرف',
-      itemCode: 'SCR-01',
-      qty: 3,
-      batchNo: 'LOT7',
-      expiry: '2028-03',
-      reference: '1001',
-      note: 'بدل SCR-02',
-      source: { kind: 'issue', id: 'b1' },
-      substituteFor: { itemCode: 'SCR-02', qty: 3 },
-    }),
-    mov({
-      id: 'rev-b1-L1',
-      type: 'تسوية',
-      itemCode: 'SCR-01',
-      qty: 3,
-      reverses: 'b1-L1',
-      reason: 'اتكرر',
-      source: { kind: 'manual', id: null },
-    }),
-    mov({ id: 'imp-r7', itemCode: 'SCR-02', source: { kind: 'import', id: null, row: 7 } }),
+    movement('rev-r1-L1', { type: 'تسوية', qty: -5, reverses: 'r1-L1', reason: 'اتكرر' }),
   ],
-  receipts: [],
-  issueBatches: [],
+})
+const DRAFT: StoredDraft = {
+  ...toDraftDoc(draftWith([])),
+  status: 'draft',
+  kind: 'receipt',
+  id: 'r9',
 }
 
-async function read(data: BackupData = DATA, edit?: (book: ExcelJS.Workbook) => void) {
-  const file = await backupFile(data, '2026-10-12')
+function data(stored: BackupData['stored']): BackupData {
+  const p = project({ items: stored.items, entries: stored.entries, drafts: stored.drafts })
+  return {
+    items: p.items,
+    movements: p.movements,
+    receipts: p.receipts,
+    issueBatches: p.issueBatches,
+    stored,
+  }
+}
+
+const FULL = data({ items: ITEMS, entries: [RECEIPT, CANCEL], drafts: [DRAFT] })
+
+async function read(d: BackupData = FULL, edit?: (book: ExcelJS.Workbook) => void) {
+  const file = await backupFile(d, '2026-10-12')
   if (!edit) return readBackup(toBuffer(file.bytes))
   const book = new ExcelJS.Workbook()
   await book.xlsx.load(toBuffer(file.bytes))
@@ -79,63 +95,61 @@ async function read(data: BackupData = DATA, edit?: (book: ExcelJS.Workbook) => 
 }
 
 describe('readBackup', () => {
-  it('reads back every item field the backup keeps (all but the server stamp)', async () => {
-    const r = await read()
-    expect(r.errors).toEqual([])
-    expect(r.items).toEqual(DATA.items.map((i) => withoutKey(i, 'updatedAt')))
-  })
-
-  it('reads back every movement field the backup keeps (all but postedAt)', async () => {
-    const r = await read()
-    expect(r.errors).toEqual([])
-    expect(r.movements).toEqual(DATA.movements.map((m) => withoutKey(m, 'postedAt')))
-  })
-
-  it('refuses a file that is not a backup', async () => {
-    const book = new ExcelJS.Workbook()
-    book.addWorksheet('ورقة')
-    const bytes = new Uint8Array(await book.xlsx.writeBuffer())
-    const r = await readBackup(toBuffer(bytes))
-    expect(r.items).toEqual([])
-    expect(r.errors[0]).toContain('مش ملف نسخة احتياطية')
-    expect(readBackup(new ArrayBuffer(8)).errors[0]).toContain('مش ملف')
-  })
-
-  it('reports a row that does not parse, with its sheet and row', async () => {
-    const r = await read(DATA, (book) => {
-      book.getWorksheet(MOVEMENTS_SHEET)!.getCell('D3').value = 'كثير' // qty of the 2nd movement
+  it('reads back every item, with its hand-set price time, and no server stamp', async () => {
+    const back = await read()
+    expect(back.errors).toEqual([])
+    expect(back.items.map((i) => i.code)).toEqual(['SCR-01', 'SCR-02'])
+    expect(back.items[0]).toMatchObject({
+      gtins: ['6221234567890'],
+      priceSetAtMs: Date.UTC(2026, 9, 1),
     })
-    expect(r.errors).toHaveLength(1)
-    expect(r.errors[0]).toContain(`${MOVEMENTS_SHEET}، صف 3`)
-    expect(r.errors[0]).toContain('b1-L1')
+    expect(back.items[1]).toMatchObject({ priceMinor: 999, active: false, priceSetAtMs: null })
+    expect(back.items[0]).not.toHaveProperty('updatedAt')
   })
 
-  it('reports a movement of an item that is not in the file, and a duplicate id', async () => {
-    const r = await read({
-      ...DATA,
-      movements: [mov({ id: 'x1', itemCode: 'ZZZ-99' }), mov({ id: 'x1' })],
-    })
-    expect(r.errors.some((e) => e.includes('ZZZ-99'))).toBe(true)
-    expect(r.errors.some((e) => e.includes('x1') && e.includes('مكرر'))).toBe(true)
+  it('reads back every entry exactly, with the time it was posted', async () => {
+    const back = await read()
+    expect(back.entries.map((e) => [e.id, e.kind, e.postedAtMs])).toEqual([
+      ['r1', 'receipt', Date.UTC(2026, 9, 12, 9)],
+      ['cancel-r1', 'cancel', Date.UTC(2026, 9, 13, 9)],
+    ])
+    const { postedAt: _p, originalPostedAt: _o, id: _i, ...original } = RECEIPT
+    const { postedAtMs: _pm, originalPostedAtMs: _om, id: _bi, ...restored } = back.entries[0]!
+    expect(restored).toEqual(original)
   })
 
-  it('reports a reversal the rules would refuse, and a normal movement that reverses', async () => {
-    const r = await read({
-      ...DATA,
-      movements: [
-        mov({ id: 'rev-a', type: 'تسوية', qty: 1, reverses: 'zzz', reason: 'س' }),
-        mov({ id: 'b', reverses: 'a' }),
-      ],
-    })
-    expect(r.errors.some((e) => e.includes('rev-a') && e.includes('عكس'))).toBe(true)
-    expect(r.errors.some((e) => e.includes('بتعكس'))).toBe(true)
+  it('reads back drafts', async () => {
+    expect((await read()).drafts.map((d) => [d.id, d.kind])).toEqual([['r9', 'receipt']])
   })
 
-  it('reports a missing column by name', async () => {
-    const r = await read(DATA, (book) => {
-      book.getWorksheet(ITEMS_SHEET)!.getCell('B1').value = 'عمود تاني'
+  it('splits a long entry over several rows and joins it back', async () => {
+    const many = Array.from({ length: 300 }, (_, i) => movement(`big-L${i + 1}`))
+    const big = entry('big', { movements: many, receipt: RECEIPT.receipt })
+    const back = await read(data({ items: ITEMS, entries: [big], drafts: [] }))
+    expect(JSON.stringify(big).length).toBeGreaterThan(DATA_PART_CHARS)
+    expect(back.errors).toEqual([])
+    expect(back.entries[0]?.movements).toHaveLength(300)
+  })
+
+  it('refuses a file that is not a backup of this app', async () => {
+    const back = await read(FULL, (book) => book.removeWorksheet(book.getWorksheet(DATA_SHEET)!.id))
+    expect(back.errors[0]).toContain(DATA_SHEET)
+    expect(back.entries).toEqual([])
+  })
+
+  it('reports an edited row by its document, and restores nothing', async () => {
+    const back = await read(FULL, (book) => {
+      const sheet = book.getWorksheet(DATA_SHEET)!
+      sheet.eachRow((row) => {
+        if (row.getCell(2).value === 'r1') row.getCell(4).value = '{"kind":"receipt"'
+      })
     })
-    expect(r.errors[0]).toContain('أعمدة ناقصة')
-    expect(r.errors[0]).toContain('الصفحة')
+    expect(back.errors[0]).toContain('r1')
+    expect(back.errors.length).toBeGreaterThan(0)
+  })
+
+  it('reports a cancel whose target is not in the file', async () => {
+    const back = await read(data({ items: ITEMS, entries: [CANCEL], drafts: [] }))
+    expect(back.errors).toEqual([expect.stringContaining('cancel-r1')])
   })
 })

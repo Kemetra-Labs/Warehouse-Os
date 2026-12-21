@@ -231,49 +231,34 @@ describe('toPostBatch', () => {
     })
   })
 
-  it('updates the item price and records priceUpdates from the old price', () => {
+  it('plans no price write: the price in use is derived from the ledger', () => {
     const d = draft([line({ priceMinor: 1100, prevPriceMinor: 1000 })])
     const batch = toPostBatch(d, pctx())
-    expect(batch.priceUpdates).toEqual([{ itemCode: 'SCR-01', fromMinor: 1000, toMinor: 1100 }])
-    expect(batch.itemUpdates).toEqual([{ code: 'SCR-01', priceMinor: 1100, addGtins: [] }])
-    expect(batch.receiptPatch.status).toBe('posted')
-    expect(batch.receiptPatch.priceUpdates).toEqual(batch.priceUpdates)
+    expect(Object.keys(batch).sort()).toEqual(['gtinLinks', 'movements', 'warnings'])
+    expect(batch.movements[0]?.data.priceMinor).toBe(1100)
+    expect(batch.gtinLinks).toEqual([])
   })
 
-  it('records no price update when the price is unchanged', () => {
-    const batch = toPostBatch(draft([line({ priceMinor: 1000 })]), pctx())
-    expect(batch.priceUpdates).toEqual([])
-    expect(batch.itemUpdates).toEqual([])
-  })
-
-  it('uses the last line price when an item appears twice, from the original price', () => {
+  it('keeps one movement per line when an item appears twice, each with its own price', () => {
     const d = draft([
       line({ n: 1, priceMinor: 1100 }),
       line({ n: 2, priceMinor: 1200, batchNo: 'B2' }),
     ])
     const batch = toPostBatch(d, pctx())
-    expect(batch.priceUpdates).toEqual([{ itemCode: 'SCR-01', fromMinor: 1000, toMinor: 1200 }])
-    expect(batch.movements).toHaveLength(2)
-  })
-
-  it('does not update the price of an item that did not arrive', () => {
-    const d = draft([line({ countedQty: 0, diffReason: 'x', priceMinor: 1500 })])
-    expect(toPostBatch(d, pctx()).priceUpdates).toEqual([])
+    expect(batch.movements.map((m) => m.data.priceMinor)).toEqual([1100, 1200])
   })
 
   it('links a scanned GTIN to the resolved item', () => {
     const d = draft([line({ scannedGtin: '6221234567890', priceMinor: 1000 })])
     const batch = toPostBatch(d, pctx())
-    expect(batch.itemUpdates).toEqual([
-      { code: 'SCR-01', priceMinor: null, addGtins: ['6221234567890'] },
-    ])
+    expect(batch.gtinLinks).toEqual([{ code: 'SCR-01', addGtins: ['6221234567890'] }])
     expect(batch.warnings).toEqual([])
   })
 
   it('does not link a GTIN the item already holds', () => {
     const ctx = pctx({ items: [item('SCR-01', { gtins: ['6221234567890'] })] })
     const batch = toPostBatch(draft([line({ scannedGtin: '6221234567890' })]), ctx)
-    expect(batch.itemUpdates).toEqual([])
+    expect(batch.gtinLinks).toEqual([])
   })
 
   it('warns when another item already holds the GTIN, and still links it to the chosen item', () => {
@@ -284,12 +269,12 @@ describe('toPostBatch', () => {
     expect(batch.warnings).toEqual([
       expect.objectContaining({ kind: 'gtin-held', line: 1, heldBy: ['SCR-02'] }),
     ])
-    expect(batch.itemUpdates[0]?.addGtins).toEqual(['6221234567890'])
+    expect(batch.gtinLinks[0]?.addGtins).toEqual(['6221234567890'])
   })
 
   it('skips a GTIN the item schema cannot hold (14 digits) with a warning', () => {
     const batch = toPostBatch(draft([line({ scannedGtin: '16221234567897' })]), pctx())
-    expect(batch.itemUpdates).toEqual([])
+    expect(batch.gtinLinks).toEqual([])
     expect(batch.warnings[0]).toMatchObject({ kind: 'gtin-unsupported', line: 1 })
   })
 
@@ -298,13 +283,13 @@ describe('toPostBatch', () => {
       line({ n: 1, scannedGtin: '6221234567890' }),
       line({ n: 2, scannedGtin: '6221234567890', batchNo: 'B2' }),
     ])
-    expect(toPostBatch(d, pctx()).itemUpdates[0]?.addGtins).toEqual(['6221234567890'])
+    expect(toPostBatch(d, pctx()).gtinLinks[0]?.addGtins).toEqual(['6221234567890'])
   })
 
   it('links nothing for a line resolved by authority code (FR-017)', () => {
     const d = draft([line({ authorityCode: '70000409', scannedGtin: null })])
     const batch = toPostBatch(d, pctx())
-    expect(batch.itemUpdates).toEqual([])
+    expect(batch.gtinLinks).toEqual([])
     expect(batch.warnings).toEqual([])
   })
 
@@ -350,7 +335,6 @@ describe('draft model and round trip', () => {
       postedAt: null,
       cancelledAt: null,
       cancelReason: null,
-      priceUpdates: [],
     })
     const parsed = receiptSchema.parse(doc)
     expect(parsed.lines[0]).toMatchObject({

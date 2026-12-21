@@ -28,7 +28,7 @@ export interface RestoreBackupProps {
 }
 
 /**
- * Puts the items and movements of a backup file back. Nothing is written until the owner has seen
+ * Puts the items, entries (documents with their movements and times) and drafts of a backup back. Nothing is written until the owner has seen
  * what would be: what the database already holds is left alone, so restoring into a live database
  * only fills in what is missing, and a run that stops can simply be run again.
  */
@@ -56,7 +56,8 @@ export function RestoreBackup({ makeStore = createRestoreStore }: RestoreBackupP
       const summary = await previewRestore({
         store: makeStore(),
         items: read.items,
-        movements: read.movements,
+        entries: read.entries,
+        drafts: read.drafts,
         ctx: { uid },
       })
       setStage({ kind: 'ready', read, summary })
@@ -74,7 +75,8 @@ export function RestoreBackup({ makeStore = createRestoreStore }: RestoreBackupP
       const done = await runRestore({
         store: makeStore(),
         items: read.items,
-        movements: read.movements,
+        entries: read.entries,
+        drafts: read.drafts,
         ctx: { uid },
         onProgress: (p) => setStage({ kind: 'writing', done: p.doneOps, total: p.totalOps }),
       })
@@ -95,9 +97,8 @@ export function RestoreBackup({ makeStore = createRestoreStore }: RestoreBackupP
         استعادة من نسخة احتياطية
       </h2>
       <p className={styles.note}>
-        اختار ملف النسخة الاحتياطية (.xlsx). بتتستعاد الأصناف والحركات. اللي موجود فعلًا في البرنامج
-        بيتساب زي ما هو، فمفيش حاجة بتتكرر أو بتتمسح. المستندات (إذون الاستلام والصرف) مش بتتستعاد،
-        بس الأرصدة بتطلع صح.
+        اختار ملف النسخة الاحتياطية (.xlsx). بتتستعاد الأصناف والمستندات بحركاتها ومواعيدها،
+        والمسودات. اللي موجود فعلًا في البرنامج بيتساب زي ما هو، فمفيش حاجة بتتكرر أو بتتمسح.
       </p>
       <label className={`${shared.pick} ${busy ? shared.disabled : ''}`}>
         اختار ملف النسخة الاحتياطية

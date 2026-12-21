@@ -3,19 +3,27 @@ import { itemSchema, type Item } from '../../domain/types'
 import { stripUndefined } from '../convert'
 import { getFirebase } from '../firebase'
 import type { Listener, Unsubscribe } from '../listener'
-import { listenCollection } from './shared'
+import { listenCollection, type InvalidDoc } from './shared'
 import { watchWrite } from '../sync'
 
-export function subscribeItems(listener: Listener<Item>): Unsubscribe {
+export function subscribeItems(
+  listener: Listener<Item>,
+  onInvalid: (bad: readonly InvalidDoc[]) => void,
+): Unsubscribe {
   const { db } = getFirebase()
-  return listenCollection(collection(db, 'items'), itemSchema, {
-    onData: (rows, meta) =>
-      listener.onData(
-        rows.map((r) => r.value),
-        meta,
-      ),
-    onError: listener.onError,
-  })
+  return listenCollection(
+    collection(db, 'items'),
+    itemSchema,
+    {
+      onData: (rows, meta) =>
+        listener.onData(
+          rows.map((r) => r.value),
+          meta,
+        ),
+      onError: listener.onError,
+    },
+    onInvalid,
+  )
 }
 
 /** Creates a new item. `updatedAt` is stamped by the server. */
@@ -26,16 +34,21 @@ export function saveItem(item: Omit<Item, 'updatedAt'>): Promise<void> {
 }
 
 /**
- * Edits an existing item with only the changed fields (see `itemEditPatch`), so a price or GTIN
- * written meanwhile by a receipt on another device is not overwritten with the form's old copy.
+ * Edits an existing item with only the changed fields (see `itemEditPatch`), so a GTIN a receipt
+ * linked meanwhile on another device is not overwritten with the form's old copy. A price set by
+ * hand is stamped: it is in use until a later purchase (see `pricesInUse`).
  */
 export function updateItem(
   code: string,
-  patch: Partial<Omit<Item, 'updatedAt' | 'code'>>,
+  patch: Partial<Omit<Item, 'updatedAt' | 'code' | 'priceSetAt'>>,
 ): Promise<void> {
   const { db } = getFirebase()
+  const stamp = patch.priceMinor === undefined ? {} : { priceSetAt: serverTimestamp() }
   return watchWrite(
-    updateDoc(doc(db, 'items', code), stripUndefined({ ...patch, updatedAt: serverTimestamp() })),
+    updateDoc(
+      doc(db, 'items', code),
+      stripUndefined({ ...patch, ...stamp, updatedAt: serverTimestamp() }),
+    ),
   )
 }
 

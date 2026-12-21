@@ -1,7 +1,7 @@
 import { act, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { PostResult } from '../../../src/data/receiptPost'
+import type { PostResult } from '../../../src/data/posting'
 import type { ReceiptDraft } from '../../../src/domain/receipt'
 import { ReceiptReview, type SealInfo } from '../../../src/ui/screens/ReceiptReview'
 import { buttonByText, click, flush, type } from '../../helpers/dom'

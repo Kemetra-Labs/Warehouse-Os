@@ -1,18 +1,21 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { MAX_BATCH_OPS, type PlannedOp } from '../../../src/data/importWriter'
 import {
   planRestore,
   previewRestore,
   RestoreWriteError,
   runRestore,
+  type Existing,
   type RestoreStore,
 } from '../../../src/data/restoreWriter'
-import type { BackupMovement } from '../../../src/excel/readBackup'
-import type { ImportedItem } from '../../../src/excel/types'
+import { entrySchema } from '../../../src/domain/types'
+import type { BackupDraft, BackupEntry, BackupItem } from '../../../src/excel/readBackup'
+import { toDraftDoc } from '../../../src/domain/receipt'
+import { draftWith } from '../../helpers/receiptFixtures'
 
 const ctx = { uid: 'owner-uid' }
 
-const item = (code: string): ImportedItem => ({
+const item = (code: string, over: Partial<BackupItem> = {}): BackupItem => ({
   code,
   page: 1,
   category: 'مسامير',
@@ -25,13 +28,15 @@ const item = (code: string): ImportedItem => ({
   gtins: [],
   authorityCode: null,
   priceMinor: 1000,
+  priceSetAtMs: null,
   reorderManual: null,
   active: true,
+  ...over,
 })
 
-const move = (id: string, over: Partial<BackupMovement> = {}): BackupMovement => ({
+const move = (id: string) => ({
   id,
-  type: 'إضافة',
+  type: 'إضافة' as const,
   itemCode: 'SCR-01',
   qty: 5,
   businessDate: '2026-10-12',
@@ -42,159 +47,197 @@ const move = (id: string, over: Partial<BackupMovement> = {}): BackupMovement =>
   reference: null,
   note: null,
   supplier: null,
-  source: { kind: 'receipt', id: 'r1' },
+  source: { kind: 'receipt' as const, id: 'r1' },
   substituteFor: null,
   reverses: null,
   reason: null,
   deviceId: 'old-device',
-  createdBy: 'old-uid',
+  createdBy: 'someone-else',
+})
+
+const entry = (id: string, over: Partial<BackupEntry> = {}): BackupEntry => ({
+  kind: 'receipt',
+  businessDate: '2026-10-12',
+  createdBy: 'someone-else',
+  deviceId: 'old-device',
+  movements: [move(`${id}-L1`)],
+  receipt: null,
+  issue: null,
+  target: null,
+  reason: null,
+  id,
+  postedAtMs: Date.UTC(2026, 9, 12, 9),
+  originalPostedAtMs: null,
   ...over,
 })
 
-const none = new Set<string>()
+const draft = (id: string): BackupDraft => ({
+  ...toDraftDoc(draftWith([])),
+  status: 'draft',
+  kind: 'receipt',
+  id,
+})
+
+const NONE: Existing = { itemCodes: new Set(), entryIds: new Set(), draftIds: new Set() }
 
 describe('planRestore', () => {
-  it('writes items before movements, every one, stamped by the server', () => {
+  it('writes items, then entries, then cancels (their targets first), then drafts', () => {
     const plan = planRestore({
-      items: [item('SCR-01'), item('SCR-02')],
-      movements: [move('a'), move('b')],
-      existingItemCodes: none,
-      existingMovementIds: none,
+      items: [item('SCR-01')],
+      entries: [entry('cancel-r1', { kind: 'cancel', target: 'r1' }), entry('r1')],
+      drafts: [draft('r9')],
+      existing: NONE,
       ctx,
     })
-    expect(plan.itemsToWrite).toBe(2)
-    expect(plan.movementsToWrite).toBe(2)
-    const ops = plan.batches.flat()
-    expect(ops.map((o) => `${o.collection}:${o.id}:${o.stamp}`)).toEqual([
-      'items:SCR-01:updatedAt',
-      'items:SCR-02:updatedAt',
-      'movements:a:postedAt',
-      'movements:b:postedAt',
+    expect(plan.batches.map((b) => b.map((op) => `${op.collection}:${op.id}`))).toEqual([
+      ['items:SCR-01'],
+      ['entries:r1'],
+      ['entries:cancel-r1'],
+      ['drafts:r9'],
     ])
   })
 
-  it('stores a movement as the rules allow: no id key, authored by the restorer', () => {
-    const plan = planRestore({
-      items: [item('SCR-01')],
-      movements: [move('a', { reason: null, batchNo: 'LOT7' })],
-      existingItemCodes: none,
-      existingMovementIds: none,
-      ctx,
-    })
-    const data = plan.batches.flat().find((o) => o.id === 'a')!.data
-    expect(data).not.toHaveProperty('id')
-    expect(data).not.toHaveProperty('postedAt')
-    expect(data).toMatchObject({
+  it('keeps when an entry was first posted, authored by the restorer, as the rules allow', () => {
+    const plan = planRestore({ items: [], entries: [entry('r1')], drafts: [], existing: NONE, ctx })
+    const op = plan.batches.flat()[0]!
+    expect(op).toMatchObject({ stamp: 'postedAt', movements: 1 })
+    expect(op.data).toMatchObject({
       createdBy: 'owner-uid',
-      deviceId: 'old-device',
-      businessDate: '2026-10-12',
-      batchNo: 'LOT7',
-      priceMinor: 1000,
+      originalPostedAt: new Date(Date.UTC(2026, 9, 12, 9)),
     })
+    expect(Object.keys(op.data)).not.toContain('id')
+    expect(Object.keys(op.data)).not.toContain('postedAtMs')
+    expect(entrySchema.safeParse({ ...op.data, postedAt: {} }).success).toBe(true)
   })
 
-  it('skips an item or movement the database already holds, and says how many', () => {
+  it('keeps the oldest time for an entry that was itself restored before', () => {
+    const plan = planRestore({
+      items: [],
+      entries: [entry('r1', { originalPostedAtMs: 5 })],
+      drafts: [],
+      existing: NONE,
+      ctx,
+    })
+    expect(plan.batches.flat()[0]?.data).toMatchObject({ originalPostedAt: new Date(5) })
+  })
+
+  it('puts a hand-set price time back as a date', () => {
+    const plan = planRestore({
+      items: [item('SCR-01', { priceSetAtMs: 99 })],
+      entries: [],
+      drafts: [],
+      existing: NONE,
+      ctx,
+    })
+    expect(plan.batches.flat()[0]?.data).toMatchObject({ priceSetAt: new Date(99) })
+    expect(Object.keys(plan.batches.flat()[0]?.data ?? {})).not.toContain('priceSetAtMs')
+  })
+
+  it('skips what the database holds, and a draft whose document was posted', () => {
     const plan = planRestore({
       items: [item('SCR-01'), item('SCR-02')],
-      movements: [move('a'), move('b'), move('c')],
-      existingItemCodes: new Set(['SCR-01']),
-      existingMovementIds: new Set(['a', 'c']),
+      entries: [entry('r1'), entry('r2')],
+      drafts: [draft('r2'), draft('r3'), draft('r4')],
+      existing: {
+        itemCodes: new Set(['SCR-01']),
+        entryIds: new Set(['r1']),
+        draftIds: new Set(['r4']),
+      },
       ctx,
     })
     expect(plan).toMatchObject({
       itemsToWrite: 1,
-      itemsSkipped: 1,
+      entriesToWrite: 1,
       movementsToWrite: 1,
-      movementsSkipped: 2,
+      itemsSkipped: 1,
+      movementsSkipped: 1,
     })
-    expect(plan.batches.flat().map((o) => o.id)).toEqual(['SCR-02', 'b'])
+    expect(plan.batches.flat().map((op) => op.id)).toEqual(['SCR-02', 'r2', 'r3'])
   })
 
-  it('keeps every batch within the limit', () => {
-    const movements = Array.from({ length: MAX_BATCH_OPS * 2 + 7 }, (_, i) => move(`m${i}`))
-    const plan = planRestore({
-      items: [item('SCR-01')],
-      movements,
-      existingItemCodes: none,
-      existingMovementIds: none,
-      ctx,
-    })
+  it('keeps every item batch within the limit', () => {
+    const items = Array.from({ length: 1000 }, (_, i) => item(`SCR-${i}`))
+    const plan = planRestore({ items, entries: [], drafts: [], existing: NONE, ctx })
     expect(plan.batches.every((b) => b.length <= MAX_BATCH_OPS)).toBe(true)
-    expect(plan.batches.flat()).toHaveLength(movements.length + 1)
   })
 })
 
-function fakeStore(over: Partial<RestoreStore> = {}) {
-  const committed: (readonly PlannedOp[])[] = []
+function fakeStore(failOn?: number) {
+  const written: PlannedOp[][] = []
   const store: RestoreStore = {
-    existingItemCodes: () => Promise.resolve(none),
-    existingMovementIds: () => Promise.resolve(none),
+    existing: () =>
+      Promise.resolve({
+        itemCodes: new Set(
+          written
+            .flat()
+            .filter((o) => o.collection === 'items')
+            .map((o) => o.id),
+        ),
+        entryIds: new Set(
+          written
+            .flat()
+            .filter((o) => o.collection === 'entries')
+            .map((o) => o.id),
+        ),
+        draftIds: new Set(),
+      }),
     commit: (ops) => {
-      committed.push(ops)
+      if (failOn === written.length + 1) return Promise.reject(new Error('offline'))
+      written.push([...ops])
       return Promise.resolve()
     },
-    ...over,
   }
-  return { store, committed }
+  return { store, written }
 }
 
 describe('runRestore', () => {
-  it('commits batch by batch and reports progress', async () => {
-    const { store, committed } = fakeStore()
-    const onProgress = vi.fn()
-    const summary = await runRestore({
-      store,
-      items: [item('SCR-01')],
-      movements: [move('a'), move('b')],
-      ctx,
-      onProgress,
-    })
-    expect(committed.flat()).toHaveLength(3)
-    expect(summary).toMatchObject({ itemsToWrite: 1, movementsToWrite: 2, batchCount: 2 })
-    expect(onProgress.mock.calls.at(-1)?.[0]).toEqual({ doneOps: 3, totalOps: 3 })
+  const backup = { items: [item('SCR-01')], entries: [entry('r1'), entry('r2')], drafts: [] }
+
+  it('commits batch by batch and reports progress by items and movements', async () => {
+    const { store, written } = fakeStore()
+    const seen: number[] = []
+    await runRestore({ ...backup, store, ctx, onProgress: (p) => seen.push(p.doneOps) })
+    expect(written.flat().map((o) => o.id)).toEqual(['SCR-01', 'r1', 'r2'])
+    expect(seen).toEqual([0, 1, 3])
   })
 
   it('stops with a message that says it can be run again, and a second run skips what landed', async () => {
-    let calls = 0
-    const landed = new Set<string>()
-    const { store } = fakeStore({
-      existingMovementIds: () => Promise.resolve(landed),
-      commit: (ops) => {
-        calls += 1
-        if (calls === 3) return Promise.reject(new Error('offline'))
-        for (const o of ops) if (o.collection === 'movements') landed.add(o.id)
-        return Promise.resolve()
-      },
+    const first = fakeStore(2)
+    const err: unknown = await runRestore({ ...backup, store: first.store, ctx }).catch(
+      (e: unknown) => e,
+    )
+    expect(err).toBeInstanceOf(RestoreWriteError)
+    expect((err as Error).message).toContain('تاني')
+    const again = await runRestore({
+      ...backup,
+      store: { ...first.store, commit: (ops) => (first.written.push([...ops]), Promise.resolve()) },
+      ctx,
     })
-    const movements = Array.from({ length: MAX_BATCH_OPS + 3 }, (_, i) => move(`m${i}`))
-    const args = { store, items: [item('SCR-01')], movements, ctx }
-    await expect(runRestore(args)).rejects.toBeInstanceOf(RestoreWriteError)
-    expect(landed.size).toBe(MAX_BATCH_OPS) // the first movement batch is in, the second is not
-    const second = await runRestore(args)
-    expect(second.movementsToWrite).toBe(3)
-    expect(second.movementsSkipped).toBe(MAX_BATCH_OPS)
+    expect(again).toMatchObject({ itemsToWrite: 0, entriesToWrite: 2 })
   })
 })
 
 describe('previewRestore', () => {
   it('counts what a restore would write without writing anything', async () => {
-    const { store, committed } = fakeStore({
-      existingMovementIds: () => Promise.resolve(new Set(['a'])),
-    })
+    const { store, written } = fakeStore()
     const summary = await previewRestore({
-      store,
       items: [item('SCR-01')],
-      movements: [move('a'), move('b')],
+      entries: [entry('r1')],
+      drafts: [],
+      store,
       ctx,
     })
-    expect(summary).toMatchObject({ itemsToWrite: 1, movementsToWrite: 1, movementsSkipped: 1 })
-    expect(committed).toEqual([])
+    expect(summary).toMatchObject({ itemsToWrite: 1, entriesToWrite: 1, movementsToWrite: 1 })
+    expect(written).toEqual([])
   })
 
   it('wraps a failed read in the restore error', async () => {
-    const { store } = fakeStore({ existingItemCodes: () => Promise.reject(new Error('x')) })
-    await expect(previewRestore({ store, items: [], movements: [], ctx })).rejects.toBeInstanceOf(
-      RestoreWriteError,
-    )
+    const store: RestoreStore = {
+      existing: () => Promise.reject(new Error('unavailable')),
+      commit: () => Promise.resolve(),
+    }
+    await expect(
+      previewRestore({ items: [], entries: [], drafts: [], store, ctx }),
+    ).rejects.toBeInstanceOf(RestoreWriteError)
   })
 })

@@ -1,7 +1,7 @@
 import { act, type ReactElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { CancelAttempt } from '../../../src/data/cancelPost'
+import type { CancelAttempt } from '../../../src/data/posting'
 import { addRequested } from '../../../src/domain/issueEdit'
 import { Issue } from '../../../src/ui/screens/Issue'
 import { ReceiptReview } from '../../../src/ui/screens/ReceiptReview'

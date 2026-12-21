@@ -1,73 +1,110 @@
-import type { BackupMovement } from '../excel/readBackup'
-import type { ImportedItem } from '../excel/types'
+import type { BackupDraft, BackupEntry, BackupItem } from '../excel/readBackup'
 import { chunk, MAX_BATCH_OPS, type ImportProgress, type PlannedOp } from './importWriter'
 
 export interface RestoreContext {
-  /** The signed-in owner: the rules require every new movement's `createdBy` to be this uid. */
+  /** The signed-in owner: the rules require every new entry's `createdBy` to be this uid. */
   readonly uid: string
 }
 
 export interface RestorePlan {
-  /** Item batches first, then movement batches; each holds at most `MAX_BATCH_OPS` ops. */
+  /** Items, then entries, then cancels (their targets must exist first), then drafts. */
   readonly batches: readonly (readonly PlannedOp[])[]
   readonly itemsToWrite: number
+  readonly entriesToWrite: number
   readonly movementsToWrite: number
   readonly itemsSkipped: number
   readonly movementsSkipped: number
 }
 
-export interface RestoreInput {
-  readonly items: readonly ImportedItem[]
-  readonly movements: readonly BackupMovement[]
-  readonly existingItemCodes: ReadonlySet<string>
-  readonly existingMovementIds: ReadonlySet<string>
+export interface RestoreData {
+  readonly items: readonly BackupItem[]
+  readonly entries: readonly BackupEntry[]
+  readonly drafts: readonly BackupDraft[]
+}
+
+export interface Existing {
+  readonly itemCodes: ReadonlySet<string>
+  readonly entryIds: ReadonlySet<string>
+  readonly draftIds: ReadonlySet<string>
+}
+
+export interface RestoreInput extends RestoreData {
+  readonly existing: Existing
   readonly ctx: RestoreContext
 }
 
-/** The stored movement: no `id` key (the rules allow a fixed key set), authored by the restorer. */
-function movementData(m: BackupMovement, ctx: RestoreContext): Record<string, unknown> {
-  const data: Record<string, unknown> = { ...m, createdBy: ctx.uid }
-  delete data.id
-  return data
+const ENTRIES_PER_BATCH = 5
+
+const asDate = (ms: number | null): Date | null => (ms !== null && ms > 0 ? new Date(ms) : null)
+
+function itemOp(item: BackupItem): PlannedOp {
+  const { priceSetAtMs, ...rest } = item
+  return {
+    collection: 'items',
+    id: item.code,
+    data: { ...rest, priceSetAt: asDate(priceSetAtMs) },
+    stamp: 'updatedAt',
+    movements: 0,
+  }
+}
+
+/**
+ * The entry as it was, authored by the restorer (the rules require it), with the time it was
+ * first posted kept in `originalPostedAt`: the rules only accept the write time as `postedAt`.
+ */
+function entryOp(entry: BackupEntry, ctx: RestoreContext): PlannedOp {
+  const { id, postedAtMs, originalPostedAtMs, ...rest } = entry
+  return {
+    collection: 'entries',
+    id,
+    data: {
+      ...rest,
+      createdBy: ctx.uid,
+      originalPostedAt: asDate(originalPostedAtMs ?? postedAtMs),
+    },
+    stamp: 'postedAt',
+    movements: entry.movements.length,
+  }
 }
 
 /**
  * Pure planner. What the database already holds is skipped, never rewritten: items may have been
- * edited since the backup, and movements are create-only, so a repeat would fail its whole batch.
- * `postedAt` is the restore time (the rules only accept the write time); `businessDate` is kept.
+ * edited since the backup, and entries are create-only. A draft whose document was posted (in the
+ * database or in this backup) is left out.
  */
 export function planRestore(input: RestoreInput): RestorePlan {
-  const { items, movements, existingItemCodes, existingMovementIds, ctx } = input
-  const itemOps = items
-    .filter((i) => !existingItemCodes.has(i.code))
-    .map((i): PlannedOp => ({
-      collection: 'items',
-      id: i.code,
-      data: { ...i },
-      stamp: 'updatedAt',
-    }))
-  const movementOps = movements
-    .filter((m) => !existingMovementIds.has(m.id))
-    .map((m): PlannedOp => ({
-      collection: 'movements',
-      id: m.id,
-      data: movementData(m, ctx),
-      stamp: 'postedAt',
-    }))
+  const { items, entries, drafts, existing, ctx } = input
+  const itemOps = items.filter((i) => !existing.itemCodes.has(i.code)).map(itemOp)
+  const missing = entries.filter((e) => !existing.entryIds.has(e.id))
+  const plain = missing.filter((e) => e.kind !== 'cancel').map((e) => entryOp(e, ctx))
+  const cancels = missing.filter((e) => e.kind === 'cancel').map((e) => entryOp(e, ctx))
+  const posted = new Set([...existing.entryIds, ...entries.map((e) => e.id)])
+  const draftOps = drafts
+    .filter((d) => !existing.draftIds.has(d.id) && !posted.has(d.id))
+    .map((d): PlannedOp => {
+      const { id, ...data } = d
+      return { collection: 'drafts', id, data, stamp: null, movements: 0 }
+    })
+  const movementsToWrite = [...plain, ...cancels].reduce((sum, op) => sum + op.movements, 0)
+  const movementsInBackup = entries.reduce((sum, e) => sum + e.movements.length, 0)
   return {
-    batches: [...chunk(itemOps, MAX_BATCH_OPS), ...chunk(movementOps, MAX_BATCH_OPS)],
+    batches: [
+      ...chunk(itemOps, MAX_BATCH_OPS),
+      ...chunk(plain, ENTRIES_PER_BATCH),
+      ...chunk(cancels, ENTRIES_PER_BATCH),
+      ...chunk(draftOps, MAX_BATCH_OPS),
+    ],
     itemsToWrite: itemOps.length,
-    movementsToWrite: movementOps.length,
+    entriesToWrite: plain.length + cancels.length,
+    movementsToWrite,
     itemsSkipped: items.length - itemOps.length,
-    movementsSkipped: movements.length - movementOps.length,
+    movementsSkipped: movementsInBackup - movementsToWrite,
   }
 }
 
 /** The side effects of a restore; the Firestore adapter implements it, tests fake it. */
 export interface RestoreStore {
-  existingItemCodes(): Promise<ReadonlySet<string>>
-  /** The ids of every movement the server holds (not just the imported ones). */
-  existingMovementIds(): Promise<ReadonlySet<string>>
+  existing(): Promise<Existing>
   commit(ops: readonly PlannedOp[]): Promise<void>
 }
 
@@ -83,31 +120,23 @@ export class RestoreWriteError extends Error {
   }
 }
 
-export interface RunRestoreArgs {
+export interface RunRestoreArgs extends RestoreData {
   readonly store: RestoreStore
-  readonly items: readonly ImportedItem[]
-  readonly movements: readonly BackupMovement[]
   readonly ctx: RestoreContext
   readonly onProgress?: (p: ImportProgress) => void
 }
 
+const weight = (op: PlannedOp): number => (op.collection === 'entries' ? op.movements : 1)
+
+async function plan(args: RunRestoreArgs): Promise<RestorePlan> {
+  const existing = await args.store.existing()
+  return planRestore({ ...args, existing })
+}
+
 /** What a restore would write, without writing: the confirmation screen shows it first. */
-export async function previewRestore(
-  args: Pick<RunRestoreArgs, 'store' | 'items' | 'movements' | 'ctx'>,
-): Promise<RestoreSummary> {
-  const { store, items, movements, ctx } = args
+export async function previewRestore(args: RunRestoreArgs): Promise<RestoreSummary> {
   try {
-    const [existingItemCodes, existingMovementIds] = await Promise.all([
-      store.existingItemCodes(),
-      store.existingMovementIds(),
-    ])
-    const { batches, ...counts } = planRestore({
-      items,
-      movements,
-      existingItemCodes,
-      existingMovementIds,
-      ctx,
-    })
+    const { batches, ...counts } = await plan(args)
     return { ...counts, batchCount: batches.length }
   } catch (err) {
     throw new RestoreWriteError(err)
@@ -116,26 +145,15 @@ export async function previewRestore(
 
 /** Skips what exists, then writes batch by batch. A failed run is resumed by running it again. */
 export async function runRestore(args: RunRestoreArgs): Promise<RestoreSummary> {
-  const { store, items, movements, ctx, onProgress } = args
   try {
-    const [existingItemCodes, existingMovementIds] = await Promise.all([
-      store.existingItemCodes(),
-      store.existingMovementIds(),
-    ])
-    const { batches, ...counts } = planRestore({
-      items,
-      movements,
-      existingItemCodes,
-      existingMovementIds,
-      ctx,
-    })
-    const totalOps = counts.itemsToWrite + counts.movementsToWrite
+    const { batches, ...counts } = await plan(args)
+    const totalOps = batches.flat().reduce((sum, op) => sum + weight(op), 0)
     let doneOps = 0
-    onProgress?.({ doneOps, totalOps })
+    args.onProgress?.({ doneOps, totalOps })
     for (const batch of batches) {
-      await store.commit(batch)
-      doneOps += batch.length
-      onProgress?.({ doneOps, totalOps })
+      await args.store.commit(batch)
+      doneOps += batch.reduce((sum, op) => sum + weight(op), 0)
+      args.onProgress?.({ doneOps, totalOps })
     }
     return { ...counts, batchCount: batches.length }
   } catch (err) {

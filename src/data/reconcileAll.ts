@@ -1,6 +1,6 @@
-import type { ReattachResult } from './receiptPost'
+import type { ReattachResult } from './post'
 
-/** One kind of waiting document (receipt posts, issue cancels, ...) re-checked against the server. */
+/** A pass over the waiting entries, re-checked against the server. */
 export type ReconcileRun = () => Promise<readonly ReattachResult[]>
 
 export interface ReconcileOptions {

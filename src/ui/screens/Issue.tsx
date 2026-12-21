@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
-import type { CancelAttempt } from '../../data/cancelPost'
-import type { IssuePostResult } from '../../data/issuePost'
+import type { CancelAttempt } from '../../data/posting'
+import type { IssuePostResult } from '../../data/posting'
 import { formatDay } from '../../domain/fieldInput'
 import {
   coverage,

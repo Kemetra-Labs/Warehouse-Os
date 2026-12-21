@@ -20,7 +20,7 @@ export interface ExportBackupProps {
 
 /** FR-062: a full copy of items, movements and documents, and the 7-day reminder. */
 export function ExportBackup({ primary = false }: ExportBackupProps) {
-  const { items, movements, receipts, issueBatches, settings } = useData()
+  const { items, movements, receipts, issueBatches, settings, stored } = useData()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [justDone, setJustDone] = useState(false)
@@ -33,7 +33,7 @@ export function ExportBackup({ primary = false }: ExportBackupProps) {
     setBusy(true)
     setError(null)
     setJustDone(false)
-    downloadBackup({ items, movements, receipts, issueBatches })
+    downloadBackup({ items, movements, receipts, issueBatches, stored })
       .then(() => {
         setJustDone(true)
         // Settles on the server ack, so offline it stays queued. Not awaited.

@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { useAuth } from '../../app/AuthProvider'
-import type { ManualAttempt } from '../../data/cancelPost'
+import type { ManualAttempt } from '../../data/posting'
 import type { ItemRow } from '../../data/deriveLedger'
 import { useData } from '../../data/DataProvider'
 import { getDeviceId } from '../../data/deviceId'

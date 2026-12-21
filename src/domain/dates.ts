@@ -25,3 +25,15 @@ export function expiryEndDay(expiry: string): string | null {
   const last = new Date(Date.UTC(year, m, 0)).getUTCDate()
   return `${expiry}-${String(last).padStart(2, '0')}`
 }
+
+/** Milliseconds from a Firestore Timestamp, a Date or a `{seconds, nanoseconds}` shape; 0 otherwise. */
+export function toMillis(ts: unknown): number {
+  if (typeof ts !== 'object' || ts === null) return 0
+  const o = ts as { toMillis?: unknown; seconds?: unknown; nanoseconds?: unknown }
+  if (typeof o.toMillis === 'function') return Number((o.toMillis as () => number)())
+  if (ts instanceof Date) return ts.getTime()
+  if (typeof o.seconds === 'number') {
+    return o.seconds * 1000 + Math.floor(Number(o.nanoseconds ?? 0) / 1_000_000)
+  }
+  return 0
+}

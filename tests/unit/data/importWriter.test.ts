@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { getDeviceId } from '../../../src/data/deviceId'
 import {
   AlreadyImportedError,
+  IMPORT_CHUNK,
   ImportWriteError,
   MAX_BATCH_OPS,
+  importEntryId,
   planImport,
   runImport,
   type ImportMark,
@@ -11,7 +13,7 @@ import {
   type PlannedOp,
   type WriterContext,
 } from '../../../src/data/importWriter'
-import { movementSchema } from '../../../src/domain/types'
+import { entrySchema } from '../../../src/domain/types'
 import type { ImportedItem, ImportedMovement } from '../../../src/excel/types'
 
 const ctx: WriterContext = { uid: 'owner-uid', deviceId: 'device-1', fileName: 'book.xlsx' }
@@ -59,7 +61,7 @@ const moves = (count: number, itemCode = 'TST-001') =>
 interface FakeOptions {
   readonly mark?: ImportMark | null
   readonly existingItems?: readonly string[]
-  readonly existingMovements?: readonly string[]
+  readonly existingEntries?: readonly string[]
   readonly failOnCommit?: number
   readonly failOnMark?: boolean
 }
@@ -70,7 +72,7 @@ function fakeStore(opts: FakeOptions = {}) {
   const store: ImportStore = {
     readImportMark: () => Promise.resolve(opts.mark ?? null),
     existingItemCodes: () => Promise.resolve(new Set(opts.existingItems ?? [])),
-    existingMovementIds: () => Promise.resolve(new Set(opts.existingMovements ?? [])),
+    existingEntryIds: () => Promise.resolve(new Set(opts.existingEntries ?? [])),
     commit: (ops) => {
       if (opts.failOnCommit === batches.length + 1) return Promise.reject(new Error('offline'))
       batches.push([...ops])
@@ -86,107 +88,94 @@ function fakeStore(opts: FakeOptions = {}) {
   return { store, events, batches }
 }
 
+const plan = (over: Partial<Parameters<typeof planImport>[0]> = {}) =>
+  planImport({
+    items: items(2),
+    movements: [],
+    existingItemCodes: new Set(),
+    existingEntryIds: new Set(),
+    ctx,
+    today: '2026-10-12',
+    ...over,
+  })
+
 describe('planImport', () => {
-  it('writes items first, then movements, never more than 450 ops per batch', () => {
-    const plan = planImport({
-      items: items(97),
-      movements: moves(1000),
-      existingItemCodes: new Set(),
-      existingMovementIds: new Set(),
-      ctx,
-    })
-    expect(plan.batches.every((b) => b.length <= MAX_BATCH_OPS && b.length > 0)).toBe(true)
-    expect(plan.batches.map((b) => b.length)).toEqual([97, 450, 450, 100])
-    expect(plan.batches[0]?.every((op) => op.collection === 'items')).toBe(true)
-    expect(plan.batches.slice(1).every((b) => b.every((op) => op.collection === 'movements'))).toBe(
-      true,
-    )
+  it('writes items first, then the movements as import entries of 400, in row order', () => {
+    const p = plan({ items: items(97), movements: moves(1000) })
+    expect(p.batches[0]?.length).toBe(97)
+    expect(p.batches[0]?.every((op) => op.collection === 'items')).toBe(true)
+    const entries = p.batches.slice(1).flat()
+    expect(entries.map((op) => [op.id, op.movements])).toEqual([
+      ['import-001', IMPORT_CHUNK],
+      ['import-002', IMPORT_CHUNK],
+      ['import-003', 200],
+    ])
+    expect(entries.every((op) => op.collection === 'entries' && op.stamp === 'postedAt')).toBe(true)
   })
 
   it('splits a very large item list too', () => {
-    const plan = planImport({
-      items: items(900),
-      movements: [],
-      existingItemCodes: new Set(),
-      existingMovementIds: new Set(),
-      ctx,
-    })
-    expect(plan.batches.map((b) => b.length)).toEqual([450, 450])
+    expect(plan({ items: items(900) }).batches.map((b) => b.length)).toEqual([
+      MAX_BATCH_OPS,
+      MAX_BATCH_OPS,
+    ])
   })
 
-  it('skips existing items and existing imp-r ids (resume)', () => {
-    const plan = planImport({
+  it('skips existing items and import entries (resume); chunks are fixed by row order', () => {
+    const p = plan({
       items: items(3),
-      movements: moves(4),
+      movements: moves(IMPORT_CHUNK + 4),
       existingItemCodes: new Set(['TST-001', 'TST-002']),
-      existingMovementIds: new Set(['imp-r5', 'imp-r7']),
-      ctx,
+      existingEntryIds: new Set([importEntryId(0)]),
     })
-    expect(plan).toMatchObject({
+    expect(p).toMatchObject({
       itemsToWrite: 1,
-      movementsToWrite: 2,
+      movementsToWrite: 4,
       itemsSkipped: 2,
-      movementsSkipped: 2,
+      movementsSkipped: IMPORT_CHUNK,
     })
-    const ids = plan.batches.flat().map((op) => op.id)
-    expect(ids).toEqual(['TST-003', 'imp-r6', 'imp-r8'])
+    expect(p.batches.flat().map((op) => op.id)).toEqual(['TST-003', 'import-002'])
   })
 
   it('plans nothing when everything exists', () => {
-    const plan = planImport({
-      items: items(2),
+    const p = plan({
       movements: moves(2),
       existingItemCodes: new Set(['TST-001', 'TST-002']),
-      existingMovementIds: new Set(['imp-r5', 'imp-r6']),
-      ctx,
+      existingEntryIds: new Set(['import-001']),
     })
-    expect(plan.batches).toEqual([])
+    expect(p.batches).toEqual([])
   })
 
-  it('builds a movement the schema and the rules accept', () => {
-    const plan = planImport({
-      items: items(2),
-      movements: [movement(5, 'TST-002')],
-      existingItemCodes: new Set(),
-      existingMovementIds: new Set(),
-      ctx,
-    })
-    const op = plan.batches.flat().find((o) => o.collection === 'movements')
-    expect(op?.stamp).toBe('postedAt')
-    const data = op?.data ?? {}
-    expect(data).toMatchObject({
+  it('builds an entry the schema accepts, with each movement priced and sourced', () => {
+    const p = plan({ movements: [movement(5, 'TST-002')] })
+    const op = p.batches.flat().find((o) => o.collection === 'entries')
+    const parsed = entrySchema.parse({ ...op?.data, postedAt: {} })
+    expect(parsed).toMatchObject({
+      kind: 'import',
+      businessDate: '2026-10-12',
       createdBy: 'owner-uid',
       deviceId: 'device-1',
-      priceMinor: 102,
-      source: { kind: 'import', id: null, row: 5 },
     })
-    // Only the keys the Firestore rules allow: no `id` or `row` leaks into the document.
-    expect(Object.keys(data)).not.toContain('id')
-    expect(Object.keys(data)).not.toContain('row')
-    expect(movementSchema.safeParse({ ...data, postedAt: {} }).success).toBe(true)
+    expect(parsed.movements).toEqual([
+      expect.objectContaining({
+        id: 'imp-r5',
+        priceMinor: 102,
+        source: { kind: 'import', id: null, row: 5 },
+      }),
+    ])
+    expect(Object.keys(parsed.movements[0] ?? {})).not.toContain('row')
   })
 
   it('stamps items with updatedAt', () => {
-    const plan = planImport({
-      items: items(1),
-      movements: [],
-      existingItemCodes: new Set(),
-      existingMovementIds: new Set(),
-      ctx,
+    expect(plan({ items: items(1) }).batches[0]?.[0]).toMatchObject({
+      collection: 'items',
+      stamp: 'updatedAt',
     })
-    expect(plan.batches[0]?.[0]).toMatchObject({ collection: 'items', stamp: 'updatedAt' })
   })
 
   it('rejects a movement for an unknown item', () => {
-    expect(() =>
-      planImport({
-        items: items(1),
-        movements: [movement(5, 'NOP-001')],
-        existingItemCodes: new Set(),
-        existingMovementIds: new Set(),
-        ctx,
-      }),
-    ).toThrow(/Unknown item/)
+    expect(() => plan({ items: items(1), movements: [movement(5, 'NOP-001')] })).toThrow(
+      /Unknown item/,
+    )
   })
 })
 
@@ -209,12 +198,12 @@ describe('runImport', () => {
     })
     expect(events.at(-1)).toBe('mark')
     expect(events.filter((e) => e === 'mark')).toHaveLength(1)
-    expect(batches.map((b) => b.length)).toEqual([97, 450, 50])
-    expect(summary).toMatchObject({ batchCount: 3, itemsToWrite: 97, movementsToWrite: 500 })
+    expect(batches.map((b) => b.length)).toEqual([97, 2])
+    expect(summary).toMatchObject({ itemsToWrite: 97, movementsToWrite: 500 })
     expect(marks).toEqual([{ movementCount: 500, fileName: 'book.xlsx' }])
   })
 
-  it('reports progress per batch', async () => {
+  it('reports progress by items and movements', async () => {
     const { store } = fakeStore()
     const seen: number[] = []
     await runImport({
@@ -243,17 +232,17 @@ describe('runImport', () => {
   it('resumes: skips what exists and still marks the import', async () => {
     const { store, batches, events } = fakeStore({
       existingItems: ['TST-001'],
-      existingMovements: ['imp-r5', 'imp-r6'],
+      existingEntries: ['import-001'],
     })
-    await runImport({ store, items: items(2), movements: moves(4), ctx })
-    expect(batches.flat().map((o) => o.id)).toEqual(['TST-002', 'imp-r7', 'imp-r8'])
+    await runImport({ store, items: items(2), movements: moves(IMPORT_CHUNK + 1), ctx })
+    expect(batches.flat().map((o) => o.id)).toEqual(['TST-002', 'import-002'])
     expect(events.at(-1)).toBe('mark')
   })
 
   it('marks the import even when a previous run already wrote everything', async () => {
     const { store, events } = fakeStore({
       existingItems: ['TST-001'],
-      existingMovements: ['imp-r5'],
+      existingEntries: ['import-001'],
     })
     await runImport({ store, items: items(1), movements: moves(1), ctx })
     expect(events).toEqual(['mark'])

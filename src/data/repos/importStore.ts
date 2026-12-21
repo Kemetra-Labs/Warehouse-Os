@@ -14,11 +14,39 @@ import { toMillis, stripUndefined } from '../convert'
 import { getFirebase } from '../firebase'
 import type { ImportMark, ImportStore, PlannedOp } from '../importWriter'
 
+/** Writes planned documents in one batch; the stamp field gets the server time. */
+export async function commitOps(ops: readonly PlannedOp[]): Promise<void> {
+  const { db } = getFirebase()
+  const batch = writeBatch(db)
+  for (const op of ops) {
+    const stamp = op.stamp === null ? {} : { [op.stamp]: serverTimestamp() }
+    batch.set(doc(db, op.collection, op.id), stripUndefined({ ...op.data, ...stamp }))
+  }
+  await batch.commit()
+}
+
+/** The ids of a collection as the server holds them, optionally only those with a prefix. */
+export async function serverIds(name: string, prefix?: string): Promise<ReadonlySet<string>> {
+  const { db } = getFirebase()
+  const ref = collection(db, name)
+  // A document-ID range: every id that starts with `prefix` ('.' sorts right after '-').
+  const q =
+    prefix === undefined
+      ? ref
+      : query(
+          ref,
+          where(documentId(), '>=', prefix),
+          where(documentId(), '<', `${prefix.slice(0, -1)}.`),
+        )
+  const snap = await getDocsFromServer(q)
+  return new Set(snap.docs.map((d) => d.id))
+}
+
 /**
  * Thin Firestore adapter for the import (no logic worth unit-testing; the planner and the
  * runner in importWriter.ts are tested with a fake store). Everything reads from the server:
- * a stale cache could hide an existing `imp-r*` document, and re-sending it would fail the
- * whole batch because movements are create-only.
+ * a stale cache could hide an existing entry, and re-sending it would fail its whole batch
+ * because entries are create-only.
  */
 export function createImportStore(): ImportStore {
   const { db } = getFirebase()
@@ -31,32 +59,9 @@ export function createImportStore(): ImportStore {
       if (typeof mark !== 'object' || mark === null) return null
       return { importedAtMs: toMillis((mark as { importedAt?: unknown }).importedAt) }
     },
-
-    async existingItemCodes(): Promise<ReadonlySet<string>> {
-      const snap = await getDocsFromServer(collection(db, 'items'))
-      return new Set(snap.docs.map((d) => d.id))
-    },
-
-    async existingMovementIds(): Promise<ReadonlySet<string>> {
-      // Document-ID range: every id that starts with "imp-r".
-      const q = query(
-        collection(db, 'movements'),
-        where(documentId(), '>=', 'imp-r'),
-        where(documentId(), '<', 'imp-s'),
-      )
-      const snap = await getDocsFromServer(q)
-      return new Set(snap.docs.map((d) => d.id))
-    },
-
-    async commit(ops: readonly PlannedOp[]): Promise<void> {
-      const batch = writeBatch(db)
-      for (const op of ops) {
-        const data = stripUndefined({ ...op.data, [op.stamp]: serverTimestamp() })
-        batch.set(doc(db, op.collection, op.id), data)
-      }
-      await batch.commit()
-    },
-
+    existingItemCodes: () => serverIds('items'),
+    existingEntryIds: () => serverIds('entries', 'import-'),
+    commit: commitOps,
     async markImported(mark): Promise<void> {
       const workbookImport = { ...mark, importedAt: serverTimestamp() }
       await setDoc(doc(db, 'settings', 'app'), { workbookImport }, { merge: true })

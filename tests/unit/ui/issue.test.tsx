@@ -1,7 +1,7 @@
 import { act, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { IssuePostResult } from '../../../src/data/issuePost'
+import type { IssuePostResult } from '../../../src/data/posting'
 import { toDraftDoc, type IssueDraft } from '../../../src/domain/issue'
 import { addRequested, addSubstitute } from '../../../src/domain/issueEdit'
 import { Issue } from '../../../src/ui/screens/Issue'
