@@ -1,10 +1,61 @@
-.permits {
+/* Step 1 as one panel: a short form while open, a single summary line once closed. */
+.box {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.title {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-weight: 800;
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+}
+
+.field {
+  display: grid;
+  gap: var(--space-1);
+  color: var(--muted);
+  font-size: var(--text-xs);
+  font-weight: 700;
+}
+
+/* 48 px fields: typed into with one thumb while the other hand holds the permits. */
+.input {
+  min-block-size: calc(var(--tap-min) + var(--space-1));
+  padding-inline: var(--space-3);
+  border: 1px solid var(--control-line);
+  border-radius: var(--radius-md);
+  background: var(--panel-2);
+  color: var(--bone);
+  font-family: inherit;
+  font-size: var(--text-md);
+}
+
+.input[aria-invalid='true'] {
+  border-color: var(--short);
 }
 
 .adder {
   display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
   gap: var(--space-2);
 }
 
@@ -15,7 +66,35 @@
   font-weight: 800;
 }
 
-.list {
+.summary {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.line {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.line b {
+  color: var(--bone);
+  font-weight: 800;
+}
+
+.meta {
+  color: var(--muted);
+}
+
+/* A field the paper always has, still empty: amber with a dashed underline, not colour alone. */
+.missing {
+  color: var(--attn);
+  font-weight: 800;
+  text-decoration: underline dashed;
+  text-underline-offset: 4px;
+}
+
+.chips {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
@@ -24,23 +103,35 @@
   list-style: none;
 }
 
-.permit {
+.chip {
   display: flex;
   align-items: center;
   gap: var(--space-1);
+  min-block-size: calc(var(--tap-min) + var(--space-1));
   padding-inline-start: var(--space-3);
   border-radius: 99px;
   background: var(--panel-2);
+  color: var(--bone);
+  font-size: var(--text-md);
   font-weight: 800;
+}
+
+/* A chip in the summary is read, not edited: smaller, with no ✕. */
+.still {
+  min-block-size: 0;
+  padding-block: var(--space-1);
+  padding-inline-end: var(--space-3);
+  font-size: var(--text-sm);
 }
 
 .remove {
   display: grid;
   place-items: center;
-  min-inline-size: var(--tap-min);
-  min-block-size: var(--tap-min);
+  min-inline-size: calc(var(--tap-min) + var(--space-1));
+  min-block-size: calc(var(--tap-min) + var(--space-1));
   padding: 0;
   border: 0;
+  border-radius: 99px;
   background: transparent;
   color: var(--muted);
   cursor: pointer;
@@ -49,4 +140,8 @@
 .remove svg {
   inline-size: 18px;
   block-size: 18px;
+}
+
+.box button {
+  min-block-size: calc(var(--tap-min) + var(--space-1));
 }

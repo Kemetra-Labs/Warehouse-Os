@@ -67,47 +67,34 @@ export async function receiveOneLine(page: Page, step: ReceiptStep): Promise<voi
   await expect(page.locator('svg[aria-label*="معتمد"]')).toBeVisible()
 }
 
+/** Step 1 of issuing: the representative and two permits, then the step folds to its summary. */
 export async function fillBatchHeader(page: Page, rep: string): Promise<void> {
-  await page.getByRole('button', { name: 'بيانات الدفعة' }).click()
-  const sheet = page.getByRole('dialog', { name: 'بيانات الدفعة' })
-  await sheet.getByLabel('اسم المندوب').fill(rep)
-  const permit = sheet.getByLabel(/رقم إذن المريض/)
+  const details = page.getByTestId('batch-details')
+  const edit = details.getByRole('button', { name: 'تعديل', exact: true })
+  if ((await edit.count()) > 0) await edit.click()
+  await details.getByLabel('اسم المندوب').fill(rep)
+  const permit = details.getByLabel(/رقم إذن المريض/)
   await permit.fill('10x1')
-  await expect(sheet.getByRole('alert')).toContainText('أرقام بس')
-  await expect(sheet.getByRole('button', { name: 'إضافة إذن' })).toBeDisabled()
+  await expect(details.getByRole('alert')).toContainText('أرقام بس')
+  await expect(details.getByRole('button', { name: 'إضافة إذن' })).toBeDisabled()
   for (const number of ['1001', '1002']) {
     await permit.fill(number)
-    await sheet.getByRole('button', { name: 'إضافة إذن' }).click()
+    await details.getByRole('button', { name: 'إضافة إذن' }).click()
   }
-  await expect(sheet.getByRole('list', { name: 'أرقام الأذون' }).getByRole('listitem')).toHaveCount(
-    2,
-  )
-  await sheet.getByRole('button', { name: 'تم', exact: true }).click()
-  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(
+    details.getByRole('list', { name: 'أرقام الأذون' }).getByRole('listitem'),
+  ).toHaveCount(2)
+  await details.getByRole('button', { name: /^تمام/ }).click()
+  await expect(details.getByLabel(/رقم إذن المريض/)).toHaveCount(0)
 }
 
-/**
- * Searches by item code and says how many the permit asks for. The line stays open: it joins the
- * batch with the next item, with the approval, or when the page goes to the background (see
- * `joinOpenLine`). There is no add button.
- */
+/** Searches by item code: the item goes on the batch with one piece, then its stepper is set. */
 export async function addRequest(page: Page, itemCode: string, qty: number): Promise<void> {
   const box = page.getByRole('search').getByRole('combobox')
   await box.fill(itemCode)
   await box.press('Enter')
-  const card = page.getByTestId('pending-request')
-  await card.getByLabel('الكمية المطلوبة').fill(String(qty))
-  await expect(card).toContainText('جاهز')
-}
-
-/** The page going to the background: a ready open issue line joins the batch, as it would on leaving. */
-export async function joinOpenLine(page: Page): Promise<void> {
-  await page.evaluate(() => {
-    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' })
-    document.dispatchEvent(new Event('visibilitychange'))
-    Reflect.deleteProperty(document, 'visibilityState')
-  })
-  await expect(page.getByTestId('pending-request')).toHaveCount(0)
+  const card = page.getByTestId('issue-item').filter({ hasText: itemCode })
+  await card.getByLabel(/الكمية المطلوبة/).fill(String(qty))
 }
 
 /** Opens a new issue batch from home, fills it for `rep`, and adds one requested item. */
@@ -118,22 +105,19 @@ export async function startIssue(
   qty: number,
 ): Promise<void> {
   await page.getByRole('link', { name: 'صرف لمندوب' }).click()
-  await expect(page.getByRole('heading', { level: 1 })).toContainText('صرف')
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('دفعة')
   await fillBatchHeader(page, rep)
   await addRequest(page, itemCode, qty)
 }
 
 /**
- * Posts the batch: the seal appears at once, even offline. An open line first joins on
- * راجع واعتمد (its row shows before anything posts), then اعتماد posts.
+ * Posts the batch: راجع only opens the review; اعتماد there asks to confirm, and the confirm posts.
+ * The seal appears at once, even offline.
  */
 export async function approveIssue(page: Page): Promise<void> {
-  const review = page.getByRole('button', { name: 'راجع واعتمد' })
-  if ((await review.count()) > 0) {
-    await review.click()
-    await expect(page.getByTestId('pending-request')).toHaveCount(0)
-  }
+  await page.getByRole('button', { name: /^راجع/ }).click()
   await page.getByRole('button', { name: 'اعتماد', exact: true }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'أيوه، اعتمد الدفعة' }).click()
   await expect(page.locator('svg[aria-label*="معتمد"]')).toBeVisible()
 }
 
@@ -152,7 +136,9 @@ export async function warmLazyScreens(page: Page): Promise<void> {
   for (const link of ['استلام طلبية جديدة', 'صرف لمندوب']) {
     await page.getByRole('link', { name: link }).click()
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
-    await page.getByRole('link', { name: 'الرئيسية', exact: true }).click()
+    // Issuing is a full-screen task with its own ✕ out; the other screens keep the nav.
+    if (link === 'صرف لمندوب') await page.getByRole('button', { name: /^خروج/ }).click()
+    else await page.getByRole('link', { name: 'الرئيسية', exact: true }).click()
     await expect(page.getByRole('link', { name: 'استلام طلبية جديدة' })).toBeVisible()
   }
 }

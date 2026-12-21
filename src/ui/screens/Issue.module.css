@@ -2,31 +2,25 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
-  /* Room for the fixed approve button under the last row. */
-  padding-block-end: calc(var(--tap-main) + var(--space-5));
+  /* Room for the fixed thumb-zone bar under the last card (two buttons after posting). */
+  padding-block-end: calc(var(--tap-main) + var(--tap-min) + var(--space-6));
 }
 
-.head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-3);
-  /* The seal stamps in at 1.35x: let it overshoot into the page margin, not past the screen edge. */
-  overflow: clip;
-  overflow-clip-margin: var(--space-4);
+/* Issue screens use 48 px targets throughout (sheets included); the thumb-zone action, marked
+   data-main, keeps its 64 px. */
+.screen button {
+  min-block-size: calc(var(--tap-min) + var(--space-1));
 }
 
-.title {
-  margin: 0;
-  font-size: var(--text-xl);
-  font-weight: 800;
-  color: var(--bone);
+.screen button[data-main] {
+  min-block-size: var(--tap-main);
 }
 
-.meta {
-  margin: var(--space-1) 0 0;
+.step {
+  margin: var(--space-2) 0 0;
   color: var(--muted);
   font-size: var(--text-sm);
+  font-weight: 800;
 }
 
 .note {
@@ -35,108 +29,62 @@
   font-size: var(--text-sm);
 }
 
-/* Requested value, issued value, the difference: three raised tiles with the numbers loud. */
-.sum {
+.list {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--space-2);
-  text-align: center;
-}
-
-.sum > div {
-  display: grid;
-  gap: 2px;
-  padding: 10px var(--space-1);
-  border-radius: var(--radius-sm);
-  background: var(--panel);
-}
-
-.sum b {
-  font-size: var(--text-lg);
-  font-weight: 800;
-  font-variant-numeric: tabular-nums;
-}
-
-.sum span {
-  color: var(--muted);
-  font-size: var(--text-xs);
-}
-
-/* A difference of zero is solid and calm; anything else is outlined in red and named by the sign. */
-.same {
-  color: var(--ok-ink);
-}
-
-.off {
-  box-shadow: inset 0 0 0 2px var(--short);
-  color: var(--short-ink);
-}
-
-.issues,
-.errors,
-.done {
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
   margin: 0;
-  padding: var(--space-3);
-  border-radius: var(--radius-sm);
+  padding: 0;
+  list-style: none;
+}
+
+.count {
+  font-size: var(--text-md);
+  font-weight: 700;
+}
+
+.blocked {
+  margin: 0;
+  color: var(--short-ink);
   font-size: var(--text-sm);
-}
-
-.issues {
-  padding-inline-start: calc(var(--space-3) + var(--space-4));
-  border: 1px solid var(--short);
-  background: var(--tint-miss);
-  color: var(--short-ink);
   font-weight: 800;
 }
 
-.errors {
-  background: var(--tint-miss);
-  color: var(--short-ink);
-  font-weight: 800;
-}
-
-.errors p {
-  margin: 0;
-}
-
-.done {
-  display: grid;
-  gap: var(--space-2);
-  background: var(--panel);
-  color: var(--ok-ink);
-  font-weight: 800;
-}
-
-.done p {
-  margin: 0;
-}
-
-/* The approve button stays in the thumb zone above the bottom navigation. */
+/* The one primary, fixed in the thumb zone. Issuing is a full-screen task with no bottom nav. */
 .footer {
   position: fixed;
   inset-inline: var(--bar-inset);
-  inset-block-end: calc(var(--nav-height) + env(safe-area-inset-bottom));
+  inset-block-end: 0;
   z-index: 5;
   display: grid;
-  padding: var(--space-3) var(--space-4);
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4) calc(var(--space-3) + env(safe-area-inset-bottom));
+  border-block-start: 1px solid var(--hair);
   background: var(--ground);
 }
 
-.permits {
+.sealRow {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2);
+  justify-content: space-between;
+  gap: var(--space-3);
+  /* The seal stamps in at 1.35x: let it overshoot into the page margin, not past the screen edge. */
+  overflow: clip;
+  overflow-clip-margin: var(--space-4);
+}
+
+.kind {
   margin: 0;
   color: var(--muted);
   font-size: var(--text-sm);
+  font-weight: 800;
 }
 
-.permit {
-  padding: var(--space-1) var(--space-3);
-  border-radius: 99px;
-  background: var(--panel);
-  color: var(--bone);
+.done {
+  flex: 1 1 auto;
+  margin: 0;
+  color: var(--ok-ink);
+  font-size: var(--text-md);
   font-weight: 800;
 }
 

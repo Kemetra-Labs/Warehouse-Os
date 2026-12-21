@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { useNavigate, useParams } from 'react-router'
+import { useLocation, useNavigate, useParams } from 'react-router'
 import { useAuth } from '../../app/AuthProvider'
 import { useData } from '../../data/DataProvider'
 import type { CancelAttempt } from '../../data/posting'
@@ -16,7 +16,7 @@ import { downloadIssuePrint } from './exportActions'
 import { Issue } from './Issue'
 import { useDraftAutosave, type AutosaveAdapter } from './useDraftAutosave'
 import { useIssueLoad, type SealedBatch } from './useIssueLoad'
-import styles from './Receive.module.css'
+import styles from './Issue.module.css'
 
 const NOT_LOADED: CancelAttempt = {
   ok: false,
@@ -97,21 +97,22 @@ function IssueEditor({ id, initial, sealed, isNew }: EditorProps) {
       onPost={post}
       onCancel={cancel}
       onPrint={print}
+      onExit={() => void navigate('/')}
       onFinish={() => void navigate('/')}
+      onNewBatch={() => void navigate('/issue', { state: { fresh: Date.now() } })}
     />
   )
 }
 
-/** The issuing route: `/issue` starts a draft, `/issue/:id` opens a draft or a posted batch. */
-export default function IssueFlow() {
-  const { id } = useParams()
+/** One opening of the route; a new batch after posting opens a fresh one (a new history entry). */
+function IssueRoute({ id }: { readonly id: string | undefined }) {
   const [newId] = useState(() => crypto.randomUUID())
   const load = useIssueLoad(id)
 
   if (load.status === 'loading') return <p className={styles.note}>جاري التحميل...</p>
   if (load.status === 'missing') {
     return (
-      <p className={styles.notice} role="alert">
+      <p className={styles.warning} role="alert">
         الدفعة دي مش موجودة على الجهاز ده. لو لسه متعملش عليها مزامنة، استنى النت وجرّب تاني.
       </p>
     )
@@ -125,4 +126,11 @@ export default function IssueFlow() {
       isNew={id === undefined}
     />
   )
+}
+
+/** The issuing route: `/issue` starts a draft, `/issue/:id` opens a draft or a posted batch. */
+export default function IssueFlow() {
+  const { id } = useParams()
+  const location = useLocation()
+  return <IssueRoute key={id ?? location.key} id={id} />
 }

@@ -1,112 +1,55 @@
 import { coverage, type CoverageRow, type IssueDraft } from '../../domain/issue'
-import { balanceOf, type StockView } from '../../domain/issueStock'
 import type { IssuedLine, Item } from '../../domain/types'
 import { Bdi } from '../components/Bdi'
-import { Button } from '../components/Button'
 import type { CountRow } from '../components/CountTable'
-import { Glyph } from '../components/Glyph'
 import type { DotState } from '../components/StatusDot'
 import styles from './IssueRows.module.css'
-
-export interface IssueRowActions {
-  readonly onSubstitute: (itemCode: string) => void
-  readonly onReason: (itemCode: string) => void
-  readonly onQty: (itemCode: string, qty: number) => void
-  readonly onRemove: (itemCode: string) => void
-  readonly onDropSubstitute: (forItemCode: string, subItemCode: string) => void
-}
 
 export interface IssueRowsInput {
   readonly draft: IssueDraft
   readonly items: readonly Item[]
-  /** Needed to edit; a posted batch is shown from its own lines and passes null. */
-  readonly stock: StockView | null
-  /** Items whose lines go beyond the balance. */
+  /** Items whose lines go beyond the balance (empty for a posted batch). */
   readonly overdrawn: ReadonlySet<string>
-  readonly actions: IssueRowActions | null
 }
 
-const sum = (lines: readonly IssuedLine[]): number => lines.reduce((s, l) => s + l.qty, 0)
+export const sumQty = (lines: readonly { readonly qty: number }[]): number =>
+  lines.reduce((s, l) => s + l.qty, 0)
 const hasText = (value: string | null): boolean => value !== null && value.trim() !== ''
-const reasonOf = (lines: readonly IssuedLine[]): string =>
+
+/** The reason written on an item's lines, trimmed; '' when there is none. */
+export const reasonOf = (lines: readonly IssuedLine[]): string =>
   (lines.find((l) => hasText(l.negativeReason))?.negativeReason ?? '').trim()
 
-interface ReasonProps {
-  readonly itemCode: string
-  readonly lines: readonly IssuedLine[]
-  readonly overdrawn: boolean
-  readonly onReason: IssueRowActions['onReason'] | null
+/** The lines that issue a requested item from itself. */
+export const directLines = (draft: IssueDraft, itemCode: string): IssuedLine[] =>
+  draft.issued.filter((l) => l.itemCode === itemCode && l.forItemCode === null)
+
+/** The substitutes given for a requested item, one entry per substitute item. */
+export function substitutesOf(
+  draft: IssueDraft,
+  forItemCode: string,
+): { readonly itemCode: string; readonly lines: IssuedLine[] }[] {
+  const lines = draft.issued.filter((l) => l.forItemCode === forItemCode)
+  return [...new Set(lines.map((l) => l.itemCode))].map((itemCode) => ({
+    itemCode,
+    lines: lines.filter((l) => l.itemCode === itemCode),
+  }))
 }
 
-function ReasonNote({ itemCode, lines, overdrawn, onReason }: ReasonProps) {
+function ReasonNote({
+  lines,
+  overdrawn,
+}: {
+  readonly lines: readonly IssuedLine[]
+  readonly overdrawn: boolean
+}) {
   const reason = reasonOf(lines)
   if (!overdrawn && reason === '') return null
   return (
-    <>
-      <span className={styles.amber}>
-        {overdrawn ? 'الصرف أكتر من الرصيد' : 'صرف بالسالب'}
-        {reason !== '' ? ` · السبب: ${reason}` : ''}
-      </span>
-      {onReason ? (
-        <Button onClick={() => onReason(itemCode)}>
-          {reason !== '' ? 'تعديل السبب' : 'اكتب السبب'}
-        </Button>
-      ) : null}
-    </>
-  )
-}
-
-interface RequestNotesProps {
-  readonly row: CoverageRow
-  readonly item: Item | undefined
-  readonly direct: readonly IssuedLine[]
-  readonly input: IssueRowsInput
-}
-
-function RequestNotes({ row, item, direct, input }: RequestNotesProps) {
-  const { stock, actions, overdrawn } = input
-  const code = row.itemCode
-  const balance = stock ? balanceOf(stock, code) : null
-  return (
-    <>
-      <span className={styles.sub}>
-        {item ? <>ص {item.page} · </> : null}
-        <Bdi>{code}</Bdi>
-        {balance !== null ? <> · الرصيد {balance}</> : null}
-      </span>
-      {row.shortQty > 0 ? <span className={styles.amber}>ناقص {row.shortQty}</span> : null}
-      <ReasonNote
-        itemCode={code}
-        lines={direct}
-        overdrawn={overdrawn.has(code)}
-        onReason={actions?.onReason ?? null}
-      />
-      {actions ? (
-        <span className={styles.controls}>
-          {row.shortQty > 0 ? (
-            <Button onClick={() => actions.onSubstitute(code)}>بديل</Button>
-          ) : null}
-          <Button
-            size="square"
-            aria-label="قلّل المطلوب"
-            disabled={row.requestedQty <= 1}
-            onClick={() => actions.onQty(code, row.requestedQty - 1)}
-          >
-            <Glyph kind="minus" />
-          </Button>
-          <Button
-            size="square"
-            aria-label="زوّد المطلوب"
-            onClick={() => actions.onQty(code, row.requestedQty + 1)}
-          >
-            <Glyph kind="plus" />
-          </Button>
-          <Button variant="danger" onClick={() => actions.onRemove(code)}>
-            مسح
-          </Button>
-        </span>
-      ) : null}
-    </>
+    <span className={styles.amber}>
+      {overdrawn ? 'الصرف أكتر من الرصيد' : 'صرف بالسالب'}
+      {reason !== '' ? ` · السبب: ${reason}` : ''}
+    </span>
   )
 }
 
@@ -118,12 +61,21 @@ function requestState(row: CoverageRow, flagged: boolean): DotState {
 function requestRow(row: CoverageRow, input: IssueRowsInput): CountRow {
   const { draft, items, overdrawn } = input
   const item = items.find((i) => i.code === row.itemCode)
-  const direct = draft.issued.filter((l) => l.itemCode === row.itemCode && l.forItemCode === null)
+  const direct = directLines(draft, row.itemCode)
   const flagged = overdrawn.has(row.itemCode) || reasonOf(direct) !== ''
   return {
     key: `r-${row.itemCode}`,
     name: item ? item.nameAr : row.itemCode,
-    sub: <RequestNotes row={row} item={item} direct={direct} input={input} />,
+    sub: (
+      <>
+        <span className={styles.sub}>
+          {item ? <>ص {item.page} · </> : null}
+          <Bdi>{row.itemCode}</Bdi>
+        </span>
+        {row.shortQty > 0 ? <span className={styles.short}>ناقص {row.shortQty}</span> : null}
+        <ReasonNote lines={direct} overdrawn={overdrawn.has(row.itemCode)} />
+      </>
+    ),
     requested: row.requestedQty,
     delivered: row.directQty,
     state: requestState(row, flagged),
@@ -131,47 +83,32 @@ function requestRow(row: CoverageRow, input: IssueRowsInput): CountRow {
 }
 
 function substituteRows(row: CoverageRow, input: IssueRowsInput): CountRow[] {
-  const { draft, items, actions, overdrawn } = input
-  const lines = draft.issued.filter((l) => l.forItemCode === row.itemCode)
-  const codes = [...new Set(lines.map((l) => l.itemCode))]
+  const { draft, items, overdrawn } = input
   const target = items.find((i) => i.code === row.itemCode)
-  return codes.map((code) => {
-    const own = lines.filter((l) => l.itemCode === code)
-    const item = items.find((i) => i.code === code)
+  return substitutesOf(draft, row.itemCode).map(({ itemCode, lines }) => {
+    const item = items.find((i) => i.code === itemCode)
     return {
-      key: `s-${row.itemCode}-${code}`,
-      name: item ? item.nameAr : code,
+      key: `s-${row.itemCode}-${itemCode}`,
+      name: item ? item.nameAr : itemCode,
       sub: (
         <>
           <span className={`${styles.sub} ${styles.marker}`}>
-            بديل عن {sum(own)} {target ? target.nameAr : row.itemCode}
+            بديل عن {sumQty(lines)} {target ? target.nameAr : row.itemCode}
           </span>
-          <ReasonNote
-            itemCode={code}
-            lines={own}
-            overdrawn={overdrawn.has(code)}
-            onReason={actions?.onReason ?? null}
-          />
-          {actions ? (
-            <span className={styles.controls}>
-              <Button variant="danger" onClick={() => actions.onDropSubstitute(row.itemCode, code)}>
-                إلغاء البديل
-              </Button>
-            </span>
-          ) : null}
+          <ReasonNote lines={lines} overdrawn={overdrawn.has(itemCode)} />
         </>
       ),
       requested: null,
-      delivered: sum(own),
-      state: overdrawn.has(code) ? 'warn' : 'match',
+      delivered: sumQty(lines),
+      state: overdrawn.has(itemCode) || reasonOf(lines) !== '' ? 'warn' : 'match',
     }
   })
 }
 
 /**
- * The مطلوب | اتسلّم rows (FR-040): each requested item, then the substitutes given for it as
- * rows of their own with no request (FR-043). A row that is covered by a substitute or a negative
- * issue is amber, one that is still short is red.
+ * The مطلوب | اتصرف rows of the review and of a posted batch (FR-040): each requested item, then
+ * the substitutes given for it as rows of their own with no request (FR-043). A row covered by a
+ * substitute or a reason is amber, one that is still short is red.
  */
 export function buildIssueRows(input: IssueRowsInput): CountRow[] {
   return coverage(input.draft).flatMap((row) => [

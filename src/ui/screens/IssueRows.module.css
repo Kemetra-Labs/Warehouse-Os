@@ -1,5 +1,6 @@
 .sub,
-.amber {
+.amber,
+.short {
   display: block;
   margin-block-start: 2px;
   color: var(--muted);
@@ -12,18 +13,12 @@
   font-weight: 800;
 }
 
-.marker {
-  color: var(--count-ink);
+.short {
+  color: var(--short-ink);
   font-weight: 800;
 }
 
-.controls {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  margin-block-start: var(--space-2);
-}
-
-.controls button:not([aria-label]) {
-  font-size: var(--text-sm);
+.marker {
+  color: var(--count-ink);
+  font-weight: 800;
 }
