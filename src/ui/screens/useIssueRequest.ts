@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { IssueDraft } from '../../domain/issue'
 import { addRequested } from '../../domain/issueEdit'
-import { stepPick } from '../../domain/issueRequest'
+import { pickProblem } from '../../domain/issueRequest'
 import type { StockView } from '../../domain/issueStock'
 import { interpretClass } from '../../domain/receiveScan'
 import type { SearchClass } from '../../domain/search'
@@ -46,8 +46,8 @@ export function useIssueRequest(input: IssueRequestInput): IssueRequestFlow {
 
   const pick = (item: Item): void => {
     // A stopped item is refused here, with the same words as everywhere else.
-    const step = stepPick(draft, null, item, stock)
-    if (step.kind !== 'step') return setNotice(step.problem)
+    const problem = pickProblem(item)
+    if (problem !== null) return setNotice(problem)
     setNotice(null)
     onChange(addRequested(draft, item, 1, stock))
     setLastAdded(item.code)

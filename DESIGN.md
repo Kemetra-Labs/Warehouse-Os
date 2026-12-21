@@ -199,14 +199,15 @@ Written from the code that shipped on branch `claude/redesign-finish` (2026-10-1
 
 The store reads like the board at a nursing station. Every count that matters is a tile filled with its state colour, readable at arm's length in a dim storeroom. Each screen offers exactly one next step, and that step is the only reversed (bone-filled) element on the screen. The ground is a deep station teal, panels are a step lighter, and text is bone. The four state colours (ok green, short red, attention amber, count blue) are bright fills with dark ink on them. Violet appears in one place only: posting.
 
-The storekeeper holds a phone in one hand and a box in the other, often offline. The board is dense but loud where it counts. Numerals are huge and tabular, labels are small, and targets are big. State is always shown by form (solid, hollow, struck, ringed, glyph) as well as hue. There is no glass, no gradient, no texture, and no SaaS dashboard of soft white cards. The old light whiteboard and scrub-green header are gone, and the theme is dark only.
+The storekeeper holds a phone in one hand and a box in the other, often offline. The board is dense but loud where it counts. Numerals are huge and tabular, labels are small, and targets are big. State is always shown by form (solid, hollow, struck, ringed, glyph) as well as hue. There is no glass, no gradient, no texture, and no SaaS dashboard of soft white cards. The phone is dark (the station); the laptop, at 900 px and wider, reads the same board in a light palette, and print has its own theme.
 
 **Key Characteristics:**
 
-- Dark only. `color-scheme: dark`, with no `prefers-color-scheme` branch (enforced by test).
+- Three palettes from one token set (v2): dark station on the phone, light from 900 px up, and print. Contrast is checked for all three by test. There is no `prefers-color-scheme` branch: the screen width decides.
 - Arabic first and RTL. Logical properties only (enforced by test).
 - Almarai 400/700/800 only. Numerals are tabular, the 12 px floor is enforced by test, and the numerals are the loud part.
-- One reversed primary per screen, 64 px, fixed in the thumb zone above the bottom navigation.
+- One reversed primary per screen, fixed in the thumb zone above the bottom navigation (at the bottom edge in a task mode).
+- Navigation (v2): bottom bar الرئيسية · الأصناف · الحركات · المزيد with a centre "+" (استلام / صرف); a right-side rail from 900 px up. Receiving and issuing are task modes: no nav, a ✕ that leaves with the draft saved, and a step indicator.
 - State by form and hue: filled tile, hollow tile at zero, struck square, solid square, hollow ring, glyph badge.
 - Violet means posting: the seal, and the one button that makes it.
 - Flat panels. The bottom sheet is the only shadowed layer.
@@ -354,24 +355,16 @@ There are no side stripes and no gradients (gradients are banned by test).
 
 ### The one primary
 
-- **Exactly one primary per screen.** It is `size="main"` and fixed in the thumb zone above the bottom nav. Home's pair is استلام طلبية جديدة (reversed) and صرف لمندوب (hollow).
-- **Receive:** the primary reads "راجع واعتمد · N سطور" (bone).
-- **Issue:** while a line is open, the primary reads "راجع واعتمد" (bone). With no open line it becomes the violet "اعتماد" and posts.
-- **ReceiptReview:** the primary is the violet "اعتماد", disabled and dashed until the review has no problems.
+- **Exactly one primary per screen.** It is `size="main"` and fixed in the thumb zone.
+- **A primary never changes meaning under the thumb (v2).** Counting and adding end with "راجع", which only opens the review. Posting happens on the review screen only, behind a confirm sheet that restates lines, pieces and value; only the sheet's violet button posts.
+- **Review (receipt and issue):** the primary is the violet "اعتماد", disabled and dashed until the review has no problems.
 - **Exports and Unsent:** one card's button is promoted to primary. Exports promotes the backup when it is due and the ledger otherwise. Unsent promotes the first failed item. Every other card's button is secondary.
 - **Inside a bottom sheet:** the sheet is its own layer and may hold its own primary (the reason, substitute and header sheets).
 
-### The open line (receive and issue)
+### Lines being counted (receive and issue)
 
-- The line being counted is a panel with a 2 px count-blue edge, chips for what the barcode gave, and the stepper.
-- **A ready open line joins on its own** at four moments:
-  - when the next item is picked;
-  - at راجع واعتمد;
-  - when the user leaves the screen (a nav tab, back);
-  - when the page is backgrounded (`visibilitychange` to hidden).
-
-  Until then the card says so: "جاهز: بيتضاف مع الصنف اللي بعده أو مع راجع واعتمد" on Issue, "… أو مع المراجعة" on Receive.
-- **A line that is not ready never joins.** It stays out and names what it still needs (a batch, an expiry, a count) in place of the ready note.
+- **Receive:** the camera stays fixed at the top; the running list sits below it, newest first. The line being counted is a panel with a 2 px count-blue edge, chips for what the barcode gave, and the stepper. A ready line joins on its own; one that is not ready stays out and names what it still needs. Batch and expiry are optional; an expired batch is a calm amber chip.
+- **Issue (v2):** there is no open line. A picked item goes on the batch at once with one piece; its big stepper sets the rest, and picking it again adds one. Each item shows covered, short N (with بديل), or beyond the balance (with a reason). Issues carry no batch.
 
 ### State tile (signature)
 
@@ -475,7 +468,7 @@ The easings are the Material 3 standard, standard-decelerate, standard-accelerat
 - **Do** put `ink-on-fill` on state fills and the state's ink on the ground or a panel.
 - **Do** use `control-line` for the edge of anything typed into or checked, and `hair` only for decoration and hollow edges.
 - **Do** set counts and balances large and 800, with their labels small and muted.
-- **Do** join a ready open line by itself (next item, review, leaving, backgrounding), and keep an unready one out with a note saying what it needs.
+- **Do** join a ready receive line by itself (next item, review, leaving, backgrounding), and keep an unready one out with a note saying what it needs.
 - **Do** draw symbols as SVG (`Glyph`, badge glyphs, nav icons), never as font characters.
 - **Do** animate only transform and opacity from the motion tokens, with a reduced-motion answer in the same file.
 - **Do** wrap codes and numbers in `<Bdi>` or `<Num>`, and wrap long Arabic labels rather than cutting them.
