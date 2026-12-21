@@ -191,6 +191,8 @@
 .list {
   margin: 0;
   padding-inline: 0;
+  /* Measured by the windowing (set on the element as custom properties). */
+  padding-block: var(--pad-start, 0) var(--pad-end, 0);
   list-style: none;
 }
 
@@ -361,4 +363,12 @@
 .spacer td {
   padding: 0;
   border: 0;
+}
+
+.spacerStart td {
+  block-size: var(--pad-start, 0);
+}
+
+.spacerEnd td {
+  block-size: var(--pad-end, 0);
 }

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { useData, type DataStatus } from '../../data/DataProvider'
 import { cairoToday, toMillis } from '../../domain/dates'
@@ -57,17 +57,36 @@ function Totals({ views }: { readonly views: readonly MovementView[] }) {
   )
 }
 
+/**
+ * The windowing spacers are measured geometry, not design values: they are handed to CSS as
+ * custom properties (`--pad-start`, `--pad-end`) on the list element, never as inline styles.
+ */
+function useSpacerRef<T extends HTMLElement>(
+  attach: (el: T | null) => void,
+  padStart: number,
+  padEnd: number,
+): (el: T | null) => void {
+  const host = useRef<T | null>(null)
+  useLayoutEffect(() => {
+    host.current?.style.setProperty('--pad-start', `${padStart}px`)
+    host.current?.style.setProperty('--pad-end', `${padEnd}px`)
+  }, [padStart, padEnd])
+  return useCallback(
+    (el: T | null) => {
+      host.current = el
+      attach(el)
+    },
+    [attach],
+  )
+}
+
 function CardList({ views }: { readonly views: readonly MovementView[] }) {
   const keys = useMemo(() => views.map((v) => v.id), [views])
   const { attachList, measureRow, start, end, padStart, padEnd } =
     useWindowedRows<HTMLUListElement>(keys, CARD_ESTIMATE)
+  const listRef = useSpacerRef(attachList, padStart, padEnd)
   return (
-    <ul
-      ref={attachList}
-      className={styles.list}
-      aria-label="الحركات"
-      style={{ paddingBlockStart: padStart, paddingBlockEnd: padEnd }}
-    >
+    <ul ref={listRef} className={styles.list} aria-label="الحركات">
       {views.slice(start, end).map((v, k) => (
         <MovementCard
           key={v.id}
@@ -93,6 +112,7 @@ function Table({
   const keys = useMemo(() => views.map((v) => v.id), [views])
   const { attachList, measureRow, start, end, padStart, padEnd } =
     useWindowedRows<HTMLTableSectionElement>(keys, ROW_ESTIMATE)
+  const bodyRef = useSpacerRef(attachList, padStart, padEnd)
   return (
     <table className={styles.table} aria-label="الحركات" aria-rowcount={views.length + 1}>
       <thead>
@@ -104,10 +124,10 @@ function Table({
           ))}
         </tr>
       </thead>
-      <tbody ref={attachList}>
+      <tbody ref={bodyRef}>
         {padStart > 0 ? (
-          <tr aria-hidden="true" className={styles.spacer}>
-            <td colSpan={COLUMNS.length} style={{ blockSize: padStart }} />
+          <tr aria-hidden="true" className={`${styles.spacer} ${styles.spacerStart}`}>
+            <td colSpan={COLUMNS.length} />
           </tr>
         ) : null}
         {views.slice(start, end).map((v, k) => (
@@ -120,8 +140,8 @@ function Table({
           />
         ))}
         {padEnd > 0 ? (
-          <tr aria-hidden="true" className={styles.spacer}>
-            <td colSpan={COLUMNS.length} style={{ blockSize: padEnd }} />
+          <tr aria-hidden="true" className={`${styles.spacer} ${styles.spacerEnd}`}>
+            <td colSpan={COLUMNS.length} />
           </tr>
         ) : null}
       </tbody>
