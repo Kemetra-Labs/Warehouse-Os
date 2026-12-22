@@ -59,6 +59,8 @@ export interface ReceiveFlow {
   /** The invoiced field now holds a whole number (true) or text that is not one (false). */
   setInvoicedValid(valid: boolean): void
   discardPending(): void
+  /** Opens a line again after it was removed. Only while no other line is open. */
+  reopen(line: ReceiptLine): void
   review(): void
   startBatch(item: Item): void
   pickChosen(item: Item): void
@@ -216,6 +218,11 @@ export function useReceiveFlow(input: ReceiveFlowInput): ReceiveFlow {
     discardPending() {
       resetValid()
       setPending(null)
+    },
+    reopen(line) {
+      resetValid()
+      setPendingKey((k) => k + 1)
+      setPending(line)
     },
     review() {
       const step = stepReview(draft, pending, blocked)

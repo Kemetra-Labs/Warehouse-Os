@@ -7,6 +7,7 @@ import { getDeviceId } from '../../data/deviceId'
 import { cancelReceiptDoc, postReceipt, saveDraft } from '../../data/repos/receipts'
 import type { CancelAttempt } from '../../data/posting'
 import type { PostResult } from '../../data/posting'
+import { correctedReceipt } from '../../domain/correctedCopy'
 import { cairoToday } from '../../domain/dates'
 import type { ReceiptDraft } from '../../domain/receipt'
 import { isBlankDraft, splitOpenLine } from '../../domain/receiptEdit'
@@ -100,6 +101,14 @@ function ReceiptEditor({ id, initial, sealed, isNew, onNew }: EditorProps) {
     })
   }
 
+  /** A new draft with what this cancelled receipt had, opened to be corrected. */
+  const correct = (): void => {
+    const copyId = crypto.randomUUID()
+    // Queued locally at once, so the page it opens finds it even offline.
+    saveDraft(copyId, correctedReceipt(draft, cairoToday(), items)).catch(() => undefined)
+    void navigate(`/receive/${copyId}`)
+  }
+
   const posted = receipts.find((r) => r.id === id && r.status !== 'draft')
   const print = (): Promise<void> => {
     const receipt = receipts.find((r) => r.id === id)
@@ -123,6 +132,7 @@ function ReceiptEditor({ id, initial, sealed, isNew, onNew }: EditorProps) {
         onPrint={print}
         paper={posted ? <ReceiptPaper receipt={posted} items={items} /> : null}
         onFinish={() => void navigate('/')}
+        onCorrect={posted?.status === 'cancelled' ? correct : undefined}
         onExit={leave}
         onNew={onNew}
       />

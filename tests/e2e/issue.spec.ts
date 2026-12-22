@@ -133,6 +133,16 @@ test.describe('issue to the representative', () => {
     await confirm.click()
     await expect(page.getByTestId('cancelled-note')).toContainText('اتصرفت للمندوب الغلط')
     expect(movementsOf(await waitForEntry(request, 'target', idOf(entry)))).toHaveLength(4)
+
+    // 5. A corrected copy: another number, everything as it was, substitute and reason included.
+    await page.getByRole('button', { name: 'اعمل نسخة مصححة' }).click()
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('صرف · دفعة 2')
+    await expect(page.getByTestId('issue-item')).toHaveCount(3)
+    await expect(card('صنف صرف ناقص')).toHaveAttribute('data-state', 'covered')
+    await expect(card('صنف صرف بالسالب')).toContainText('السبب: حالة مستعجلة')
+    await page.reload()
+    await expect(page.getByTestId('issue-item')).toHaveCount(3)
+
     for (const [code, balance] of [
       ['ISS-01', '30'],
       ['ISS-04', '1'],

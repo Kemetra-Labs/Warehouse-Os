@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { countOf } from '../../domain/arabicCount'
-import { patchLine, removeLine, isBlankDraft } from '../../domain/receiptEdit'
+import { addLine, isBlankDraft, patchLine, removeLine, restoreLine } from '../../domain/receiptEdit'
+import { itemLabel } from '../../domain/itemLabel'
 import type { ExistingReceipt, ReceiptDraft } from '../../domain/receipt'
 import type { Item, ReceiptLine } from '../../domain/types'
 import { Scanner } from '../../scan/Scanner'
@@ -10,6 +11,7 @@ import { FieldValidityProvider } from '../components/FieldValidity'
 import { ItemPickerSheet } from '../components/ItemPickerSheet'
 import { SearchBox } from '../components/SearchBox'
 import { TaskBar } from '../components/TaskBar'
+import { UndoBar } from '../components/UndoBar'
 import { LineCard } from './LineCard'
 import styles from './Receive.module.css'
 import { headerStarted, ReceiveHeader, ReceiveHeaderStep } from './ReceiveHeader'
@@ -36,6 +38,15 @@ export interface ReceiveProps {
   /** The ✕: leave the task (the draft is autosaved). */
   readonly onExit?: () => void
 }
+
+interface Removed {
+  readonly line: ReceiptLine
+  /** It was the line being filled in, not one of the receipt's lines. */
+  readonly wasOpen: boolean
+  readonly key: number
+}
+
+const itemNameOf = (item: Item | null): string => (item ? itemLabel(item) : 'السطر')
 
 /** Lines and pieces in hand, the open line included: exactly what the review will show. */
 function reviewLabel(draft: ReceiptDraft, pending: ReceiptLine | null): string {
@@ -77,10 +88,21 @@ export function Receive(props: ReceiveProps) {
     else invalidFields.current.delete(id)
     if (invalidFields.current.size === 0) setBadFields(false)
   }, [])
+  /** The line removed last, with "تراجع" beside it for a few seconds. */
+  const [removed, setRemoved] = useState<Removed | null>(null)
   const byCode = useMemo(() => new Map(items.map((i) => [i.code, i])), [items])
   const itemOf = (line: ReceiptLine): Item | null =>
     line.itemCode === null ? null : (byCode.get(line.itemCode) ?? null)
   const { pending } = flow
+  const offerUndo = (line: ReceiptLine, wasOpen: boolean): void =>
+    setRemoved((last) => ({ line, wasOpen, key: (last?.key ?? 0) + 1 }))
+  const undo = ({ line, wasOpen }: Removed): void => {
+    setRemoved(null)
+    if (!wasOpen) return onChange(restoreLine(draft, line))
+    // Another line was opened since: this one goes back among the receipt's lines.
+    if (pending) return onChange(addLine(draft, line))
+    flow.reopen(line)
+  }
   // A new open line comes into view under the docked bar: its count is what the hand needs next,
   // wherever the list was scrolled to.
   const openLine = useRef<HTMLDivElement>(null)
@@ -207,7 +229,10 @@ export function Receive(props: ReceiveProps) {
                 onCountedValidChange={flow.setCountedValid}
                 onInvoicedValidChange={flow.setInvoicedValid}
                 onPickItem={() => flow.askResolve({ kind: 'pending' })}
-                onDiscard={flow.discardPending}
+                onDiscard={() => {
+                  offerUndo(pending, true)
+                  flow.discardPending()
+                }}
               />
             </div>
           ) : null}
@@ -226,7 +251,10 @@ export function Receive(props: ReceiveProps) {
               businessDate={draft.businessDate}
               onChange={(patch) => onChange(patchLine(draft, line.n, patch))}
               onPickItem={() => flow.askResolve({ kind: 'line', n: line.n })}
-              onRemove={() => onChange(removeLine(draft, line.n))}
+              onRemove={() => {
+                offerUndo(line, false)
+                onChange(removeLine(draft, line.n))
+              }}
               onAddBatch={() => {
                 const item = itemOf(line)
                 if (item) flow.startBatch(item)
@@ -244,6 +272,14 @@ export function Receive(props: ReceiveProps) {
         </div>
 
         <footer className={styles.footer}>
+          {removed ? (
+            <UndoBar
+              key={removed.key}
+              text={`اتمسح: ${itemNameOf(itemOf(removed.line))}`}
+              onUndo={() => undo(removed)}
+              onClose={() => setRemoved(null)}
+            />
+          ) : null}
           <Button
             variant="primary"
             size="main"

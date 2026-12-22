@@ -286,3 +286,22 @@ export function suggestItems<
   const extra = near.filter((i) => !matched.includes(i))
   return [...matched, ...extra].slice(0, limit)
 }
+
+/** Items that share a name and differ by their size, in the order the names first came. */
+export interface NameGroup<T> {
+  readonly name: string
+  readonly items: readonly T[]
+}
+
+export function groupByName<T extends { readonly nameAr: string }>(
+  items: readonly T[],
+): NameGroup<T>[] {
+  const groups = new Map<string, T[]>()
+  for (const item of items) {
+    const name = item.nameAr.trim()
+    const known = groups.get(name)
+    if (known) known.push(item)
+    else groups.set(name, [item])
+  }
+  return [...groups].map(([name, members]) => ({ name, items: members }))
+}

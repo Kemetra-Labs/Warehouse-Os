@@ -6,9 +6,15 @@ import { useData } from '../../data/DataProvider'
 import type { CancelAttempt } from '../../data/posting'
 import { getDeviceId } from '../../data/deviceId'
 import type { IssuePostResult } from '../../data/posting'
-import { cancelIssueDoc, postIssueBatch, saveIssueDraft } from '../../data/repos/issues'
+import {
+  cancelIssueDoc,
+  postIssueBatch,
+  saveIssueDraft,
+  startIssueDraft,
+} from '../../data/repos/issues'
 import { cachedStock } from '../../data/stockView'
 import { useLedger } from '../../data/useLedger'
+import { correctedIssue } from '../../domain/correctedCopy'
 import { cairoToday } from '../../domain/dates'
 import type { IssueDraft } from '../../domain/issue'
 import { isBlankIssueDraft, permitsServedBefore } from '../../domain/issueEdit'
@@ -87,6 +93,15 @@ function IssueEditor({ id, initial, sealed, isNew }: EditorProps) {
     )
   }
 
+  /** A new draft with what this cancelled batch had, opened to be corrected. */
+  const correct = (): void => {
+    const copyId = crypto.randomUUID()
+    const copy = correctedIssue(draft, startIssueDraft(issueBatches), items, stock)
+    // Queued locally at once, so the page it opens finds it even offline.
+    saveIssueDraft(copyId, copy).catch(() => undefined)
+    void navigate(`/issue/${copyId}`)
+  }
+
   const posted = issueBatches.find((b) => b.id === id && b.status !== 'draft')
   const print = (): Promise<void> => {
     const batch = issueBatches.find((b) => b.id === id)
@@ -120,6 +135,8 @@ function IssueEditor({ id, initial, sealed, isNew }: EditorProps) {
       }
       onExit={leave}
       onFinish={() => void navigate('/')}
+      // Once the cancel is in the ledger: the copy is worked out on the stock it gave back.
+      onCorrect={posted?.status === 'cancelled' ? correct : undefined}
       onNewBatch={() => void navigate('/issue', { state: { fresh: Date.now() } })}
     />
   )
