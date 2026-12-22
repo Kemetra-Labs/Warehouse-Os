@@ -1,10 +1,16 @@
 import { useMemo, useRef, useState } from 'react'
+import { Link } from 'react-router'
 import { useAuth } from '../../app/AuthProvider'
 import { useData } from '../../data/DataProvider'
 import { getDeviceId } from '../../data/deviceId'
 import { returnFromBatch } from '../../data/repos/movements'
 import type { IssueRow } from '../../domain/entry'
-import { returnableLines, returnsOfBatch, type ReturnableLine } from '../../domain/returns'
+import {
+  extraReturns,
+  returnableLines,
+  returnsOfBatch,
+  type ReturnableLine,
+} from '../../domain/returns'
 import type { Item } from '../../domain/types'
 import { Bdi } from '../components/Bdi'
 import { BottomSheet } from '../components/BottomSheet'
@@ -13,7 +19,7 @@ import { ItemName } from '../components/ItemName'
 import { QtyStepper } from '../components/QtyStepper'
 import styles from './IssueReturn.module.css'
 
-const FAILED = 'ما قدرناش نسجّل المرتجع. جرّب تاني.'
+const FAILED = 'المرتجع ما اتسجّلش كله. دوس تاني عشان يكمّل: اللي اتسجّل مش هيتكرر.'
 
 function Name({ code, items }: { readonly code: string; readonly items: readonly Item[] }) {
   const item = items.find((i) => i.code === code)
@@ -24,11 +30,20 @@ interface FormProps {
   readonly lines: readonly ReturnableLine[]
   readonly items: readonly Item[]
   /** Resolves to why it was refused, or null. */
-  readonly onSave: (quantities: ReadonlyMap<string, number>) => Promise<string | null>
+  readonly onSave: (what: Returning) => Promise<string | null>
+}
+
+/** What is being recorded: the lines as they were when it was first pressed. */
+interface Returning {
+  readonly lines: readonly ReturnableLine[]
+  readonly quantities: ReadonlyMap<string, number>
 }
 
 /** How many came back of each line; nothing is filled in, so nothing is returned by accident. */
-function ReturnForm({ lines, items, onSave }: FormProps) {
+function ReturnForm({ lines: current, items, onSave }: FormProps) {
+  // After a save that broke midway, some of it may be recorded: only the very same can go again.
+  const [halfway, setHalfway] = useState<Returning | null>(null)
+  const lines = halfway?.lines ?? current
   const [quantities, setQuantities] = useState<ReadonlyMap<string, number>>(new Map())
   const [bad, setBad] = useState<ReadonlySet<string>>(new Set())
   const [busy, setBusy] = useState(false)
@@ -47,9 +62,13 @@ function ReturnForm({ lines, items, onSave }: FormProps) {
     if (sent.current) return
     sent.current = true
     setBusy(true)
-    onSave(quantities)
+    const what = halfway ?? { lines, quantities }
+    onSave(what)
       .then(setError)
-      .catch(() => setError(FAILED))
+      .catch(() => {
+        setHalfway(what)
+        setError(FAILED)
+      })
       .finally(() => {
         sent.current = false
         setBusy(false)
@@ -73,7 +92,9 @@ function ReturnForm({ lines, items, onSave }: FormProps) {
                 </small>
                 {qty > left ? <small className={styles.over}>أقصى حاجة ترجع {left}</small> : null}
               </span>
-              {left === 0 ? (
+              {halfway ? (
+                <b>{qty}</b>
+              ) : left === 0 ? (
                 <small>رجع كله</small>
               ) : (
                 <QtyStepper
@@ -111,15 +132,13 @@ export function IssueReturn({ batch }: { readonly batch: IssueRow }) {
   const [open, setOpen] = useState(false)
   const lines = useMemo(() => returnableLines(movements, batch.id), [movements, batch.id])
   const back = useMemo(() => returnsOfBatch(movements, batch.id), [movements, batch.id])
+  const extra = useMemo(() => extraReturns(movements, batch.id), [movements, batch.id])
   const cancelled = batch.status === 'cancelled'
 
-  const save = async (quantities: ReadonlyMap<string, number>): Promise<string | null> => {
+  const save = async (what: Returning): Promise<string | null> => {
     if (state.status !== 'signedIn') throw new Error('not signed in')
     const author = { uid: state.user.uid, deviceId: getDeviceId() }
-    const result = await returnFromBatch(
-      { batchId: batch.id, lines, quantities, ...author },
-      outbox,
-    )
+    const result = await returnFromBatch({ batchId: batch.id, ...what, ...author }, outbox)
     if (!result.ok) return result.problems.map((p) => p.message).join(' ')
     setOpen(false)
     return null
@@ -145,6 +164,22 @@ export function IssueReturn({ batch }: { readonly batch: IssueRow }) {
               المرتجع ده اتسجّل من جهاز تاني وقت الإلغاء، فالرصيد زايد بالعدد ده. سوّيه من كارت
               الصنف.
             </p>
+          ) : extra.length > 0 ? (
+            <div role="alert">
+              <p>
+                رجع أكتر من اللي اتصرف، غالبًا اتسجّل من جهازين. الرصيد زايد، سوّيه من كارت الصنف:
+              </p>
+              <ul>
+                {extra.map((e, i) => (
+                  <li key={`${e.itemCode}-${i}`}>
+                    <Link to={`/items/${e.itemCode}`}>
+                      <Name code={e.itemCode} items={items} />
+                    </Link>
+                    <b>زيادة {e.qty}</b>
+                  </li>
+                ))}
+              </ul>
+            </div>
           ) : null}
         </section>
       ) : null}

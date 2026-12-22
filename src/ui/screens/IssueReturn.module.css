@@ -51,6 +51,12 @@
   background: var(--panel);
 }
 
+.back [role='alert'] {
+  display: grid;
+  gap: var(--space-2);
+  color: var(--short-ink);
+}
+
 .back h2,
 .back p {
   margin: 0;

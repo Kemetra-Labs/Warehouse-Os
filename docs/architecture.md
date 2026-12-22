@@ -65,9 +65,9 @@ comes back, pending entries are checked and sent again.
 ## Returns from a batch
 
 `src/domain/returns.ts`. A posted issue is never edited, so what comes back is one manual entry per
-movement, `ret-{issue movement}-{returned so far}`, whose `source.id` is the batch. The id makes the
-same return from two offline devices the same document. No more can come back than went out, at the
-issue's price. Cancelling the batch reverses its returns too. A return lowers the item's demand.
+movement, `ret-{issue movement}-{returned so far}-{quantity}`, whose `source.id` is the batch. The
+same return from two offline devices is one document; two different ones are both kept, and the
+batch says when more came back than went out. Each goes in at the issue's price. Cancelling the batch reverses its returns too. A return lowers the item's demand.
 
 ## Stock count
 

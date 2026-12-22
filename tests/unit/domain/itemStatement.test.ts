@@ -10,7 +10,7 @@ const move = (id: string, day: string, type: HistoryMovement['type'], qty: numbe
     qty,
     itemCode: 'A',
     businessDate: day,
-    postedAt: {},
+    postedAt: { toMillis: () => 1 },
     reverses: null,
   }) as unknown as HistoryMovement
 const history = buildHistory(
@@ -46,6 +46,26 @@ describe('itemStatement', () => {
     expect(
       s.rows.map((r) => (r.kind === 'movement' ? r.entry.id : `${r.id}@${r.balance}`)),
     ).toEqual(['2', 'match@7', '3'])
+  })
+
+  it('a match stands before what was posted after the count, the same day', () => {
+    const late = Date.parse('2026-11-05T15:00Z')
+    const rows = buildHistory(
+      [
+        move('1', '2026-10-01', 'إضافة', 7),
+        { ...move('2', '2026-11-05', 'صرف', 3), postedAt: { toMillis: () => late } },
+      ] as HistoryMovement[],
+      'A',
+      () => 0,
+    )
+    const s = itemStatement({
+      itemCode: 'A',
+      history: rows,
+      counts: [count('match', '2026-11-05', 7)],
+      from: '2026-11-01',
+      to: '2026-11-30',
+    })
+    expect(s.rows.map((r) => (r.kind === 'movement' ? r.entry.id : r.balance))).toEqual([7, '2'])
   })
 
   it('without a start it has the whole history', () => {

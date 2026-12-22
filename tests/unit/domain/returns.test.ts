@@ -14,6 +14,7 @@ import { itemBalances } from '../../../src/domain/ledger'
 import { buildMovementViews } from '../../../src/domain/movementsView'
 import { demandOf } from '../../../src/domain/reports'
 import {
+  extraReturns,
   planReturn,
   returnableLines,
   returnsOfBatch,
@@ -85,6 +86,20 @@ describe('a return against its batch', () => {
     const id = lines[0]!.movement.id
     expect(planReturn(lines, new Map(), RETURN).ok).toBe(false)
     expect(planReturn(lines, new Map([[id, 99]]), RETURN).ok).toBe(false)
+  })
+
+  it('two devices with no network: each return counts, and what is beyond the issue is told', () => {
+    const all = [issue, ...giveBack([issue], 'A', 2), ...giveBack([issue], 'A', 3)]
+    expect(new Set(all.map((e) => e.id)).size).toBe(3)
+    expect(extraReturns(movementsOf(all.slice(0, 2)), 'b')).toEqual([])
+    expect(extraReturns(movementsOf(all), 'b')).toEqual([{ itemCode: 'A', qty: 2 }])
+  })
+
+  it('does not count for another item that took the line’s place', () => {
+    const other = { ...issue, movements: issue.movements.map((m) => ({ ...m, itemCode: 'C' })) }
+    const all = movementsOf([other, first!])
+    expect(returnableLines(all, 'b').every((l) => l.returned === 0)).toBe(true)
+    expect(extraReturns(all, 'b')).toEqual([{ itemCode: 'B', qty: 1 }])
   })
 
   it('is not asked for again in the reorder list', () => {

@@ -202,8 +202,8 @@ export interface BatchReturn extends Author {
 }
 
 /**
- * What came back of a posted batch: one entry per line. The ids are fixed by the lines, so if one
- * cannot be queued, pressing again writes only what is missing.
+ * What came back of a posted batch: one entry per line. The ids are fixed by the lines and
+ * quantities, so if one cannot be queued, the same input again writes only what is missing.
  */
 export async function postBatchReturn(input: BatchReturn, deps: PostDeps): Promise<ManualAttempt> {
   const plan = planReturn(input.lines, input.quantities, input)

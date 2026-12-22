@@ -1,6 +1,6 @@
 /** كشف حركة صنف: one item between two days, as an auditor reads it. */
 import { countedLines, variance } from './count'
-import { cairoToday } from './dates'
+import { cairoToday, toMillis } from './dates'
 import type { CountRow } from './entry'
 import type { HistoryEntry } from './itemHistory'
 
@@ -13,6 +13,7 @@ interface Match {
   readonly kind: 'matched'
   readonly id: string
   readonly day: string
+  readonly atMs: number
   readonly qty: number
 }
 
@@ -49,26 +50,30 @@ export function itemStatement(input: StatementInput): Statement {
           kind: 'matched',
           id: c.id,
           day: cairoToday(new Date(l.countedAtMs)),
+          atMs: l.countedAtMs,
           qty: l.countedQty,
         })),
     )
     .filter((m) => m.day >= from && m.day <= to)
-    .sort((a, b) => a.day.localeCompare(b.day))
+    .sort((a, b) => a.atMs - b.atMs)
   const opening = before.at(-1)?.balanceAfter ?? 0
   const sum = (sign: 1 | -1): number => within.reduce((n, h) => n + Math.max(0, sign * h.effect), 0)
-  // A match stands after the movements of its day.
+  // Within its day, a match stands after what was posted before the item was counted.
   const rows: StatementRow[] = []
   let balance = opening
   let next = 0
-  const matchesBefore = (day: string | null): void => {
+  const matchesBefore = (m: HistoryEntry['movement'] | null): void => {
     for (; next < matched.length; next++) {
       const match = matched[next]!
-      if (day !== null && match.day >= day) return
+      if (m !== null && match.day > m.businessDate) return
+      // Not on the server yet: posted just now.
+      const postedMs = m === null ? 0 : toMillis(m.postedAt) || Infinity
+      if (m !== null && match.day === m.businessDate && match.atMs >= postedMs) return
       rows.push({ ...match, balance })
     }
   }
   for (const entry of within) {
-    matchesBefore(entry.movement.businessDate)
+    matchesBefore(entry.movement)
     rows.push({ kind: 'movement', entry })
     balance = entry.balanceAfter
   }

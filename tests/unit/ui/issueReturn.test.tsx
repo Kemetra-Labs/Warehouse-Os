@@ -84,7 +84,36 @@ describe('returning from a posted batch', () => {
     mocks.back.mockRejectedValueOnce(new Error('x'))
     click(save())
     await flush()
-    expect(document.querySelector('[role="alert"]')?.textContent).toContain('جرّب تاني')
+    expect(document.querySelector('[role="alert"]')?.textContent).toContain('دوس تاني')
+  })
+
+  it('after a save that broke midway, sends only the very same again', async () => {
+    await mount([issue], <IssueReturn batch={batchOf([issue])} />)
+    click(buttonByText(host, 'رجّع أصناف من الدفعة'))
+    type(qty(), '1')
+    mocks.back.mockRejectedValueOnce(new Error('storage full'))
+    click(save())
+    await flush()
+    // Its first line is in the book by now: that must not turn the retry into a second return.
+    await mount([issue, ...returned], <IssueReturn batch={batchOf([issue, ...returned])} />)
+    expect(qty()).toBeNull()
+    click(save())
+    await flush()
+    expect(mocks.back.mock.calls[1]).toEqual(mocks.back.mock.calls[0])
+  })
+
+  it('says when more came back than went out', async () => {
+    const twice = planReturn(lines, new Map([['b-L1', 3]]), { batchId: 'b', today: TODAY, ...CTX })
+    if (!twice.ok) throw new Error('refused')
+    const more = twice.returns.map((r) => stored(r.id, manualEntry(r.id, r.movement)))
+    const all = [issue, ...returned, ...more]
+    await mount(
+      all,
+      <MemoryRouter>
+        <IssueReturn batch={batchOf(all)} />
+      </MemoryRouter>,
+    )
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('زيادة 1')
   })
 
   it('shows what came back, and warns when a cancel did not take it along', async () => {

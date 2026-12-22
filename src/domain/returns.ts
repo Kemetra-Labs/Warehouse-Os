@@ -23,6 +23,10 @@ export function returnsOfBatch<M extends StoredMovement>(
   return movements.filter((m) => isReturnOf(m, batchId) && !reversed.has(m.id))
 }
 
+/** The item is compared too: another device may have posted other lines under the same batch. */
+const belongsTo = (back: StoredMovement, issued: StoredMovement): boolean =>
+  back.id.startsWith(prefixOf(issued.id)) && back.itemCode === issued.itemCode
+
 export interface ReturnableLine {
   /** The issued movement. */
   readonly movement: BatchMovement
@@ -41,9 +45,7 @@ export function returnableLines(
   return movements
     .filter((m) => m.source.kind === 'issue' && m.source.id === batchId && m.reverses === null)
     .map((movement) => {
-      const returned = back
-        .filter((r) => r.id.startsWith(prefixOf(movement.id)))
-        .reduce((n, r) => n + r.qty, 0)
+      const returned = back.filter((r) => belongsTo(r, movement)).reduce((n, r) => n + r.qty, 0)
       return {
         movement,
         issued: movement.qty,
@@ -51,6 +53,30 @@ export function returnableLines(
         left: Math.max(0, movement.qty - returned),
       }
     })
+}
+
+export interface ExtraReturn {
+  readonly itemCode: string
+  readonly qty: number
+}
+
+/**
+ * Pieces that came back of a batch beyond what it issued: two devices recorded returns with no
+ * network, or the batch itself lost to another version of it. The stock is too high by these.
+ */
+export function extraReturns(
+  movements: readonly BatchMovement[],
+  batchId: string,
+): readonly ExtraReturn[] {
+  const lines = returnableLines(movements, batchId)
+  const beyond = lines.map((l) => ({
+    itemCode: l.movement.itemCode,
+    qty: l.returned - l.issued,
+  }))
+  const strays = returnsOfBatch(movements, batchId)
+    .filter((r) => !lines.some((l) => belongsTo(r, l.movement)))
+    .map((r) => ({ itemCode: r.itemCode, qty: r.qty }))
+  return [...beyond, ...strays].filter((e) => e.qty > 0)
 }
 
 export const RETURN_REASON = 'رجع من المندوب'
@@ -76,8 +102,10 @@ const refuse = (message: string): ReturnPlan => ({
 })
 
 /**
- * One مرتجع for each line that something came back of. The id counts what had come back before, so
- * a second tap, a retry, or the same return typed on two devices is written once.
+ * One مرتجع for each line that something came back of. The id says how many had come back before
+ * and how many come back now: a second tap, a retry, or the same return typed on two devices is
+ * written once, and two different returns never share an id, so neither can replace the other in a
+ * cancel or a stock count that already took it in.
  */
 export function planReturn(
   lines: readonly ReturnableLine[],
@@ -95,7 +123,7 @@ export function planReturn(
   return {
     ok: true,
     returns: back.map(({ line: { movement: m, returned }, qty }) => ({
-      id: `${prefixOf(m.id)}${returned}`,
+      id: `${prefixOf(m.id)}${returned}-${qty}`,
       movement: {
         type: MOVEMENT_TYPES.RETURN,
         itemCode: m.itemCode,

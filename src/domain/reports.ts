@@ -101,6 +101,8 @@ function pricesAt(
 ): ReadonlyMap<string, number> {
   const last = new Map<string, MovementRow>()
   for (const m of movements) {
+    // A cancel, or a return from a batch, repeats an older price.
+    if (m.reverses !== null || (m.source.kind === 'manual' && m.source.id !== null)) continue
     const known = last.get(m.itemCode)
     if (
       !known ||
