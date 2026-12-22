@@ -117,6 +117,15 @@ describe('the month', () => {
     const manual = item('SCR-01', { priceMinor: 700, priceSetAt: at('2026-12-10') })
     const imported = move({ qty: 2, businessDate: '2026-11-02', priceMinor: 300 })
     expect(report([imported], [manual]).rows[0]?.priceMinor).toBe(300)
+    // Nor does what came back from a batch, at the older price it was issued at.
+    const back = move({
+      type: 'مرتجع',
+      qty: 1,
+      businessDate: '2026-11-20',
+      priceMinor: 200,
+      source: { kind: 'manual', id: 'b' },
+    })
+    expect(report([imported, back], [manual]).rows[0]?.priceMinor).toBe(300)
   })
 
   it('stops at today in a running month, and counts what was posted after the month ended', () => {

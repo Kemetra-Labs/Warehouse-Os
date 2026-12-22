@@ -11,7 +11,6 @@ import {
 } from '../../../src/domain/types'
 import {
   backupFile,
-  backupFileName,
   DOCUMENT_COLUMNS,
   DATA_SHEET,
   DOCUMENTS_SHEET,
@@ -21,6 +20,7 @@ import {
   MOVEMENTS_SHEET,
   type BackupData,
 } from '../../../src/excel/backup'
+import { backupFileName } from '../../../src/excel/bytes'
 import { issueDoc, item, mov, receiptDoc, ts } from '../../helpers/exportFixtures'
 
 const DATA: BackupData = {

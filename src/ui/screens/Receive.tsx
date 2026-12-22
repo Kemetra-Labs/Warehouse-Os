@@ -16,6 +16,7 @@ import { LineCard } from './LineCard'
 import styles from './Receive.module.css'
 import { headerStarted, ReceiveHeader, ReceiveHeaderStep } from './ReceiveHeader'
 import { RECEIVE_STEPS, receiveTitle } from './receive/steps'
+import { useLineKeys } from './receive/useLineKeys'
 import { useReceiveFlow } from './useReceiveFlow'
 
 export interface ReceiveProps {
@@ -41,11 +42,11 @@ export interface ReceiveProps {
 
 interface Removed {
   readonly line: ReceiptLine
-  /** It was the line being filled in, not one of the receipt's lines. */
-  readonly wasOpen: boolean
   /** The open line at that moment: the offer ends when another is opened, or the same goods could
       be counted twice. */
   readonly pendingKey: number
+  /** The row's own key, given back to it; null for the open line. */
+  readonly rowKey: number | null
   readonly key: number
 }
 
@@ -93,21 +94,23 @@ export function Receive(props: ReceiveProps) {
   }, [])
   /** The line removed last, with "تراجع" beside it for a few seconds. */
   const [removed, setRemoved] = useState<Removed | null>(null)
+  const lineKeys = useLineKeys(draft.lines.length)
   const byCode = useMemo(() => new Map(items.map((i) => [i.code, i])), [items])
   const itemOf = (line: ReceiptLine): Item | null =>
     line.itemCode === null ? null : (byCode.get(line.itemCode) ?? null)
   const { pending } = flow
-  const offerUndo = (line: ReceiptLine, wasOpen: boolean): void =>
+  const offerUndo = (line: ReceiptLine, rowKey: number | null): void =>
     setRemoved((last) => ({
       line,
-      wasOpen,
+      rowKey,
       pendingKey: flow.pendingKey,
       key: (last?.key ?? 0) + 1,
     }))
-  const undo = ({ line, wasOpen }: Removed): void => {
+  const undo = ({ line, rowKey }: Removed): void => {
     setRemoved(null)
-    if (wasOpen) flow.reopen(line)
-    else onChange(restoreLine(draft, line))
+    if (rowKey === null) return flow.reopen(line)
+    lineKeys.restore(line.n, rowKey)
+    onChange(restoreLine(draft, line))
   }
   const offered = removed?.pendingKey === flow.pendingKey ? removed : null
   // A new open line comes into view under the docked bar: its count is what the hand needs next,
@@ -237,7 +240,7 @@ export function Receive(props: ReceiveProps) {
                 onInvoicedValidChange={flow.setInvoicedValid}
                 onPickItem={() => flow.askResolve({ kind: 'pending' })}
                 onDiscard={() => {
-                  offerUndo(pending, true)
+                  offerUndo(pending, null)
                   flow.discardPending()
                 }}
               />
@@ -251,7 +254,7 @@ export function Receive(props: ReceiveProps) {
 
           {newestFirst.map((line) => (
             <LineCard
-              key={line.n}
+              key={lineKeys.keyOf(line.n)}
               mode="saved"
               line={line}
               item={itemOf(line)}
@@ -259,7 +262,7 @@ export function Receive(props: ReceiveProps) {
               onChange={(patch) => onChange(patchLine(draft, line.n, patch))}
               onPickItem={() => flow.askResolve({ kind: 'line', n: line.n })}
               onRemove={() => {
-                offerUndo(line, false)
+                offerUndo(line, lineKeys.remove(line.n))
                 onChange(removeLine(draft, line.n))
               }}
               onAddBatch={() => {

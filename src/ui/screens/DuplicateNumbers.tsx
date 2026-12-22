@@ -32,11 +32,15 @@ export function DuplicateNumbers() {
         {duplicates.map((d) => (
           <li key={d.number}>
             <span>رقم {d.number}: </span>
-            {d.ids.map((id) => (
-              <Link key={id} to={`/issue/${id}`} className={styles.inline}>
-                {nameOf(id)}
-              </Link>
-            ))}
+            {d.ids.map((id, i) => {
+              const name = nameOf(id)
+              const shared = d.ids.some((other) => other !== id && nameOf(other) === name)
+              return (
+                <Link key={id} to={`/issue/${id}`} className={styles.inline}>
+                  {shared ? `${name} (${i + 1})` : name}
+                </Link>
+              )
+            })}
           </li>
         ))}
       </ul>

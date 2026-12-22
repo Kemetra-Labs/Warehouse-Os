@@ -9,6 +9,7 @@ const receipt = {
   postedAt: at(1_000),
   deliveryNo: '19808953',
   invoiceNo: 'INV-77',
+  supplyOrderNo: '5150',
   supplier: 'المركز الدولي للمسامير',
   lines: [1, 2],
 }
@@ -38,7 +39,9 @@ describe('the documents of the store', () => {
     ['a plural in its name', 'المسامير', ['r-r1']],
     ['the delivery number, in Arabic digits', '١٩٨٠٨٩٥٣', ['r-r1']],
     ['the invoice', 'inv-77', ['r-r1']],
+    ['the supply order', '5150', ['r-r1']],
     ['nothing written on any', '9999', []],
+    ['a sign that is no word', 'x', []],
   ])('finds a document by %s', (_what, text, keys) => {
     expect(filterDocuments(docs, null, text).map((d) => d.key)).toEqual(keys)
   })

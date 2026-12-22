@@ -21,6 +21,7 @@ import { isBlankIssueDraft, permitsServedBefore } from '../../domain/issueEdit'
 import { hasDuplicateNumber } from '../../domain/issueNumbers'
 import { downloadIssuePrint } from './exportActions'
 import { Issue } from './Issue'
+import { IssueReturn } from './IssueReturn'
 import { recentNames } from '../../domain/recentNames'
 import { useDraftAutosave, type AutosaveAdapter } from './useDraftAutosave'
 import { useIssueLoad, type SealedBatch } from './useIssueLoad'
@@ -52,7 +53,7 @@ function IssueEditor({ id, initial, sealed, isNew }: EditorProps) {
   const location = useLocation()
   const [params, setParams] = useSearchParams()
   const { state } = useAuth()
-  const { items, outbox, issueBatches, movements } = useData()
+  const { items, outbox, issueBatches, issueBatchesLoaded, movements } = useData()
   const ledger = useLedger()
   const stock = useMemo(() => cachedStock(ledger), [ledger])
   const [draft, setDraft] = useState(initial)
@@ -133,10 +134,12 @@ function IssueEditor({ id, initial, sealed, isNew }: EditorProps) {
           <IssuePaper batch={posted} items={items} movements={movements} />
         ) : null
       }
+      returns={posted ? <IssueReturn batch={posted} /> : null}
       onExit={leave}
       onFinish={() => void navigate('/')}
-      // Once the cancel is in the ledger: the copy is worked out on the stock it gave back.
-      onCorrect={posted?.status === 'cancelled' ? correct : undefined}
+      // Once the cancel is in the ledger (the copy is worked out on the stock it gave back) and the
+      // drafts are known (its number must not be one of theirs).
+      onCorrect={posted?.status === 'cancelled' && issueBatchesLoaded ? correct : undefined}
       onNewBatch={() => void navigate('/issue', { state: { fresh: Date.now() } })}
     />
   )

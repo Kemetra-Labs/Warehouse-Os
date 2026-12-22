@@ -13,6 +13,8 @@ export interface ReceiptLike extends DocBase {
   readonly deliveryNo: string
   readonly supplier: string
   readonly invoiceNo?: string
+  readonly supplyRequestNo?: string | null
+  readonly supplyOrderNo?: string | null
   readonly lines: readonly unknown[]
 }
 
@@ -39,6 +41,8 @@ export interface StoreDocument {
   readonly party: string
   /** The other numbers written on it: the patient permits, or the invoice. */
   readonly numbers: readonly string[]
+  /** More numbers written on it, found by the search but not shown in the list. */
+  readonly otherNumbers: readonly string[]
   readonly items: number
   readonly businessDate: string
   readonly cancelled: boolean
@@ -68,6 +72,7 @@ export function allDocuments(
     title: `استلام · إذن ${r.deliveryNo || '—'}`,
     party: r.supplier || 'من غير شركة',
     numbers: r.invoiceNo ? [r.invoiceNo] : [],
+    otherNumbers: [r.supplyRequestNo ?? '', r.supplyOrderNo ?? ''].filter((n) => n !== ''),
     items: r.lines.length,
     link: `/receive/${encodeURIComponent(r.id)}`,
   }))
@@ -78,6 +83,7 @@ export function allDocuments(
     title: `صرف · دفعة ${b.number}`,
     party: b.rep || 'من غير مندوب',
     numbers: b.permits ?? [],
+    otherNumbers: [],
     items: b.requested.length,
     link: `/issue/${encodeURIComponent(b.id)}`,
   }))
@@ -88,6 +94,7 @@ export function allDocuments(
     title: 'جرد',
     party: scopeLabel(c.scope),
     numbers: [],
+    otherNumbers: [],
     items: c.lines.length,
     link: `/count/${encodeURIComponent(c.id)}`,
   }))
@@ -110,10 +117,12 @@ export function filterDocuments(
   const typed = text.split(/\s+/).filter((w) => w !== '')
   return documents.filter((d) => {
     if (kind !== null && d.kind !== kind) return false
-    const hay = searchHay([d.title, d.party, ...d.numbers].join(' '))
+    const hay = searchHay([d.title, d.party, ...d.numbers, ...d.otherNumbers].join(' '))
     // As typed, or the way item search reads it: a company may be named "المسامير".
-    return typed.every(
-      (w) => hay.includes(plainWord(w)) || searchWords(w).every((s) => hay.includes(s)),
-    )
+    return typed.every((w) => {
+      if (hay.includes(plainWord(w))) return true
+      const parts = searchWords(w)
+      return parts.length > 0 && parts.every((p) => hay.includes(p))
+    })
   })
 }

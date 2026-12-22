@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Link, useLocation, useSearchParams } from 'react-router'
+import { Link, useLocation, useNavigationType, useSearchParams } from 'react-router'
 import { useData, type DataStatus } from '../../data/DataProvider'
 import { countOf } from '../../domain/arabicCount'
 import {
@@ -138,6 +138,7 @@ export default function Documents() {
   const { status, receipts, issueBatches, counts } = useData()
   const [params, setParams] = useSearchParams()
   const { key, state } = useLocation()
+  const arrivedBy = useNavigationType()
   const documents = useMemo(
     () => allDocuments(receipts, issueBatches, counts),
     [receipts, issueBatches, counts],
@@ -149,7 +150,8 @@ export default function Documents() {
   const [shownKey, setShownKey] = useState(key)
   if (shownKey !== key) {
     setShownKey(key)
-    if (state !== TYPED) setText(q)
+    // The mark stays on its history entry, so back to it (POP) is not typing.
+    if (state !== TYPED || arrivedBy === 'POP') setText(q)
   }
   return (
     <DocumentsView

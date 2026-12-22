@@ -154,8 +154,10 @@ function documentOf(
     return { label: parts.join(' · '), link: itemLink(m.itemCode), cancelled: false, reason: null }
   }
   return {
-    label: nonEmpty(m.reason) ? m.reason : 'حركة يدوية',
-    link: itemLink(m.itemCode),
+    label: [m.reason ?? 'حركة يدوية', source.id === null ? null : m.reference]
+      .filter(nonEmpty)
+      .join(' · '),
+    link: source.id === null ? itemLink(m.itemCode) : `/issue/${encodeURIComponent(source.id)}`,
     cancelled: false,
     reason: null,
   }

@@ -8,13 +8,14 @@ import { cairoToday } from '../../domain/dates'
 import { formatDay } from '../../domain/fieldInput'
 import { Button } from '../components/Button'
 import { useNow } from '../useNow'
-import { downloadBackup } from './exportActions'
+import { downloadBackup, saveBackupTo } from './exportActions'
+import { canChoosePlace } from './saveDownload'
 import styles from './Exports.module.css'
 
-const FAILED = 'ما قدرناش نجهّز النسخة الاحتياطية. جرّب تاني.'
+const FAILED = 'ما قدرناش نعمل النسخة الاحتياطية. جرّب تاني.'
 const INCOMPLETE =
-  'النسخة نزلت، بس ممكن تكون ناقصة: فيه بيانات لسه ما اتأكدتش من السيرفر. اعمل نسخة تانية لما النت يرجع والحالة تبقى «متزامن».'
-const NOT_RECORDED = 'النسخة نزلت، بس ما قدرناش نسجّل تاريخها. التذكير ممكن يظهر تاني.'
+  'النسخة اتعملت، بس ممكن تكون ناقصة: فيه بيانات لسه ما اتأكدتش من السيرفر. اعمل نسخة تانية لما النت يرجع والحالة تبقى «متزامن».'
+const NOT_RECORDED = 'النسخة اتعملت، بس ما قدرناش نسجّل تاريخها. التذكير ممكن يظهر تاني.'
 
 export interface ExportBackupProps {
   /** The backup is the screen's next step (it is due): its button is the reversed one. */
@@ -41,20 +42,24 @@ export function ExportBackup({ primary = false }: ExportBackupProps) {
     serverConfirmed && unsent.every((e) => e.status === 'reviewed') && navigator.onLine
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [justDone, setJustDone] = useState(false)
+  const [done, setDone] = useState<string | null>(null)
+  const placed = canChoosePlace()
 
   const now = useNow()
   const reminder = backupReminder(settings.lastBackupAt, now)
   const lastMs = toMillis(settings.lastBackupAt)
 
-  const run = (): void => {
+  const run = (toPlace: boolean): void => {
+    const data = { items, movements, receipts, issueBatches, counts, stored }
     setBusy(true)
     setError(null)
-    setJustDone(false)
-    downloadBackup({ items, movements, receipts, issueBatches, counts, stored })
-      .then(() => {
+    setDone(null)
+    const saved = toPlace ? saveBackupTo(data) : downloadBackup(data).then(() => true)
+    saved
+      .then((ok) => {
+        if (!ok) return
         if (!complete) return setError(INCOMPLETE)
-        setJustDone(true)
+        setDone(toPlace ? 'النسخة اتحفظت في المكان اللي اخترته.' : 'النسخة نزلت على الجهاز ده.')
         // Settles on the server ack, so offline it stays queued. Not awaited.
         markBackupDone().catch(() => setError(NOT_RECORDED))
       })
@@ -73,20 +78,33 @@ export function ExportBackup({ primary = false }: ExportBackupProps) {
         نسخة احتياطية
       </h2>
       <p className={styles.note}>
-        ملف إكسيل فيه كل الأصناف والحركات والمستندات بكل بياناتها. احتفظ بيه في مكان تاني غير
-        الجهاز.
+        ملف إكسيل فيه كل الأصناف والحركات والمستندات بكل بياناتها. لازم يتحفظ في مكان تاني غير
+        الجهاز: فلاشة أو جوجل درايف.
       </p>
       <p className={reminder.due ? styles.warning : styles.note} data-testid="backup-status">
         {last}
       </p>
       <div className={styles.actions}>
-        <Button variant={primary ? 'primary' : 'secondary'} disabled={busy} onClick={run}>
-          {busy ? 'جاري التجهيز...' : 'نزّل نسخة احتياطية'}
+        {placed ? (
+          <Button
+            variant={primary ? 'primary' : 'secondary'}
+            disabled={busy}
+            onClick={() => run(true)}
+          >
+            {busy ? 'جاري التجهيز...' : 'احفظ نسخة في مكان تختاره'}
+          </Button>
+        ) : null}
+        <Button
+          variant={primary && !placed ? 'primary' : 'secondary'}
+          disabled={busy}
+          onClick={() => run(false)}
+        >
+          {busy && !placed ? 'جاري التجهيز...' : 'نزّل نسخة احتياطية'}
         </Button>
       </div>
-      {justDone ? (
+      {done ? (
         <p className={styles.done} role="status" data-testid="backup-done">
-          النسخة نزلت.
+          {done}
         </p>
       ) : null}
       {error ? (
