@@ -71,7 +71,7 @@ test.describe('issue to the representative', () => {
     ])
   })
 
-  test('issue, substitute, go below zero with a reason, post, then cancel', async ({
+  test('issue, substitute, go below zero with a reason, post, return some, then cancel', async ({
     page,
     request,
   }) => {
@@ -122,7 +122,17 @@ test.describe('issue to the representative', () => {
       'تسوية معلّقة',
     )
 
-    // 4. Cancelling needs a reason; it reverses the batch and every balance comes back.
+    // 4. Three of the eight come back unused: they go in against the batch, and show on the item.
+    await page.goto(`/issue/${idOf(entry)}`)
+    await page.getByRole('button', { name: 'رجّع أصناف من الدفعة' }).click()
+    const back = page.getByRole('dialog', { name: /مرتجع من دفعة/ })
+    await back.getByLabel('رجع كام: ISS-01').fill('3')
+    await back.getByRole('button', { name: 'سجّل المرتجع (3)' }).click()
+    await expect(page.getByTestId('batch-returns')).toContainText('3')
+    await page.goto('/reports/item/ISS-01')
+    await expect(page.getByRole('list', { name: 'حركة الصنف' })).toContainText('رجع من المندوب')
+
+    // 5. Cancelling needs a reason; it reverses the batch and the return, and every balance comes back.
     await page.goto(`/issue/${idOf(entry)}`)
     await expect(postedSeal(page)).toBeVisible()
     await page.getByRole('button', { name: 'إلغاء الدفعة', exact: true }).click()
@@ -132,7 +142,7 @@ test.describe('issue to the representative', () => {
     await cancel.getByLabel('السبب').fill('اتصرفت للمندوب الغلط')
     await confirm.click()
     await expect(page.getByTestId('cancelled-note')).toContainText('اتصرفت للمندوب الغلط')
-    expect(movementsOf(await waitForEntry(request, 'target', idOf(entry)))).toHaveLength(4)
+    expect(movementsOf(await waitForEntry(request, 'target', idOf(entry)))).toHaveLength(5)
     for (const [code, balance] of [
       ['ISS-01', '30'],
       ['ISS-04', '1'],

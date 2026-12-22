@@ -58,7 +58,16 @@ comes back, pending entries are checked and sent again.
   ended are counted on screen, since a printed copy would lack them.
 - **Reorder list.** Demand is what was asked for: a substitute's pieces count for the item that was
   missing. Suggested = max(reorder point, monthly demand × cover) − balance.
+- **Item statement** (`src/domain/itemStatement.ts`). One item's movements over a period with a
+  running balance, for print. Movements before the period are its opening balance.
 - **Expiry.** Batches past their date, or within 90 or 180 days, of items with a balance.
+
+## Returns from a batch
+
+`src/domain/returns.ts`. A posted issue is never edited, so what comes back is one manual entry per
+movement, `ret-{issue movement}-{returned so far}-{quantity}`, whose `source.id` is the batch. The
+same return from two offline devices is one document; two different ones are both kept, and the
+batch says when more came back than went out. Each goes in at the issue's price. Cancelling the batch reverses its returns too. A return lowers the item's demand.
 
 ## Stock count
 
@@ -98,6 +107,12 @@ is posted as one entry.
   does not reset the reminder.
 
 ## Backup
+
+A backup is only worth something off the device: where the browser can ask (Chrome on Android and on
+the laptop), the person chooses the place first, then the file is built and written there. Closing
+the question records nothing. The home screen also warns when posted documents have waited on one
+device for a day or more. The workbook import, which happens once, does not start while a balance
+differs from the workbook until the person accepts the differences.
 
 The backup workbook has three readable sheets and a `بيانات الاستعادة` sheet holding every
 item, entry and draft as JSON (split over rows when long), and the settings: the workbook import

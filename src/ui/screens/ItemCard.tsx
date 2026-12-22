@@ -124,6 +124,7 @@ export function ItemCardView({ row, batches, history, today }: ItemCardViewProps
     <article className={styles.card} aria-labelledby="item-name">
       <nav className={styles.top} aria-label="تنقل">
         <Link to="/items">الأصناف</Link>
+        <Link to={`/reports/item/${item.code}`}>كشف حركة</Link>
         <Link to={`/reports/cards?code=${item.code}`}>اطبع كارت الصنف</Link>
       </nav>
 

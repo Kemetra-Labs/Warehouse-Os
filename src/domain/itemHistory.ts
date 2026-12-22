@@ -88,5 +88,9 @@ export function describeDocument(m: Movement): DocumentInfo {
   if (source.kind === 'import') {
     return { label: join(['من ملف الإكسيل', docNumber, reference]), link: null }
   }
-  return { label: join([reason, docNumber, reference]), link: null }
+  return {
+    label: join([reason, docNumber, reference]),
+    // A return against a batch names it.
+    link: source.id === null ? null : `/issue/${source.id}`,
+  }
 }

@@ -15,6 +15,7 @@ import { isBlankIssueDraft, permitsServedBefore } from '../../domain/issueEdit'
 import { hasDuplicateNumber } from '../../domain/issueNumbers'
 import { downloadIssuePrint } from './exportActions'
 import { Issue } from './Issue'
+import { IssueReturn } from './IssueReturn'
 import { recentNames } from '../../domain/recentNames'
 import { useDraftAutosave, type AutosaveAdapter } from './useDraftAutosave'
 import { useIssueLoad, type SealedBatch } from './useIssueLoad'
@@ -118,6 +119,7 @@ function IssueEditor({ id, initial, sealed, isNew }: EditorProps) {
           <IssuePaper batch={posted} items={items} movements={movements} />
         ) : null
       }
+      returns={posted ? <IssueReturn batch={posted} /> : null}
       onExit={leave}
       onFinish={() => void navigate('/')}
       onNewBatch={() => void navigate('/issue', { state: { fresh: Date.now() } })}

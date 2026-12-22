@@ -1,3 +1,4 @@
+import { Link } from 'react-router'
 import { useMemo, useRef, useState, type ChangeEvent } from 'react'
 import { useAuth } from '../../app/AuthProvider'
 import { toMillis } from '../../data/convert'
@@ -42,6 +43,7 @@ export default function ImportParity() {
   const { items, movements, settings } = useData()
   const [stage, setStage] = useState<Stage>({ kind: 'idle' })
   const [error, setError] = useState<string | null>(null)
+  const [accepted, setAccepted] = useState(false)
   const fileName = useRef('')
 
   const imported = settings.workbookImport
@@ -70,6 +72,7 @@ export default function ImportParity() {
     e.target.value = ''
     if (!file) return
     setError(null)
+    setAccepted(false)
     setStage({ kind: 'reading' })
     try {
       fileName.current = file.name
@@ -83,6 +86,9 @@ export default function ImportParity() {
       setStage({ kind: 'idle' })
     }
   }
+
+  /** Items whose balance would start different from the workbook's. An import happens only once. */
+  const mismatched = report ? report.report.total - report.report.balanceMatched : 0
 
   const start = async (): Promise<void> => {
     if (!result || state.status !== 'signedIn') return
@@ -177,13 +183,33 @@ export default function ImportParity() {
 
       {stage.kind === 'done' ? (
         <p className={styles.done} role="status">
-          تم الاستيراد. الأرصدة دلوقتي في التطبيق.
+          تم الاستيراد. الأرصدة دلوقتي في التطبيق.{' '}
+          <Link to="/exports">اعمل نسخة احتياطية قبل ما تبدأ الشغل</Link>
         </p>
       ) : null}
 
       {result && !imported && stage.kind !== 'done' ? (
         <div className={styles.footer}>
-          <Button variant="primary" size="main" disabled={busy} onClick={() => void start()}>
+          {mismatched > 0 ? (
+            <label className={styles.accept}>
+              <input
+                type="checkbox"
+                checked={accepted}
+                disabled={busy}
+                onChange={(e) => setAccepted(e.target.checked)}
+              />
+              <span>
+                راجعت الفروقات في رصيد {mismatched} صنف، وموافق أبدأ برصيد التطبيق. الاستيراد بيتعمل
+                مرة واحدة بس.
+              </span>
+            </label>
+          ) : null}
+          <Button
+            variant="primary"
+            size="main"
+            disabled={busy || (mismatched > 0 && !accepted)}
+            onClick={() => void start()}
+          >
             {stage.kind === 'writing' ? 'بيستورد...' : 'استورد'}
           </Button>
         </div>

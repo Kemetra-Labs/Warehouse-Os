@@ -18,3 +18,8 @@ export interface XlsxFile {
   readonly fileName: string
   readonly bytes: Uint8Array
 }
+
+/** `نسخة-احتياطية-2026-10-12.xlsx`. Here, not in backup.ts, so asking for it loads no exceljs. */
+export function backupFileName(day: string): string {
+  return `نسخة-احتياطية-${day}.xlsx`
+}

@@ -1,6 +1,7 @@
 import { Link } from 'react-router'
 import { useLedger } from '../../data/useLedger'
 import { BackupReminder } from '../components/BackupReminder'
+import { StuckDocuments } from '../components/StuckDocuments'
 import styles from './Home.module.css'
 import { DuplicateNumbers } from './DuplicateNumbers'
 import { Tile } from './HomeTile'
@@ -69,6 +70,7 @@ function Open() {
       <OpenBatches />
       <OpenDrafts />
       <OpenCounts />
+      <StuckDocuments />
       <BackupReminder />
     </>
   )

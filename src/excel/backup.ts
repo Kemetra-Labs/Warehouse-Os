@@ -3,7 +3,7 @@ import { countedLines, scopeLabel } from '../domain/count'
 import { toMillis } from '../domain/dates'
 import type { CountRow, MovementRow, StoredDraft, StoredEntry } from '../domain/entry'
 import type { IssueBatch, Item, Receipt, Settings } from '../domain/types'
-import { workbookBytes, type XlsxFile } from './bytes'
+import { backupFileName, workbookBytes, type XlsxFile } from './bytes'
 import { PAGE_SETUP, withArial } from './sheetSetup'
 
 export type BackupCell = string | number | boolean | null
@@ -428,11 +428,6 @@ export function buildBackupWorkbook(data: BackupData): ExcelJS.Workbook {
   addSheet(workbook, DOCUMENTS_SHEET, DOCUMENT_COLUMNS, documents)
   addDataSheet(workbook, data.stored)
   return workbook
-}
-
-/** `نسخة-احتياطية-2026-10-12.xlsx` */
-export function backupFileName(day: string): string {
-  return `نسخة-احتياطية-${day}.xlsx`
 }
 
 export async function backupFile(data: BackupData, day: string): Promise<XlsxFile> {

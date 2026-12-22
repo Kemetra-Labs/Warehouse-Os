@@ -98,3 +98,15 @@ const RANK: Readonly<Record<UnsentView['status'], number>> = { failed: 0, pendin
 export function sortUnsent(views: readonly UnsentView[]): UnsentView[] {
   return [...views].sort((a, b) => RANK[a.status] - RANK[b.status] || a.createdAt - b.createdAt)
 }
+
+const DAY_MS = 24 * 60 * 60 * 1000
+
+/** Documents the server has not taken for a day or more, and the age of the oldest in days. */
+export function stuckDocuments(
+  entries: readonly Pick<OutboxEntry, 'status' | 'createdAt'>[],
+  now: number,
+): { readonly count: number; readonly days: number } {
+  const old = entries.filter((e) => e.status !== 'reviewed' && now - e.createdAt >= DAY_MS)
+  const oldest = Math.min(now, ...old.map((e) => e.createdAt))
+  return { count: old.length, days: Math.floor((now - oldest) / DAY_MS) }
+}
