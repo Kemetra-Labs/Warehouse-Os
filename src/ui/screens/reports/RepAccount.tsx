@@ -144,8 +144,8 @@ function Rows(props: {
 }
 
 /** What keeps the figures from being final: read before anyone signs. */
-function Unsettled({ reps }: { readonly reps: readonly RepStatement[] }) {
-  const over = reps.flatMap((r) => r.batches.filter((b) => b.extra > 0))
+function UnsettledNotice({ reps }: { readonly reps: readonly RepStatement[] }) {
+  const over = reps.flatMap((r) => r.unsettled)
   if (over.length === 0) return null
   return (
     <p className={notice}>
@@ -156,7 +156,7 @@ function Unsettled({ reps }: { readonly reps: readonly RepStatement[] }) {
           <Link to={`/issue/${b.id}`}>دفعة {b.number}</Link> (زيادة {b.extra})
         </span>
       ))}
-      . الزيادة مش محسوبة هنا. راجع الدفعة قبل ما حد يوقّع.
+      . الزيادة مش محسوبة في الصافي. راجع الدفعة قبل ما حد يوقّع.
     </p>
   )
 }
@@ -288,7 +288,7 @@ export default function RepAccount() {
             المدة بتاريخ الدفعة. المرتجع محسوب على دفعته حتى لو رجع بعد المدة، بسعر يوم الصرف.
             الملغي وملف الإكسيل القديم والمرتجع اللي ما اتسجلش على دفعة مش محسوبين.
           </p>
-          <Unsettled reps={chosen ? [chosen] : reps} />
+          <UnsettledNotice reps={chosen ? [chosen] : reps} />
           {chosen ? (
             <Statement rep={chosen} />
           ) : (

@@ -23,7 +23,7 @@ beforeEach(() => {
     issueBatches: batches,
     movements: [
       ...batches.flatMap(issueMovements),
-      mov({ type: 'مرتجع', qty: 2, source: { kind: 'manual', id: 'b1' } }),
+      mov({ id: 'ret-b1-L1-0-2', type: 'مرتجع', qty: 2, source: { kind: 'manual', id: 'b1' } }),
     ],
   }
   host = document.createElement('div')
@@ -89,14 +89,21 @@ describe('the representative statement', () => {
     const [from, to] = host.querySelectorAll<HTMLInputElement>('input[type="date"]')
     type(to ?? null, '0002-10-31')
     expect(from?.value).toBe('2026-10-01')
+    expect(host.textContent).toContain('السنة ناقصة')
     type(to ?? null, '2026-10-20')
+    expect(host.textContent).not.toContain('السنة ناقصة')
     type(from ?? null, '2026-09-01')
     expect(host.textContent).toContain('منى · من 01/09/2026 لحد 20/10/2026')
     expect(host.textContent).toContain('دفعة 16')
   })
 
   it('warns, on paper too, of a return recorded twice and of older batches', async () => {
-    const twice = mov({ type: 'مرتجع', qty: 2, source: { kind: 'manual', id: 'b1' } })
+    const twice = mov({
+      id: 'ret-b1-L1-1-2',
+      type: 'مرتجع',
+      qty: 2,
+      source: { kind: 'manual', id: 'b1' },
+    })
     mocks.data.movements = [...(mocks.data.movements as unknown[]), twice]
     await mount(PERIOD)
     const warning = [...host.querySelectorAll('p')].find((p) => p.textContent?.includes('زيادة 1'))
@@ -112,6 +119,10 @@ describe('the representative statement', () => {
     }))
     await mount('name=أحمد&from=2026-10-13&to=2026-10-31')
     expect(host.textContent).toContain('ورجّع في المدة دي 4 من دفعات قبلها')
+    expect(host.querySelector('dl')?.textContent).toBe(
+      'قطع خدها0رجّع منها0الصافي0قيمة الصافي (ج)0.00',
+    )
+    expect(host.textContent).toContain('زيادة 1')
   })
 
   it('opens a name with signs in it', async () => {

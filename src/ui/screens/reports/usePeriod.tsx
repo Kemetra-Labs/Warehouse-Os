@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { useSearchParams } from 'react-router'
 import { cairoToday, isRealDay } from '../../../domain/dates'
+import { formatDay } from '../../../domain/fieldInput'
 import styles from './Reports.module.css'
 
 /** A year still being typed passes through 0002 and 0020: real days, but not ones meant. */
@@ -43,6 +44,9 @@ export function usePeriod(usualFrom: string): Period {
         max={today}
         onChange={(e) => set({ [name]: e.target.value })}
       />
+      {isRealDay(typed[name]) && !isMeant(typed[name]) ? (
+        <small>السنة ناقصة، فالكشف ماشي على {formatDay(usual)}</small>
+      ) : null}
     </label>
   )
   return {

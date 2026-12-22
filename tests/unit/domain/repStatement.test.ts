@@ -7,7 +7,7 @@ const second = issueDoc({ id: 'b2', number: 15, rep: ' احمد  على ', busin
 const third = issueDoc({ id: 'b3', number: 16, rep: 'أحمد علي', businessDate: '2026-10-20' })
 const other = issueDoc({ id: 'b4', number: 17, rep: 'منى', businessDate: '2026-10-31' })
 const back = mov({
-  id: 'back',
+  id: 'ret-b1-L1-0-2',
   type: 'مرتجع',
   qty: 2,
   businessDate: '2026-12-01',
@@ -47,7 +47,7 @@ describe('repStatements', () => {
   })
 
   it('leaves out a reversed return, a return from no batch, drafts, cancels and other days', () => {
-    const undo = mov({ type: 'تسوية', qty: -2, source: back.source, reverses: 'back' })
+    const undo = mov({ type: 'تسوية', qty: -2, source: back.source, reverses: back.id })
     const loose = mov({ type: 'مرتجع', qty: 9 })
     expect(run([first], [back, undo, loose])[0]?.returned).toBe(0)
     expect(run([{ ...first, status: 'draft' }])).toEqual([])
@@ -57,16 +57,35 @@ describe('repStatements', () => {
   })
 
   it('does not let a return recorded twice hide other pieces', () => {
-    const [rep] = run([first], [back, { ...back, id: 'back2', qty: 3 }])
-    expect(rep?.batches[0]).toMatchObject({ issued: 7, returned: 3, extra: 2 })
+    const [rep] = run([first], [back, { ...back, id: 'ret-b1-L1-0-3', qty: 3 }])
+    expect(rep?.batches[0]).toMatchObject({ issued: 7, returned: 3 })
+    expect(rep?.unsettled).toEqual([{ id: 'b1', number: 14, extra: 2 }])
     expect(rep && netOf(rep)).toBe(4)
     expect(rep && netMinorOf(rep)).toBe(4 * 5_000)
+  })
+
+  it('counts returns line by line, when one item is on two lines of a batch', () => {
+    const of = (line: number, qty: number) => ({
+      ...back,
+      itemCode: 'SCR-02',
+      priceMinor: 5_000,
+      id: `ret-b1-L${line}-0-${qty}`,
+      qty,
+    })
+    const [twice] = run([first], [of(2, 2), of(2, 3)])
+    const own = (r: typeof twice) => r?.items.find((i) => i.itemCode === 'SCR-02')
+    expect(own(twice)).toMatchObject({ issued: 4, returned: 3 })
+    expect(twice?.unsettled).toMatchObject([{ extra: 2 }])
+    const [whole] = run([first], [of(2, 3), of(3, 1)])
+    expect(own(whole)).toMatchObject({ issued: 4, returned: 4 })
+    expect(whole?.unsettled).toEqual([])
   })
 
   it('tells of returns in the period from older batches, outside the figures', () => {
     const old = { ...first, id: 'old', businessDate: '2026-09-20' }
     const came = {
       ...back,
+      id: 'ret-old-L1-0-2',
       businessDate: '2026-10-05',
       source: { kind: 'manual', id: 'old' },
     } as const
@@ -75,6 +94,8 @@ describe('repStatements', () => {
     ])
     expect(run([old, third], [came])[0]).toMatchObject({ returned: 0, earlier: { pieces: 2 } })
     expect(run([old], [{ ...came, businessDate: '2026-11-02' }])).toEqual([])
+    const again = { ...came, id: 'ret-old-L1-0-3', qty: 3 }
+    expect(run([old], [came, again])[0]?.unsettled).toMatchObject([{ id: 'old', extra: 2 }])
   })
 
   it('names a person by the usual spelling, and lists the others of the period', () => {
@@ -84,6 +105,7 @@ describe('repStatements', () => {
   })
 
   it.each([
+    ['أبو بكر', 'ابوبكر'],
     ['وائل', 'وايل'],
     ['مؤمن', 'مومن'],
     ['هانئ', 'هاني'],

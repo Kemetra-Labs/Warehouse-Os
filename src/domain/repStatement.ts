@@ -4,8 +4,8 @@
  * past month says what is still with them of it today.
  */
 import type { IssueRow, MovementRow } from './entry'
+import { extraReturns, returnableLines, returnsOfBatch } from './returns'
 import { normalizeArabic, normalizeDigits } from './search'
-import { MOVEMENT_TYPES } from './types'
 
 export const NO_REP = 'من غير مندوب'
 
@@ -18,12 +18,18 @@ export interface Taken {
 }
 
 export interface RepBatch extends Taken {
-  /** Pieces recorded as brought back beyond what went out: not counted, and to be settled by hand. */
-  readonly extra: number
   readonly id: string
   readonly number: number
   readonly day: string
   readonly permits: readonly string[]
+}
+
+/** A batch with more recorded as brought back than went out: to be settled by hand. */
+export interface Unsettled {
+  readonly id: string
+  readonly number: number
+  /** The pieces beyond. They are in none of the figures. */
+  readonly extra: number
 }
 
 export interface RepItem extends Taken {
@@ -43,6 +49,7 @@ export interface RepStatement extends Taken {
   readonly items: readonly RepItem[]
   /** Brought back in the period, of batches from before it: not in the figures above. */
   readonly earlier: { readonly pieces: number; readonly minor: number }
+  readonly unsettled: readonly Unsettled[]
 }
 
 /** Names are typed by hand: letter forms, dots and spaces must not split one person in two. */
@@ -53,9 +60,7 @@ export const repKey = (name: string): string =>
     .replace(/ؤ/g, 'و')
     .replace(/[ئی]/g, 'ي')
     .replace(/ک/g, 'ك')
-    .replace(/[\s.]+/g, ' ')
-    .trim()
-    .replace(/(^| )عبد /g, '$1عبد')
+    .replace(/[\s.]+/g, '')
 
 export const netOf = (t: Taken): number => t.issued - t.returned
 export const netMinorOf = (t: Taken): number => t.issuedMinor - t.returnedMinor
@@ -71,24 +76,24 @@ const plus = (a: Taken, b: Taken): Taken => ({
 
 export const totalOf = (rows: readonly Taken[]): Taken => rows.reduce(plus, NOTHING)
 
-function takenBy(m: MovementRow): Taken | null {
-  const value = m.qty * m.priceMinor
-  if (m.type === MOVEMENT_TYPES.ISSUE && m.source.kind === 'issue')
-    return { ...NOTHING, issued: m.qty, issuedMinor: value }
-  if (m.type === MOVEMENT_TYPES.RETURN && m.source.kind === 'manual')
-    return { ...NOTHING, returned: m.qty, returnedMinor: value }
-  return null
-}
-
 /**
- * Two devices with no network can record one return twice. Beyond what went out it is no longer
- * this item coming back, and must not hide other pieces that are still out.
+ * What one batch comes to, per item. Two devices with no network can record one return twice: what
+ * is beyond a line is left out, so it cannot hide pieces of another line that are still out.
  */
-function capped(t: Taken): { readonly taken: Taken; readonly extra: number } {
-  const extra = Math.max(0, t.returned - t.issued)
-  if (extra === 0) return { taken: t, extra }
-  const returnedMinor = Math.round((t.returnedMinor * t.issued) / t.returned)
-  return { taken: { ...t, returned: t.issued, returnedMinor }, extra }
+function takenOf(movements: readonly MovementRow[], batchId: string): Map<string, Taken> {
+  const out = new Map<string, Taken>()
+  for (const line of returnableLines(movements, batchId)) {
+    const { itemCode, priceMinor } = line.movement
+    const returned = Math.min(line.returned, line.issued)
+    const taken: Taken = {
+      issued: line.issued,
+      returned,
+      issuedMinor: line.issued * priceMinor,
+      returnedMinor: returned * priceMinor,
+    }
+    out.set(itemCode, plus(out.get(itemCode) ?? NOTHING, taken))
+  }
+  return out
 }
 
 /** The names of a representative, the most written first. */
@@ -111,17 +116,13 @@ export function repStatements(input: RepInput): RepStatement[] {
   const { issueBatches, movements, from, to } = input
   const posted = issueBatches.filter((b) => b.status === 'posted')
   const reversed = new Set(movements.flatMap((m) => (m.reverses === null ? [] : [m.reverses])))
-  const perBatch = new Map(posted.map((b) => [b.id, new Map<string, Taken>()]))
-  const cameBack = new Map<string, Taken>()
+  const perBatch = new Map(posted.map((b): [string, MovementRow[]] => [b.id, []]))
   for (const m of movements) {
     if (m.source.id === null || m.reverses !== null || reversed.has(m.id)) continue
-    const items = perBatch.get(m.source.id)
-    const taken = takenBy(m)
-    if (!items || !taken) continue
-    items.set(m.itemCode, plus(items.get(m.itemCode) ?? NOTHING, taken))
-    if (taken.returned > 0 && m.businessDate >= from && m.businessDate <= to)
-      cameBack.set(m.source.id, plus(cameBack.get(m.source.id) ?? NOTHING, taken))
+    perBatch.get(m.source.id)?.push(m)
   }
+  const movementsOf = (b: IssueRow): readonly MovementRow[] => perBatch.get(b.id) ?? []
+  const within = (day: string): boolean => day >= from && day <= to
 
   const groups = new Map<string, IssueRow[]>()
   for (const b of posted) {
@@ -132,30 +133,28 @@ export function repStatements(input: RepInput): RepStatement[] {
   }
   return [...groups]
     .flatMap(([key, all]): RepStatement[] => {
-      const own = all.filter((b) => b.businessDate >= from && b.businessDate <= to)
-      const older = totalOf(
-        all.flatMap((b) => (b.businessDate < from ? [cameBack.get(b.id) ?? NOTHING] : [])),
-      )
-      if (own.length === 0 && older.returned === 0) return []
+      const own = all.filter((b) => within(b.businessDate))
+      const older = all
+        .filter((b) => b.businessDate < from)
+        .map((batch) => ({
+          batch,
+          back: returnsOfBatch(movementsOf(batch), batch.id).filter((m) => within(m.businessDate)),
+        }))
+        .filter((o) => o.back.length > 0)
+      if (own.length === 0 && older.length === 0) return []
+      const back = older.flatMap((o) => o.back)
       const written = (b: IssueRow): string => b.rep.trim() || NO_REP
       const [name = NO_REP] = byUse(all.map(written))
       const items = new Map<string, Taken>()
       const rows = own.map((b): RepBatch => {
-        let sum = NOTHING
-        let extra = 0
-        for (const [code, recorded] of perBatch.get(b.id) ?? []) {
-          const line = capped(recorded)
-          items.set(code, plus(items.get(code) ?? NOTHING, line.taken))
-          sum = plus(sum, line.taken)
-          extra += line.extra
-        }
+        const taken = takenOf(movementsOf(b), b.id)
+        for (const [code, t] of taken) items.set(code, plus(items.get(code) ?? NOTHING, t))
         return {
           id: b.id,
           number: b.number,
           day: b.businessDate,
           permits: b.permits,
-          extra,
-          ...sum,
+          ...totalOf([...taken.values()]),
         }
       })
       return [
@@ -167,7 +166,14 @@ export function repStatements(input: RepInput): RepStatement[] {
           items: [...items]
             .map(([itemCode, t]) => ({ itemCode, ...t }))
             .sort((a, b) => netOf(b) - netOf(a) || a.itemCode.localeCompare(b.itemCode)),
-          earlier: { pieces: older.returned, minor: older.returnedMinor },
+          earlier: {
+            pieces: back.reduce((n, m) => n + m.qty, 0),
+            minor: back.reduce((n, m) => n + m.qty * m.priceMinor, 0),
+          },
+          unsettled: [...older.map((o) => o.batch), ...own].flatMap((b): Unsettled[] => {
+            const extra = extraReturns(movementsOf(b), b.id).reduce((n, e) => n + e.qty, 0)
+            return extra === 0 ? [] : [{ id: b.id, number: b.number, extra }]
+          }),
           ...totalOf(rows),
         },
       ]
