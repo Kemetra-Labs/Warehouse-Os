@@ -13,6 +13,7 @@ import { cancelEntryId } from '../../domain/cancel'
 import { project, type Projection, type StoredDraft, type StoredEntry } from '../../domain/entry'
 import { draftSchema, entrySchema, type DraftDoc } from '../../domain/types'
 import { stripUndefined } from '../convert'
+import { sameEntry } from '../entryMatch'
 import { getFirebase } from '../firebase'
 import type { Listener, Unsubscribe } from '../listener'
 import type { Outbox } from '../outbox'
@@ -90,26 +91,15 @@ export function commitEntry(payload: EntryPayload): Promise<void> {
   return batch.commit()
 }
 
-const movementIds = (list: unknown): string[] =>
-  Array.isArray(list)
-    ? list.map((m) =>
-        typeof m === 'object' && m !== null ? String((m as { id?: unknown }).id) : '',
-      )
-    : []
-
 /**
  * Asks the server (never the cache) whether it holds the entry. Throws `EntryConflictError` when
- * it holds an entry under this id with other movements.
+ * it holds an entry under this id with other content.
  */
 export async function checkEntry(payload: EntryPayload): Promise<boolean> {
   const { db } = getFirebase()
   const snap = await getDocFromServer(doc(db, 'entries', payload.id))
   if (!snap.exists()) return false
-  const held = movementIds(snap.get('movements'))
-  const mine = payload.entry.movements.map((m) => m.id)
-  if (held.length !== mine.length || held.some((id, i) => id !== mine[i])) {
-    throw new EntryConflictError()
-  }
+  if (!sameEntry(snap.data(), payload.entry)) throw new EntryConflictError()
   return true
 }
 

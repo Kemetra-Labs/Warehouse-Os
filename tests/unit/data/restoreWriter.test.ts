@@ -2,14 +2,21 @@ import { describe, expect, it } from 'vitest'
 import { MAX_BATCH_OPS, type PlannedOp } from '../../../src/data/importWriter'
 import {
   planRestore,
+  planSettings,
   previewRestore,
   RestoreWriteError,
   runRestore,
   type Existing,
+  type ExistingSettings,
   type RestoreStore,
 } from '../../../src/data/restoreWriter'
 import { entrySchema } from '../../../src/domain/types'
-import type { BackupDraft, BackupEntry, BackupItem } from '../../../src/excel/readBackup'
+import type {
+  BackupDraft,
+  BackupEntry,
+  BackupItem,
+  BackupSettings,
+} from '../../../src/excel/readBackup'
 import { toDraftDoc } from '../../../src/domain/receipt'
 import { draftWith } from '../../helpers/receiptFixtures'
 
@@ -78,7 +85,13 @@ const draft = (id: string): BackupDraft => ({
   id,
 })
 
-const NONE: Existing = { itemCodes: new Set(), entryIds: new Set(), draftIds: new Set() }
+const NO_SETTINGS: ExistingSettings = { fields: new Set(), exportedIds: new Set() }
+const NONE: Existing = {
+  itemCodes: new Set(),
+  entryIds: new Set(),
+  draftIds: new Set(),
+  settings: NO_SETTINGS,
+}
 
 describe('planRestore', () => {
   it('writes items, then entries, then cancels (their targets first), then drafts', () => {
@@ -86,6 +99,7 @@ describe('planRestore', () => {
       items: [item('SCR-01')],
       entries: [entry('cancel-r1', { kind: 'cancel', target: 'r1' }), entry('r1')],
       drafts: [draft('r9')],
+      settings: null,
       existing: NONE,
       ctx,
     })
@@ -98,7 +112,14 @@ describe('planRestore', () => {
   })
 
   it('keeps when an entry was first posted, authored by the restorer, as the rules allow', () => {
-    const plan = planRestore({ items: [], entries: [entry('r1')], drafts: [], existing: NONE, ctx })
+    const plan = planRestore({
+      items: [],
+      entries: [entry('r1')],
+      drafts: [],
+      settings: null,
+      existing: NONE,
+      ctx,
+    })
     const op = plan.batches.flat()[0]!
     expect(op).toMatchObject({ stamp: 'postedAt', movements: 1 })
     expect(op.data).toMatchObject({
@@ -115,6 +136,7 @@ describe('planRestore', () => {
       items: [],
       entries: [entry('r1', { originalPostedAtMs: 5 })],
       drafts: [],
+      settings: null,
       existing: NONE,
       ctx,
     })
@@ -126,6 +148,7 @@ describe('planRestore', () => {
       items: [item('SCR-01', { priceSetAtMs: 99 })],
       entries: [],
       drafts: [],
+      settings: null,
       existing: NONE,
       ctx,
     })
@@ -138,10 +161,12 @@ describe('planRestore', () => {
       items: [item('SCR-01'), item('SCR-02')],
       entries: [entry('r1'), entry('r2')],
       drafts: [draft('r2'), draft('r3'), draft('r4')],
+      settings: null,
       existing: {
         itemCodes: new Set(['SCR-01']),
         entryIds: new Set(['r1']),
         draftIds: new Set(['r4']),
+        settings: NO_SETTINGS,
       },
       ctx,
     })
@@ -157,7 +182,14 @@ describe('planRestore', () => {
 
   it('keeps every item batch within the limit', () => {
     const items = Array.from({ length: 1000 }, (_, i) => item(`SCR-${i}`))
-    const plan = planRestore({ items, entries: [], drafts: [], existing: NONE, ctx })
+    const plan = planRestore({
+      items,
+      entries: [],
+      drafts: [],
+      settings: null,
+      existing: NONE,
+      ctx,
+    })
     expect(plan.batches.every((b) => b.length <= MAX_BATCH_OPS)).toBe(true)
   })
 })
@@ -180,7 +212,9 @@ function fakeStore(failOn?: number) {
             .map((o) => o.id),
         ),
         draftIds: new Set(),
+        settings: NO_SETTINGS,
       }),
+    mergeSettings: () => Promise.resolve(),
     commit: (ops) => {
       if (failOn === written.length + 1) return Promise.reject(new Error('offline'))
       written.push([...ops])
@@ -191,7 +225,12 @@ function fakeStore(failOn?: number) {
 }
 
 describe('runRestore', () => {
-  const backup = { items: [item('SCR-01')], entries: [entry('r1'), entry('r2')], drafts: [] }
+  const backup = {
+    items: [item('SCR-01')],
+    entries: [entry('r1'), entry('r2')],
+    drafts: [],
+    settings: null,
+  }
 
   it('commits batch by batch and reports progress by items and movements', async () => {
     const { store, written } = fakeStore()
@@ -224,6 +263,7 @@ describe('previewRestore', () => {
       items: [item('SCR-01')],
       entries: [entry('r1')],
       drafts: [],
+      settings: null,
       store,
       ctx,
     })
@@ -234,10 +274,72 @@ describe('previewRestore', () => {
   it('wraps a failed read in the restore error', async () => {
     const store: RestoreStore = {
       existing: () => Promise.reject(new Error('unavailable')),
+      mergeSettings: () => Promise.resolve(),
       commit: () => Promise.resolve(),
     }
     await expect(
-      previewRestore({ items: [], entries: [], drafts: [], store, ctx }),
+      previewRestore({ items: [], entries: [], drafts: [], settings: null, store, ctx }),
     ).rejects.toBeInstanceOf(RestoreWriteError)
+  })
+})
+
+describe('restoring the settings', () => {
+  const IMPORTED_AT = Date.UTC(2026, 9, 12)
+  const saved: BackupSettings = {
+    coverageMonths: 2,
+    defaultReorder: 7,
+    lastLedgerExportedIds: ['r1-L1', 'r2-L1'],
+    lastLedgerExportAtMs: IMPORTED_AT,
+    workbookImport: { importedAtMs: IMPORTED_AT, movementCount: 232, fileName: 'a.xlsx' },
+  }
+
+  it('fills an empty database: the import mark and every pasted row come back', () => {
+    expect(planSettings(saved, NO_SETTINGS)).toEqual({
+      coverageMonths: 2,
+      defaultReorder: 7,
+      lastLedgerExportAt: new Date(IMPORTED_AT),
+      workbookImport: {
+        importedAt: new Date(IMPORTED_AT),
+        movementCount: 232,
+        fileName: 'a.xlsx',
+      },
+      addExportedIds: ['r1-L1', 'r2-L1'],
+    })
+  })
+
+  it('never overwrites what the database holds; it only adds missing pasted rows', () => {
+    const fields = new Set([
+      'coverageMonths',
+      'defaultReorder',
+      'lastLedgerExportAt',
+      'workbookImport',
+    ])
+    expect(planSettings(saved, { fields, exportedIds: new Set(['r1-L1']) })).toEqual({
+      addExportedIds: ['r2-L1'],
+    })
+    const all = new Set(saved.lastLedgerExportedIds)
+    expect(planSettings(saved, { fields, exportedIds: all })).toBeNull()
+  })
+
+  it('a backup from before settings were kept plans none', () => {
+    expect(planSettings(null, NO_SETTINGS)).toBeNull()
+  })
+
+  it('writes the settings before any document', async () => {
+    const order: string[] = []
+    const store: RestoreStore = {
+      existing: () => Promise.resolve(NONE),
+      mergeSettings: () => (order.push('settings'), Promise.resolve()),
+      commit: (ops) => (order.push(ops[0]?.collection ?? ''), Promise.resolve()),
+    }
+    await runRestore({
+      store,
+      ctx,
+      items: [item('SCR-01')],
+      entries: [entry('r1')],
+      drafts: [],
+      settings: saved,
+    })
+    expect(order).toEqual(['settings', 'items', 'entries'])
   })
 })

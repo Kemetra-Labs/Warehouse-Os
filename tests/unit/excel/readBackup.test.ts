@@ -1,6 +1,8 @@
 // @vitest-environment node
 import ExcelJS from 'exceljs'
 import { describe, expect, it } from 'vitest'
+import { DEFAULT_SETTINGS } from '../../../src/data/convert'
+import { selectExportable } from '../../../src/excel/ledgerPlan'
 import { project, type StoredDraft, type StoredEntry } from '../../../src/domain/entry'
 import { toDraftDoc } from '../../../src/domain/receipt'
 import { entrySchema, type Item } from '../../../src/domain/types'
@@ -72,7 +74,12 @@ const DRAFT: StoredDraft = {
   id: 'r9',
 }
 
-function data(stored: BackupData['stored']): BackupData {
+type Stored = BackupData['stored']
+function data(
+  docs: Omit<Stored, 'settings'>,
+  settings: Stored['settings'] = DEFAULT_SETTINGS,
+): BackupData {
+  const stored = { ...docs, settings }
   const p = project({ items: stored.items, entries: stored.entries, drafts: stored.drafts })
   return {
     items: p.items,
@@ -120,6 +127,41 @@ describe('readBackup', () => {
 
   it('reads back drafts', async () => {
     expect((await read()).drafts.map((d) => [d.id, d.kind])).toEqual([['r9', 'receipt']])
+  })
+
+  it('reads back the settings, so rows already pasted into Excel are not offered again', async () => {
+    const docs = { items: ITEMS, entries: [RECEIPT], drafts: [] }
+    const at = Date.UTC(2026, 9, 12)
+    const back = await read(
+      data(docs, {
+        ...DEFAULT_SETTINGS,
+        coverageMonths: 2,
+        lastLedgerExportedIds: ['r1-L1'],
+        lastLedgerExportAt: ts(at),
+        workbookImport: { importedAt: ts(at), movementCount: 232, fileName: 'a.xlsx' },
+      }),
+    )
+    expect(back.errors).toEqual([])
+    expect(back.settings).toEqual({
+      coverageMonths: 2,
+      defaultReorder: 5,
+      lastLedgerExportedIds: ['r1-L1'],
+      lastLedgerExportAtMs: at,
+      workbookImport: { importedAtMs: at, movementCount: 232, fileName: 'a.xlsx' },
+    })
+    const { movements } = data(docs)
+    expect(selectExportable(movements, [])).toHaveLength(1)
+    expect(selectExportable(movements, back.settings?.lastLedgerExportedIds ?? [])).toEqual([])
+  })
+
+  it('still reads a backup made before settings were kept', async () => {
+    const back = await read(FULL, (book) => {
+      const sheet = book.getWorksheet(DATA_SHEET)!
+      sheet.spliceRows(sheet.rowCount, 1)
+    })
+    expect(back.errors).toEqual([])
+    expect(back.settings).toBeNull()
+    expect(back.entries).toHaveLength(2)
   })
 
   it('splits a long entry over several rows and joins it back', async () => {

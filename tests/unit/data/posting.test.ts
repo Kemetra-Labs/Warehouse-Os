@@ -43,7 +43,7 @@ describe('postReceiptEntry', () => {
   })
 
   it('sends one receipt entry, under the draft id, with the barcodes it teaches', async () => {
-    const draft = draftWith([goodLine(1, ITEM_A, { scannedGtin: '6221234567890' })])
+    const draft = draftWith([goodLine(1, ITEM_A, { scannedGtin: '6221234567891' })])
     const result = await postReceiptEntry({ ...AUTHOR, id: 'r1', draft, items, existing: [] }, deps)
     if (!result.ok) throw new Error('expected ok')
     expect(await result.committed).toBe('acked')
@@ -52,7 +52,7 @@ describe('postReceiptEntry', () => {
       id: 'r1',
       label: 'استلام إذن 19808953',
       entry: { kind: 'receipt', createdBy: 'owner', deviceId: 'dev' },
-      gtinLinks: [{ code: ITEM_A.code, addGtins: ['6221234567890'] }],
+      gtinLinks: [{ code: ITEM_A.code, addGtins: ['6221234567891'] }],
     })
     expect(sent[0]?.entry.movements.map((m) => m.id)).toEqual(['r1-L1'])
   })

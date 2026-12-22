@@ -1,7 +1,7 @@
 import ExcelJS from 'exceljs'
 import { toMillis } from '../domain/dates'
 import type { MovementRow, StoredDraft, StoredEntry } from '../domain/entry'
-import type { IssueBatch, Item, Receipt } from '../domain/types'
+import type { IssueBatch, Item, Receipt, Settings } from '../domain/types'
 import { workbookBytes, type XlsxFile } from './bytes'
 import { PAGE_SETUP, withArial } from './sheetSetup'
 
@@ -288,6 +288,7 @@ export interface BackupData {
     readonly items: readonly Item[]
     readonly entries: readonly StoredEntry[]
     readonly drafts: readonly StoredDraft[]
+    readonly settings: Settings
   }
 }
 
@@ -301,6 +302,26 @@ function dataRows(type: string, id: string, value: unknown): DataRow[] {
     rows.push([type, id, part, json.slice(i, i + DATA_PART_CHARS)])
   }
   return rows
+}
+
+/**
+ * The settings a restored database cannot work without: what was imported and which ledger rows
+ * were already pasted into the workbook (or they would be offered, and counted, twice). The last
+ * backup time stays out: a restored database has no backup of its own yet.
+ */
+function settingsJson(s: Settings, ms: (ts: unknown) => number | null) {
+  const imported = s.workbookImport
+  return {
+    coverageMonths: s.coverageMonths,
+    defaultReorder: s.defaultReorder,
+    lastLedgerExportedIds: s.lastLedgerExportedIds,
+    lastLedgerExportAtMs: ms(s.lastLedgerExportAt),
+    workbookImport: imported && {
+      importedAtMs: ms(imported.importedAt) ?? 0,
+      movementCount: imported.movementCount,
+      fileName: imported.fileName,
+    },
+  }
 }
 
 function storedRows(stored: BackupData['stored']): DataRow[] {
@@ -322,6 +343,7 @@ function storedRows(stored: BackupData['stored']): DataRow[] {
       }),
     ),
     ...stored.drafts.flatMap((draft) => dataRows('draft', draft.id, draft)),
+    ...dataRows('settings', 'app', settingsJson(stored.settings, ms)),
   ]
 }
 
@@ -356,7 +378,7 @@ function addSheet<T>(
 
 /**
  * FR-062: three readable sheets (every field, plain values, no formulas), and the exact data a
- * restore reads (every item, entry and draft, with their times).
+ * restore reads (every item, entry and draft, with their times, and the settings).
  */
 export function buildBackupWorkbook(data: BackupData): ExcelJS.Workbook {
   const workbook = new ExcelJS.Workbook()

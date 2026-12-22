@@ -14,6 +14,9 @@ import { saveUnsentExport } from './saveUnsentExport'
 import styles from './Unsent.module.css'
 
 const REJECTED = 'السيرفر رفض المستند ده. كل بياناته محفوظة هنا.'
+const CONFLICT =
+  'المستند ده اتعتمد من جهاز تاني بأرقام مختلفة. اللي على السيرفر هو المحسوب، واللي هنا ما اتحسبش. راجع الفرق، ولو محتاج سجّل تسوية.'
+const REVIEWED = 'راجعته قبل كده. ما اتحسبش في الأرصدة، وبياناته محفوظة هنا للرجوع ليها.'
 const WAITING = 'مستنية النت. هتتبعت لوحدها أول ما يرجع.'
 const UNREADABLE = 'المستند ده بياناته تالفة وما ينفعش يتبعت تاني. صدّره لإكسيل.'
 const WRITES_REFUSED =
@@ -65,16 +68,29 @@ function Lines({ view }: { readonly view: UnsentView }) {
   )
 }
 
-interface CardProps {
+export interface CardProps {
   /** The first refused document: its retry is the screen's one reversed button. */
   readonly primary: boolean
   readonly view: UnsentView
   readonly note: string | null
   readonly onRetry: (id: string) => void
+  readonly onReviewed: (id: string) => void
   readonly onExport: (view: UnsentView) => void
 }
 
-function Card({ primary, view, note, onRetry, onExport }: CardProps) {
+const CHIPS: Readonly<Record<UnsentView['status'], { label: string; glyph: string }>> = {
+  failed: { label: 'فشل الإرسال', glyph: 'M3 3l6 6M9 3l-6 6' },
+  pending: { label: 'مستنية النت', glyph: 'M6 3v3.5l2 1.5' },
+  reviewed: { label: 'اتراجع', glyph: 'M2.5 6.5l2.5 2.5 4.5-5.5' },
+}
+
+function messageOf(view: UnsentView): string {
+  if (view.status === 'pending') return WAITING
+  if (view.status === 'reviewed') return REVIEWED
+  return view.conflict ? CONFLICT : REJECTED
+}
+
+export function Card({ primary, view, note, onRetry, onReviewed, onExport }: CardProps) {
   const failed = view.status === 'failed'
   return (
     <article
@@ -92,12 +108,12 @@ function Card({ primary, view, note, onRetry, onExport }: CardProps) {
         </div>
         <span className={styles.chip}>
           <svg viewBox="0 0 12 12" aria-hidden="true" focusable="false">
-            <path d={failed ? 'M3 3l6 6M9 3l-6 6' : 'M6 3v3.5l2 1.5'} />
+            <path d={CHIPS[view.status].glyph} />
           </svg>
-          {failed ? 'فشل الإرسال' : 'مستنية النت'}
+          {CHIPS[view.status].label}
         </span>
       </header>
-      <p className={failed ? styles.reason : styles.muted}>{failed ? REJECTED : WAITING}</p>
+      <p className={failed ? styles.reason : styles.muted}>{messageOf(view)}</p>
       {note ? (
         <p className={styles.reason} role="alert">
           {note}
@@ -113,9 +129,14 @@ function Card({ primary, view, note, onRetry, onExport }: CardProps) {
         <Lines view={view} />
       </details>
       <div className={styles.actions}>
-        {failed ? (
+        {failed && !view.conflict ? (
           <Button variant={primary ? 'primary' : 'secondary'} onClick={() => onRetry(view.id)}>
             إعادة المحاولة
+          </Button>
+        ) : null}
+        {failed && view.conflict ? (
+          <Button variant={primary ? 'primary' : 'secondary'} onClick={() => onReviewed(view.id)}>
+            تمام، راجعت
           </Button>
         ) : null}
         <Button onClick={() => onExport(view)}>تصدير لإكسيل</Button>
@@ -190,6 +211,11 @@ export default function Unsent() {
       .catch(unreadable)
   }
 
+  const reviewed = (id: string): void => {
+    outbox.markReviewed(id).catch(() => undefined) // It stays failed, with the button.
+  }
+
+  const open = views.filter((v) => v.status !== 'reviewed')
   const download = (picked: readonly UnsentView[]): void => {
     setExportError(false)
     saveUnsentExport(picked, cairoToday()).catch(() => setExportError(true))
@@ -212,9 +238,11 @@ export default function Unsent() {
       ) : null}
       {/* Unreadable stored documents are a problem too: they come first, and "all sent" waits. */}
       <UnreadableDocs docs={invalidDocs} />
-      {loaded && views.length === 0 && invalidDocs.length === 0 ? (
+      {loaded && open.length === 0 && invalidDocs.length === 0 ? (
         <p className={styles.ok} role="status">
-          مفيش حاجة متعلّقة. كل المستندات اتبعتت.
+          {views.length === 0
+            ? 'مفيش حاجة متعلّقة. كل المستندات اتبعتت.'
+            : 'مفيش حاجة متعلّقة. المستندات اللي تحت راجعتها وما اتبعتتش.'}
         </p>
       ) : null}
       <ul className={styles.list} aria-label="المستندات اللي ما اتبعتتش">
@@ -225,6 +253,7 @@ export default function Unsent() {
               view={v}
               note={notes[v.id] ?? null}
               onRetry={retry}
+              onReviewed={reviewed}
               onExport={(picked) => download([picked])}
             />
           </li>

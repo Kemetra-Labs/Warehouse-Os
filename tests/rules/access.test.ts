@@ -200,6 +200,26 @@ describe('settings', () => {
     await assertFails(deleteDoc(doc(db, 'settings/app')))
   })
 
+  it('a restore can put the import mark and the pasted rows into a fresh database', async () => {
+    const db = ownerDb(env)
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await deleteDoc(doc(ctx.firestore(), 'settings/app'))
+    })
+    await assertSucceeds(
+      setDoc(
+        doc(db, 'settings/app'),
+        {
+          coverageMonths: 2,
+          defaultReorder: 7,
+          lastLedgerExportAt: new Date(0),
+          workbookImport: { importedAt: new Date(0), movementCount: 232, fileName: 'a.xlsx' },
+          lastLedgerExportedIds: arrayUnion('r1-L1', 'r2-L1'),
+        },
+        { merge: true },
+      ),
+    )
+  })
+
   it('owner can record exported ledger ids and the backup time (no rules change needed)', async () => {
     const db = ownerDb(env)
     // The first export of a fresh project: settings/app may not exist yet.

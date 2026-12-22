@@ -6,6 +6,7 @@ import {
   type ExistingReceipt,
   type ReceiptDraft,
 } from '../../domain/receipt'
+import { normalizeDigits } from '../../domain/search'
 import { Bdi } from '../components/Bdi'
 import { BottomSheet } from '../components/BottomSheet'
 import { Button } from '../components/Button'
@@ -75,8 +76,8 @@ function applyValues(draft: ReceiptDraft, v: FormValues): ReceiptDraft {
   return {
     ...draft,
     supplier: v.supplier.trim(),
-    deliveryNo: v.deliveryNo.trim(),
-    invoiceNo: v.invoiceNo.trim(),
+    deliveryNo: normalizeDigits(v.deliveryNo).trim(),
+    invoiceNo: normalizeDigits(v.invoiceNo).trim(),
     invoiceDate: orNull(v.invoiceDate),
     supplyRequestNo: orNull(v.supplyRequestNo),
     supplyOrderNo: orNull(v.supplyOrderNo),

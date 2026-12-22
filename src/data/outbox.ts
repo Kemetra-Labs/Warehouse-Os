@@ -3,7 +3,8 @@
  * check is injected, so this module is testable with fake-indexeddb.
  */
 
-export type OutboxStatus = 'pending' | 'failed'
+/** `reviewed`: a failed entry a person has dealt with. Kept to look at, no longer counted. */
+export type OutboxStatus = 'pending' | 'failed' | 'reviewed'
 
 export interface OutboxEntry {
   readonly id: string
@@ -29,6 +30,8 @@ export interface Outbox {
   put(entry: NewOutboxEntry): Promise<void>
   markAcked(id: string): Promise<void>
   markFailed(id: string, error: string): Promise<void>
+  /** Failed -> reviewed: the payload stays. Any other status is left alone. */
+  markReviewed(id: string): Promise<void>
   list(): Promise<OutboxEntry[]>
   reconcile(id: string, checkServer: ServerCheck, error?: string): Promise<ReconcileResult>
   subscribe(listener: () => void): () => void
@@ -98,6 +101,13 @@ export function createOutbox(options: OutboxOptions = {}): Outbox {
     notify()
   }
 
+  const markReviewed = async (id: string): Promise<void> => {
+    const current = await get(id)
+    if (current?.status !== 'failed') return
+    await write({ ...current, status: 'reviewed' })
+    notify()
+  }
+
   const markAcked = async (id: string): Promise<void> => {
     await requestToPromise((await store('readwrite')).delete(id))
     notify()
@@ -110,6 +120,7 @@ export function createOutbox(options: OutboxOptions = {}): Outbox {
     },
     markAcked,
     markFailed,
+    markReviewed,
     async list() {
       const all = (await requestToPromise((await store('readonly')).getAll())) as OutboxEntry[]
       return [...all].sort((a, b) => a.createdAt - b.createdAt)

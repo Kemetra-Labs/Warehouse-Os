@@ -7,7 +7,7 @@ import styles from './Scanner.module.css'
 import type { ScanCode, ScanFeedback, ScanSession, ScanSource } from './types'
 
 export interface ScannerProps {
-  /** Called once per counted code. The answer drives the outline: tick for known, cross for unknown. */
+  /** Called once per counted code. The answer drives the outline: tick for known, cross for unknown, mark for not counted. */
   readonly onCode: (code: ScanCode) => ScanFeedback
   /** The camera and detector. Tests pass a fake; the default is the real camera. */
   readonly source?: ScanSource
@@ -23,10 +23,12 @@ const OUTLINE_MS = 700
 const GLYPHS: Readonly<Record<ScanFeedback, string>> = {
   known: 'M4.5 9.5l3 2.8L13.5 6',
   unknown: 'M5.5 5.5l7 7M12.5 5.5l-7 7',
+  blocked: 'M9 4v6M9 13v.5',
 }
 const LABELS: Readonly<Record<ScanFeedback, string>> = {
   known: 'اتقرا',
   unknown: 'الباركود مش معروف',
+  blocked: 'ما اتحسبش. كمّل السطر المفتوح',
 }
 
 /** The button's name says what a tap does now. */
@@ -73,8 +75,10 @@ export function Scanner({
     let session: ScanSession | null = null
 
     const handle = (code: ScanCode): void => {
-      if (pausedRef.current || !gate.accept(gateKey(code.rawValue))) return
+      const key = gateKey(code.rawValue)
+      if (pausedRef.current || !gate.accept(key)) return
       const kind = onCodeRef.current(code)
+      if (kind === 'blocked') gate.release(key)
       signal(kind)
       setFlash((prev) => ({ kind, id: (prev?.id ?? 0) + 1 }))
     }

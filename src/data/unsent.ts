@@ -4,7 +4,7 @@
  */
 import type { EntryKind } from '../domain/types'
 import type { OutboxEntry } from './outbox'
-import { payloadOf } from './post'
+import { CONFLICT_MESSAGE, payloadOf } from './post'
 
 export type UnsentKind = 'receipt' | 'issue' | 'cancel' | 'adjust' | 'unknown'
 
@@ -27,6 +27,8 @@ export interface UnsentView {
   readonly businessDate: string
   readonly status: OutboxEntry['status']
   readonly error: string | null
+  /** The server holds this document with other content: sending it again can never work. */
+  readonly conflict: boolean
   readonly createdAt: number
   readonly lines: readonly UnsentLine[]
 }
@@ -55,6 +57,7 @@ export function describeUnsent(row: OutboxEntry, nameOf: NameOf = (c) => c): Uns
     id: row.id,
     status: row.status,
     error: row.error,
+    conflict: row.error?.includes(CONFLICT_MESSAGE) ?? false,
     createdAt: row.createdAt,
   }
   const payload = payloadOf(row)
@@ -87,8 +90,9 @@ export function describeUnsent(row: OutboxEntry, nameOf: NameOf = (c) => c): Uns
   }
 }
 
-/** Failed entries first (they need a person), then the ones still waiting for the network. */
+/** Failed entries first (they need a person), then the ones still waiting, then the reviewed. */
+const RANK: Readonly<Record<UnsentView['status'], number>> = { failed: 0, pending: 1, reviewed: 2 }
+
 export function sortUnsent(views: readonly UnsentView[]): UnsentView[] {
-  const rank = (v: UnsentView): number => (v.status === 'failed' ? 0 : 1)
-  return [...views].sort((a, b) => rank(a) - rank(b) || a.createdAt - b.createdAt)
+  return [...views].sort((a, b) => RANK[a.status] - RANK[b.status] || a.createdAt - b.createdAt)
 }

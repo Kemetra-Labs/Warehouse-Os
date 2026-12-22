@@ -42,6 +42,19 @@ describe('outbox', () => {
     })
   })
 
+  it('a failed entry can be marked reviewed: the payload and the error stay', async () => {
+    await outbox.put(entry)
+    await outbox.markReviewed('issue-14')
+    expect((await outbox.list())[0]?.status).toBe('pending')
+    await outbox.markFailed('issue-14', 'conflict')
+    await outbox.markReviewed('issue-14')
+    expect((await outbox.list())[0]).toMatchObject({
+      status: 'reviewed',
+      error: 'conflict',
+      payload: { lines: 3 },
+    })
+  })
+
   it('ignores markFailed for an unknown id', async () => {
     await outbox.markFailed('nope', 'x')
     expect(await outbox.list()).toEqual([])

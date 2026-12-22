@@ -1,8 +1,9 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { DEFAULT_SETTINGS } from '../../../src/data/convert'
 import type { PlannedOp } from '../../../src/data/importWriter'
-import type { RestoreStore } from '../../../src/data/restoreWriter'
+import type { RestoreStore, SettingsPatch } from '../../../src/data/restoreWriter'
 import { project, type StoredEntry } from '../../../src/domain/entry'
 import { entrySchema } from '../../../src/domain/types'
 import { backupFile, type BackupData } from '../../../src/excel/backup'
@@ -36,10 +37,12 @@ const entryOf = (id: string, over: Record<string, unknown>): StoredEntry => {
   }
 }
 
+const SETTINGS = { ...DEFAULT_SETTINGS, lastLedgerExportedIds: ['r1-L1'] }
+
 function dataOf(entries: StoredEntry[]): BackupData {
   const items = [item('SCR-01', { page: 1 }), item('SCR-02', { page: 2, gtins: [] })]
   const p = project({ items, entries, drafts: [] })
-  return { ...p, stored: { items, entries, drafts: [] } }
+  return { ...p, stored: { items, entries, drafts: [], settings: SETTINGS } }
 }
 
 const DATA = dataOf([entryOf('r1', {})])
@@ -47,15 +50,26 @@ const DATA = dataOf([entryOf('r1', {})])
 let host: HTMLDivElement
 let root: Root
 let committed: (readonly PlannedOp[])[]
+let merged: SettingsPatch[]
 
-function makeStore(existing: { items?: string[]; entries?: string[] } = {}): RestoreStore {
+function makeStore(
+  existing: { items?: string[]; entries?: string[]; settings?: boolean } = {},
+): RestoreStore {
   return {
     existing: () =>
       Promise.resolve({
         itemCodes: new Set(existing.items ?? []),
         entryIds: new Set(existing.entries ?? []),
         draftIds: new Set<string>(),
+        settings: {
+          fields: new Set(existing.settings ? ['coverageMonths', 'defaultReorder'] : []),
+          exportedIds: new Set(existing.settings ? ['r1-L1'] : []),
+        },
       }),
+    mergeSettings: (patch) => {
+      merged.push(patch)
+      return Promise.resolve()
+    },
     commit: (ops) => {
       committed.push(ops)
       return Promise.resolve()
@@ -82,6 +96,7 @@ async function pick(bytes: Uint8Array | ArrayBuffer): Promise<void> {
 
 beforeEach(() => {
   committed = []
+  merged = []
   host = document.createElement('div')
   document.body.append(host)
   root = createRoot(host)
@@ -110,10 +125,11 @@ describe('RestoreBackup', () => {
     const ops = committed.flat()
     expect(ops.map((o) => o.id)).toEqual(['SCR-01', 'SCR-02', 'r1'])
     expect(ops.find((o) => o.id === 'r1')?.data).toMatchObject({ createdBy: 'owner-uid' })
+    expect(merged).toEqual([expect.objectContaining({ addExportedIds: ['r1-L1'] })])
   })
 
   it('leaves what already exists alone, and offers nothing when everything is there', async () => {
-    await mount(makeStore({ items: ['SCR-01', 'SCR-02'], entries: ['r1'] }))
+    await mount(makeStore({ items: ['SCR-01', 'SCR-02'], entries: ['r1'], settings: true }))
     await pick((await backupFile(DATA, '2026-10-12')).bytes)
     expect(host.querySelector('[data-testid="restore-summary"]')?.textContent).toContain(
       'موجود قبل كده: 2',

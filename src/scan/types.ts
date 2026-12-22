@@ -25,5 +25,8 @@ export interface ScanSource {
   start(video: HTMLVideoElement, onCode: (code: ScanCode) => void): Promise<ScanSession>
 }
 
-/** What the screen says about a code: drives the green tick or the red cross. */
-export type ScanFeedback = 'known' | 'unknown'
+/**
+ * What the screen says about a code: drives the green tick or the red cross. `blocked`: the code
+ * was read but not used (something else must be finished first), so it can be scanned again.
+ */
+export type ScanFeedback = 'known' | 'unknown' | 'blocked'

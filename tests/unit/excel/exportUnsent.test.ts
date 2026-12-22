@@ -12,6 +12,7 @@ const issue: UnsentView = {
   businessDate: '2026-10-12',
   status: 'failed',
   error: 'permission-denied: no',
+  conflict: false,
   createdAt: 1,
   lines: [
     {

@@ -58,6 +58,7 @@ export function RestoreBackup({ makeStore = createRestoreStore }: RestoreBackupP
         items: read.items,
         entries: read.entries,
         drafts: read.drafts,
+        settings: read.settings,
         ctx: { uid },
       })
       setStage({ kind: 'ready', read, summary })
@@ -77,6 +78,7 @@ export function RestoreBackup({ makeStore = createRestoreStore }: RestoreBackupP
         items: read.items,
         entries: read.entries,
         drafts: read.drafts,
+        settings: read.settings,
         ctx: { uid },
         onProgress: (p) => setStage({ kind: 'writing', done: p.doneOps, total: p.totalOps }),
       })
@@ -89,7 +91,9 @@ export function RestoreBackup({ makeStore = createRestoreStore }: RestoreBackupP
 
   const ready = stage.kind === 'ready' ? stage : null
   const nothing =
-    ready !== null && ready.summary.itemsToWrite + ready.summary.movementsToWrite === 0
+    ready !== null &&
+    ready.summary.itemsToWrite + ready.summary.movementsToWrite === 0 &&
+    ready.summary.settings === null
 
   return (
     <section className={styles.card} aria-labelledby="restore-title">
@@ -98,7 +102,8 @@ export function RestoreBackup({ makeStore = createRestoreStore }: RestoreBackupP
       </h2>
       <p className={styles.note}>
         اختار ملف النسخة الاحتياطية (.xlsx). بتتستعاد الأصناف والمستندات بحركاتها ومواعيدها،
-        والمسودات. اللي موجود فعلًا في البرنامج بيتساب زي ما هو، فمفيش حاجة بتتكرر أو بتتمسح.
+        والمسودات، والإعدادات وسجل السطور اللي اتلصقت في الإكسيل. اللي موجود فعلًا في البرنامج
+        بيتساب زي ما هو، فمفيش حاجة بتتكرر أو بتتمسح.
       </p>
       <label className={`${shared.pick} ${busy ? shared.disabled : ''}`}>
         اختار ملف النسخة الاحتياطية
@@ -140,7 +145,14 @@ export function RestoreBackup({ makeStore = createRestoreStore }: RestoreBackupP
               حركات هتتضاف: <b>{ready.summary.movementsToWrite}</b> (موجود قبل كده:{' '}
               {ready.summary.movementsSkipped})
             </li>
+            {ready.summary.settings ? <li>الإعدادات وسجل اللصق في الإكسيل هيرجعوا.</li> : null}
           </ul>
+          {ready.read.settings === null ? (
+            <p className={styles.warning} role="alert">
+              النسخة دي قديمة ومفيهاش سجل السطور اللي اتلصقت في الإكسيل. بعد الاستعادة، السطور دي
+              هتظهر تاني في التصدير. راجعها قبل ما تلصق عشان ما تتكررش.
+            </p>
+          ) : null}
           <div className={styles.actions}>
             <Button
               variant="secondary"

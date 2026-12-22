@@ -144,15 +144,15 @@ describe('ReceiptReview: اعتماد is disabled until the review is valid', ()
   })
 
   it('an unknown GTIN blocks, and the resolver links it to the chosen item', async () => {
-    const line = { ...unresolvedLine(1, '6221234567893', {}), invoicedQty: 1, countedQty: 1 }
+    const line = { ...unresolvedLine(1, '6221234567891', {}), invoicedQty: 1, countedQty: 1 }
     await mount(draftWith([line]))
-    expect(host.textContent).toContain('6221234567893')
+    expect(host.textContent).toContain('6221234567891')
     expect(post()?.disabled).toBe(true)
     click(buttonByText(host, 'اختار الصنف'))
     const dialog = host.querySelector('[role="dialog"]')!
     type(dialog.querySelector('input'), 'باء')
     click(buttonByText(dialog, 'صنف تجريبي باء'))
-    expect(latest.lines[0]).toMatchObject({ itemCode: 'AAA-02', scannedGtin: '6221234567893' })
+    expect(latest.lines[0]).toMatchObject({ itemCode: 'AAA-02', scannedGtin: '6221234567891' })
     expect(post()?.disabled).toBe(false)
   })
 
@@ -197,6 +197,40 @@ describe('ReceiptReview: GTIN warnings come before posting (FR-033)', () => {
   it('a GTIN held by another item is warned about and must be acknowledged', async () => {
     await mount(draftWith([line()]), { items: [...ITEMS, held] })
     expect(host.textContent).toContain('مربوط بصنف تاني')
+    expect(post()?.disabled).toBe(true)
+    click(host.querySelector('input[type="checkbox"]'))
+    expect(post()?.disabled).toBe(false)
+  })
+})
+
+describe('ReceiptReview: a price of zero', () => {
+  it('is warned about and must be acknowledged before posting', async () => {
+    await mount(draftWith([goodLine(1, ITEM_A, { priceMinor: 0 })]))
+    expect(host.textContent).toContain('السعر صفر')
+    expect(post()?.disabled).toBe(true)
+    click(host.querySelector('input[type="checkbox"]'))
+    expect(post()?.disabled).toBe(false)
+  })
+})
+
+describe('ReceiptReview: accepting the warnings', () => {
+  it('a warning that appears after the tick has to be accepted too', async () => {
+    const unknown = {
+      ...unresolvedLine(2, '6221234567891', {}),
+      invoicedQty: 1,
+      countedQty: 1,
+    }
+    const free = item('AAA-09', { nameAr: 'صنف من غير سعر', priceMinor: 0 })
+    await mount(draftWith([goodLine(1, ITEM_A, { priceMinor: 0 }), unknown]), {
+      items: [...ITEMS, free],
+    })
+    click(host.querySelector('input[type="checkbox"]'))
+    click(buttonByText(host, 'اختار الصنف'))
+    const dialog = host.querySelector('[role="dialog"]')!
+    type(dialog.querySelector('input'), 'من غير سعر')
+    click(buttonByText(dialog, 'صنف من غير سعر'))
+    expect(latest.lines[1]).toMatchObject({ itemCode: 'AAA-09', priceMinor: 0 })
+    expect(host.querySelector<HTMLInputElement>('input[type="checkbox"]')?.checked).toBe(false)
     expect(post()?.disabled).toBe(true)
     click(host.querySelector('input[type="checkbox"]'))
     expect(post()?.disabled).toBe(false)

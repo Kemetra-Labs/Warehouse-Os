@@ -136,7 +136,8 @@ export function ReceiptReview(props: ReceiptReviewProps) {
   const { draft, items, existing, selfId, today, sealed, onChange } = props
   const [phase, setPhase] = useState<Phase>({ kind: 'review' })
   const [errors, setErrors] = useState<readonly string[]>([])
-  const [ack, setAck] = useState(false)
+  /** The warnings the storekeeper accepted: a new or changed one has to be accepted again. */
+  const [ackedWarnings, setAckedWarnings] = useState<string | null>(null)
   const [confirming, setConfirming] = useState(false)
   const [reasonFor, setReasonFor] = useState<ReasonTarget | null>(null)
   const [resolveN, setResolveN] = useState<number | null>(null)
@@ -157,6 +158,9 @@ export function ReceiptReview(props: ReceiptReviewProps) {
     () => previewPost(draft, { today, existing, selfId, items }),
     [draft, today, existing, selfId, items],
   )
+
+  const warningsKey = JSON.stringify(warnings.map((w) => [w.kind, w.line, w.message]))
+  const ack = ackedWarnings === warningsKey
 
   const rows = buildReviewRows(draft.lines, items, {
     businessDate: draft.businessDate,
@@ -252,7 +256,11 @@ export function ReceiptReview(props: ReceiptReviewProps) {
                 ))}
               </ul>
               <label className={styles.ack}>
-                <input type="checkbox" checked={ack} onChange={(e) => setAck(e.target.checked)} />
+                <input
+                  type="checkbox"
+                  checked={ack}
+                  onChange={(e) => setAckedWarnings(e.target.checked ? warningsKey : null)}
+                />
                 فاهم التنبيهات وعايز أكمّل
               </label>
             </div>

@@ -1,3 +1,4 @@
+import { MIN_EXPIRY_YEAR } from './dates'
 import { toMinor } from './money'
 import { normalizeDigits } from './search'
 
@@ -14,13 +15,13 @@ function validDay(year: number, month: number, day: number): boolean {
 }
 
 function monthYear(month: number, year: number): ExpiryInput {
-  return month >= 1 && month <= 12
+  return year >= MIN_EXPIRY_YEAR && month >= 1 && month <= 12
     ? { kind: 'ok', value: `${year}-${pad(month)}` }
     : { kind: 'bad' }
 }
 
 function fullDay(year: number, month: number, day: number): ExpiryInput {
-  return validDay(year, month, day)
+  return year >= MIN_EXPIRY_YEAR && validDay(year, month, day)
     ? { kind: 'ok', value: `${year}-${pad(month)}-${pad(day)}` }
     : { kind: 'bad' }
 }

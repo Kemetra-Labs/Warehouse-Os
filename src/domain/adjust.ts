@@ -1,3 +1,4 @@
+import { expiryEndDay, isRealDay } from './dates'
 import { MOVEMENT_TYPES, type NewMovement } from './types'
 
 /** A return (مرتجع, adds stock back) or a signed adjustment (تسوية, up or down). */
@@ -32,8 +33,6 @@ export interface ManualProblem {
   readonly message: string
 }
 
-const DAY = /^\d{4}-\d{2}-\d{2}$/
-
 function qtyProblem(input: ManualInput): ManualProblem | null {
   if (!Number.isInteger(input.qty) || input.qty === 0) {
     return { code: 'qty', message: 'اكتب كمية صحيحة، مش صفر.' }
@@ -50,10 +49,13 @@ export function validateManual(input: ManualInput, today: string): ManualProblem
   const qty = qtyProblem(input)
   if (qty) out.push(qty)
   if (input.reason.trim() === '') out.push({ code: 'reason', message: 'اكتب السبب.' })
-  if (!DAY.test(input.businessDate)) {
+  if (!isRealDay(input.businessDate)) {
     out.push({ code: 'date', message: 'التاريخ مش صحيح.' })
   } else if (input.businessDate > today) {
     out.push({ code: 'date', message: 'التاريخ ما ينفعش يكون في المستقبل.' })
+  }
+  if (input.expiry !== null && expiryEndDay(input.expiry) === null) {
+    out.push({ code: 'date', message: 'تاريخ الصلاحية مش صحيح.' })
   }
   return out
 }

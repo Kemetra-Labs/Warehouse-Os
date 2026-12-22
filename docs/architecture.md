@@ -48,6 +48,7 @@ comes back, pending entries are checked and sent again.
 ## Backup
 
 The backup workbook has three readable sheets and a `بيانات الاستعادة` sheet holding every
-item, entry and draft as JSON (split over rows when long). A restore reads only that sheet,
-keeps each entry's first posting time in `originalPostedAt`, and writes cancels after their
-targets.
+item, entry and draft as JSON (split over rows when long), and the settings: the workbook import
+mark and the ledger rows already pasted into Excel. A restore reads only that sheet, keeps each
+entry's first posting time in `originalPostedAt`, writes cancels after their targets, and fills in
+only the settings the database lacks.

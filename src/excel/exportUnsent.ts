@@ -13,6 +13,7 @@ const KIND_LABELS: Readonly<Record<UnsentView['kind'], string>> = {
 const STATUS_LABELS: Readonly<Record<UnsentView['status'], string>> = {
   failed: 'فشل الإرسال',
   pending: 'مستنية النت',
+  reviewed: 'اتراجع',
 }
 
 const COLUMNS = [

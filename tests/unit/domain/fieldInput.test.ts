@@ -21,6 +21,12 @@ describe('parseExpiryInput', () => {
     expect(parseExpiryInput('31/02/2031')).toEqual({ kind: 'bad' })
   })
 
+  it('refuses a year before 2000: the app could not read it back', () => {
+    for (const text of ['01/0999', '15/03/1999', '0999-01']) {
+      expect(parseExpiryInput(text), text).toEqual({ kind: 'bad' })
+    }
+  })
+
   it('accepts Arabic-Indic digits', () => {
     expect(parseExpiryInput('٠٣/٢٠٣١')).toEqual({ kind: 'ok', value: '2031-03' })
   })

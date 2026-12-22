@@ -1,4 +1,4 @@
-import { cairoToday } from './dates'
+import { cairoToday, isRealDay } from './dates'
 import { linesNeedingReason, type StockView } from './issueStock'
 import { lineTotalMinor } from './money'
 import type { PlannedMovement } from './receipt'
@@ -68,7 +68,6 @@ export interface BatchTotals {
   readonly differenceMinor: number
 }
 
-const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
 const DIGITS = /^\d+$/
 
 export function newIssueDraft(number: number, businessDate: string = cairoToday()): IssueDraft {
@@ -132,12 +131,6 @@ export function coverage(draft: IssueDraft): CoverageRow[] {
   })
 }
 
-function validDay(value: string): boolean {
-  if (!DATE_PATTERN.test(value)) return false
-  const d = new Date(`${value}T00:00:00Z`)
-  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === value
-}
-
 const hasText = (value: string | null): boolean => value !== null && value.trim() !== ''
 
 function headerProblems(draft: IssueDraft, today: string): BatchProblem[] {
@@ -146,7 +139,7 @@ function headerProblems(draft: IssueDraft, today: string): BatchProblem[] {
   if (draft.permits.some((p) => !DIGITS.test(p))) {
     out.push({ code: 'bad-permit', message: 'أرقام الأذون لازم تكون أرقام بس' })
   }
-  if (!validDay(draft.businessDate)) {
+  if (!isRealDay(draft.businessDate)) {
     out.push({ code: 'bad-date', message: 'تاريخ الصرف مش صحيح' })
   } else if (draft.businessDate > today) {
     out.push({ code: 'future-date', message: 'تاريخ الصرف مينفعش يكون في المستقبل' })

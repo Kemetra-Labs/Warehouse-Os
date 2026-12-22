@@ -25,8 +25,8 @@ export interface EntryPayload {
 }
 
 /**
- * Resolves true when the server holds the entry with the same movements, false when it does not
- * hold it. Throws `EntryConflictError` when it holds it with other movements (another device
+ * Resolves true when the server holds the entry with the same content, false when it does not
+ * hold it. Throws `EntryConflictError` when it holds it with other content (another device
  * posted the same draft differently), and a transient error when the server cannot be reached.
  */
 export type EntryCheck = (payload: EntryPayload) => Promise<boolean>
@@ -41,9 +41,12 @@ export interface PostDeps {
 /** `acked`: the server confirmed. `cleared`: it already held it. `failed`: kept in the outbox. */
 export type PostOutcome = 'acked' | ReconcileResult
 
+/** Shown to the user, and kept in the outbox row's error: it is how the unsent screen knows. */
+export const CONFLICT_MESSAGE = 'المستند ده اتعتمد من جهاز تاني بمحتوى مختلف'
+
 export class EntryConflictError extends Error {
   constructor() {
-    super('المستند ده اتعتمد من جهاز تاني بمحتوى مختلف')
+    super(CONFLICT_MESSAGE)
     this.name = 'EntryConflictError'
   }
 }

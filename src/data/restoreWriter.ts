@@ -1,4 +1,4 @@
-import type { BackupDraft, BackupEntry, BackupItem } from '../excel/readBackup'
+import type { BackupDraft, BackupEntry, BackupItem, BackupSettings } from '../excel/readBackup'
 import { chunk, MAX_BATCH_OPS, type ImportProgress, type PlannedOp } from './importWriter'
 
 export interface RestoreContext {
@@ -14,18 +14,42 @@ export interface RestorePlan {
   readonly movementsToWrite: number
   readonly itemsSkipped: number
   readonly movementsSkipped: number
+  /** Written before the documents; null when there is nothing to add. */
+  readonly settings: SettingsPatch | null
+}
+
+/** What `settings/app` lacks, merged into it. The exported ids are added to the ones there. */
+export interface SettingsPatch {
+  readonly coverageMonths?: number
+  readonly defaultReorder?: number
+  readonly lastLedgerExportAt?: Date
+  readonly workbookImport?: {
+    readonly importedAt: Date
+    readonly movementCount: number
+    readonly fileName: string
+  }
+  readonly addExportedIds: readonly string[]
+}
+
+/** What the server's `settings/app` already holds. */
+export interface ExistingSettings {
+  /** The names of its fields that have a value. */
+  readonly fields: ReadonlySet<string>
+  readonly exportedIds: ReadonlySet<string>
 }
 
 export interface RestoreData {
   readonly items: readonly BackupItem[]
   readonly entries: readonly BackupEntry[]
   readonly drafts: readonly BackupDraft[]
+  readonly settings: BackupSettings | null
 }
 
 export interface Existing {
   readonly itemCodes: ReadonlySet<string>
   readonly entryIds: ReadonlySet<string>
   readonly draftIds: ReadonlySet<string>
+  readonly settings: ExistingSettings
 }
 
 export interface RestoreInput extends RestoreData {
@@ -36,6 +60,40 @@ export interface RestoreInput extends RestoreData {
 const ENTRIES_PER_BATCH = 5
 
 const asDate = (ms: number | null): Date | null => (ms !== null && ms > 0 ? new Date(ms) : null)
+
+/** Only what is missing: a setting the database already holds is never overwritten. */
+export function planSettings(
+  backup: BackupSettings | null,
+  existing: ExistingSettings,
+): SettingsPatch | null {
+  if (backup === null) return null
+  const lacks = (field: string): boolean => !existing.fields.has(field)
+  const exportedAt = asDate(backup.lastLedgerExportAtMs)
+  const imported = backup.workbookImport
+  const patch: SettingsPatch = {
+    ...(lacks('coverageMonths') ? { coverageMonths: backup.coverageMonths } : {}),
+    ...(lacks('defaultReorder') ? { defaultReorder: backup.defaultReorder } : {}),
+    ...(lacks('lastLedgerExportAt') && exportedAt ? { lastLedgerExportAt: exportedAt } : {}),
+    ...(lacks('workbookImport') && imported
+      ? {
+          workbookImport: {
+            importedAt: new Date(imported.importedAtMs),
+            movementCount: imported.movementCount,
+            fileName: imported.fileName,
+          },
+        }
+      : {}),
+    addExportedIds: backup.lastLedgerExportedIds.filter((id) => !existing.exportedIds.has(id)),
+  }
+  return Object.keys(patch).length === 1 && patch.addExportedIds.length === 0 ? null : patch
+}
+
+/** The patch without the fields that got a value since it was planned. */
+export function stillMissing(patch: SettingsPatch, fields: ReadonlySet<string>): SettingsPatch {
+  const { addExportedIds, ...values } = patch
+  const missing = Object.entries(values).filter(([name]) => !fields.has(name))
+  return { ...Object.fromEntries(missing), addExportedIds }
+}
 
 function itemOp(item: BackupItem): PlannedOp {
   const { priceSetAtMs, ...rest } = item
@@ -99,6 +157,7 @@ export function planRestore(input: RestoreInput): RestorePlan {
     movementsToWrite,
     itemsSkipped: items.length - itemOps.length,
     movementsSkipped: movementsInBackup - movementsToWrite,
+    settings: planSettings(input.settings, existing.settings),
   }
 }
 
@@ -106,6 +165,8 @@ export function planRestore(input: RestoreInput): RestorePlan {
 export interface RestoreStore {
   existing(): Promise<Existing>
   commit(ops: readonly PlannedOp[]): Promise<void>
+  /** Merges the patch into `settings/app`. */
+  mergeSettings(patch: SettingsPatch): Promise<void>
 }
 
 export type RestoreSummary = Omit<RestorePlan, 'batches'> & { readonly batchCount: number }
@@ -150,6 +211,8 @@ export async function runRestore(args: RunRestoreArgs): Promise<RestoreSummary> 
     const totalOps = batches.flat().reduce((sum, op) => sum + weight(op), 0)
     let doneOps = 0
     args.onProgress?.({ doneOps, totalOps })
+    // First: if the run stops halfway, rows pasted before are still never offered again.
+    if (counts.settings) await args.store.mergeSettings(counts.settings)
     for (const batch of batches) {
       await args.store.commit(batch)
       doneOps += batch.reduce((sum, op) => sum + weight(op), 0)

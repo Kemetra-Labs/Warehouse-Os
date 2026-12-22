@@ -10,13 +10,23 @@ export function cairoToday(now: Date = new Date()): string {
   return CAIRO_DAY.format(now)
 }
 
+/** True for a `YYYY-MM-DD` that is a real calendar day (`2026-02-30` is not). */
+export function isRealDay(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
+  const d = new Date(`${value}T00:00:00Z`)
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === value
+}
+
+/** An earlier expiry year is a typo (`01/0999`), whether typed, imported or already stored. */
+export const MIN_EXPIRY_YEAR = 2000
+
 /**
  * The last day an expiry covers: `YYYY-MM-DD` as is, `YYYY-MM` -> the last day of that month.
- * Null for a value that is not a date.
+ * Null for a value that is not a date, a day that does not exist, or a year before 2000.
  */
 export function expiryEndDay(expiry: string): string | null {
-  const full = /^(\d{4})-(\d{2})-(\d{2})$/.exec(expiry)
-  if (full) return expiry
+  if (Number(expiry.slice(0, 4)) < MIN_EXPIRY_YEAR) return null
+  if (isRealDay(expiry)) return expiry
   const month = /^(\d{4})-(\d{2})$/.exec(expiry)
   if (!month) return null
   const year = Number(month[1])
