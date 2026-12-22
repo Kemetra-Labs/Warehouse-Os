@@ -274,3 +274,29 @@ describe('suggestItems', () => {
     expect(suggestItems(many, 'abc', 0)).toEqual([])
   })
 })
+
+describe('searching by size', () => {
+  const sized = [
+    { code: 'SCR-01', page: 12, nameAr: 'مسمار غالق', size: '3.5 × 34', gtins: [] },
+    { code: 'PLA-01', page: 8, nameAr: 'شريحة للكعبرة', size: '4.5 × 12', gtins: [] },
+    { code: 'PLA-02', page: 9, nameAr: 'شريحة للكعبرة', size: '4.5 × 6', gtins: [] },
+  ]
+  const codes = (text: string): string[] => suggestItems(sized, text).map((i) => i.code)
+
+  it('finds a size alone, written either way, and with the name', () => {
+    expect(codes('4.5')).toEqual(['PLA-01', 'PLA-02'])
+    expect(codes('4,5x12')).toEqual(['PLA-01'])
+    expect(codes('كعبرة 4.5*6')).toEqual(['PLA-02'])
+  })
+
+  it('a bare number is a page first, then a size', () => {
+    expect(codes('12')).toEqual(['SCR-01', 'PLA-01'])
+    expect(codes('34')).toEqual(['SCR-01'])
+    expect(codes('3')).toEqual([])
+  })
+
+  it('Enter on a bare number finds the size too, when no item is on that page', () => {
+    expect(resolve(sized, classify('34')).map((i) => i.code)).toEqual(['SCR-01'])
+    expect(resolve(sized, classify('12')).map((i) => i.code)).toEqual(['SCR-01'])
+  })
+})

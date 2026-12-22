@@ -6,6 +6,7 @@ import type { Item, ReceiptLine } from '../../domain/types'
 import { Bdi } from '../components/Bdi'
 import { Button } from '../components/Button'
 import type { CountRow } from '../components/CountTable'
+import { ItemName } from '../components/ItemName'
 import { ExpiredChip } from './LineFields'
 import styles from './ReceiptReview.module.css'
 
@@ -100,7 +101,7 @@ export function buildReviewRows(
     return {
       key: String(line.n),
       name: item ? (
-        item.nameAr
+        <ItemName item={item} />
       ) : (
         <>
           باركود <Bdi>{line.scannedGtin ?? '؟'}</Bdi> مش معروف

@@ -1,0 +1,130 @@
+/* The document on paper. On screen it is not there at all. */
+.paper {
+  display: none;
+}
+
+.early {
+  margin: 0;
+  color: var(--short-ink);
+  font-size: var(--text-sm);
+  font-weight: 700;
+}
+
+@page permit-wide {
+  size: A4 landscape;
+  margin: 10mm;
+}
+
+@page permit-tall {
+  size: A4 portrait;
+  margin: 10mm;
+}
+
+@media print {
+  /* The paper takes the screen's place. */
+  :has(> .paper) > :not(.paper) {
+    display: none;
+  }
+
+  /* The room kept on screen for the fixed button: on paper it made an empty last page. */
+  :has(> .paper):has(> .paper) {
+    padding: 0;
+  }
+
+  .paper {
+    display: block;
+    font-size: 12px;
+  }
+
+  .wide {
+    page: permit-wide;
+  }
+
+  .tall {
+    page: permit-tall;
+  }
+
+  .paper p {
+    margin: 0;
+  }
+
+  .official {
+    font-weight: 700;
+    line-height: 1.5;
+  }
+
+  .paper .title {
+    margin-block: 4mm;
+    font-size: 20px;
+    font-weight: 800;
+    text-align: center;
+  }
+
+  .info {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1mm 8mm;
+    margin-block-end: 3mm;
+    font-weight: 700;
+  }
+
+  .table {
+    inline-size: 100%;
+    border-collapse: collapse;
+  }
+
+  .table th,
+  .table td {
+    padding: 1mm 1.5mm;
+    border: 1px solid #444444;
+    text-align: center;
+  }
+
+  /* A price or a code never breaks in two; names and notes take what is left. */
+  .table td {
+    white-space: nowrap;
+  }
+
+  /* A heading breaks between words only. */
+  .table th {
+    overflow-wrap: normal;
+  }
+
+  .table thead {
+    display: table-header-group;
+  }
+
+  .table tr {
+    break-inside: avoid;
+  }
+
+  .table .text {
+    white-space: normal;
+    text-align: start;
+  }
+
+  .totals {
+    break-inside: avoid;
+    font-weight: 800;
+  }
+
+  .signatures {
+    display: flex;
+    gap: 6mm;
+    margin-block-start: 6mm;
+    break-inside: avoid;
+  }
+
+  .paper .signatures p {
+    display: grid;
+    flex: 1;
+    gap: 4mm;
+    padding: 2mm;
+    border: 1px solid #444444;
+  }
+
+  .paper .stamp {
+    margin-block-start: 3mm;
+    color: var(--muted);
+  }
+}

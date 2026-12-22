@@ -1,6 +1,7 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import type { CancelAttempt } from '../../data/posting'
 import type { PostResult } from '../../data/posting'
+import { countOf } from '../../domain/arabicCount'
 import { formatDay } from '../../domain/fieldInput'
 import { formatMoney } from '../../domain/money'
 import {
@@ -19,9 +20,11 @@ import { ItemPickerSheet } from '../components/ItemPickerSheet'
 import { PrintButton } from '../components/PrintButton'
 import { ReasonSheet } from '../components/ReasonSheet'
 import { Seal, type SealVariant } from '../components/Seal'
+import { TaskBar } from '../components/TaskBar'
 import { postedHaptic } from '../haptics'
 import { ReceiveConfirmSheet } from './receive/ReceiveConfirmSheet'
-import { ReceiveTopBar } from './receive/ReceiveTopBar'
+import { PaperButton } from './PermitPaper'
+import { RECEIVE_STEPS, receiveTitle } from './receive/steps'
 import styles from './ReceiptReview.module.css'
 import { buildReviewRows, type ReasonField } from './reviewRows'
 
@@ -47,8 +50,10 @@ export interface ReceiptReviewProps {
   readonly onPost: () => Promise<PostResult>
   /** Cancels the posted receipt. Without it a posted receipt has no cancel action. */
   readonly onCancel?: (reason: string) => Promise<CancelAttempt>
-  /** Downloads the A4 print file of the posted (or cancelled) receipt. */
+  /** Downloads the posted (or cancelled) receipt as an Excel file. */
   readonly onPrint?: () => Promise<void>
+  /** The posted receipt as it prints, or null while it is still loading. Without it: no printing. */
+  readonly paper?: ReactNode
   /** Shown after posting: leave the receipt for the home screen. */
   readonly onFinish?: () => void
   /** Shown after posting: start another receipt. */
@@ -209,11 +214,15 @@ export function ReceiptReview(props: ReceiptReviewProps) {
 
   return (
     <section data-column="work" className={styles.screen} aria-labelledby="receive-title">
-      <ReceiveTopBar
-        step={readOnly ? 3 : 2}
-        title={readOnly ? 'إذن استلام' : 'مراجعة الإذن'}
+      <TaskBar
+        titleId="receive-title"
+        title={receiveTitle(draft)}
+        sub={draft.supplier.trim()}
+        steps={RECEIVE_STEPS}
+        stepsLabel="خطوات الاستلام"
+        step={sealed !== null && !done && cancelledNow === null ? null : readOnly ? 3 : 2}
+        saved={!readOnly && !isBlankDraft(draft)}
         onExit={exit}
-        savedAsDraft={!readOnly && !isBlankDraft(draft)}
       />
       {readOnly || phase.kind === 'posting' ? null : (
         <button type="button" className={styles.back} onClick={props.onBack}>
@@ -232,6 +241,13 @@ export function ReceiptReview(props: ReceiptReviewProps) {
           <Seal variant={sealInfo.variant} date={formatDay(sealInfo.day)} docNumber={docNumber} />
         ) : null}
       </header>
+
+      {justPosted ? (
+        <p className={styles.done} role="status" data-testid="posted">
+          الإذن اتعتمد: {countOf(sum.lines, 'line')}، {countOf(sum.pieces, 'piece')}. لو النت مش
+          موجود هيتبعت أول ما يرجع.
+        </p>
+      ) : null}
 
       <CountTable
         caption="الفاتورة قصاد اللي اتعدّ"
@@ -303,7 +319,12 @@ export function ReceiptReview(props: ReceiptReviewProps) {
       {sealInfo?.variant === 'cancelled' ? (
         <CancelledNote noun={RECEIPT_NOUN} reason={sealInfo.reason ?? null} />
       ) : null}
-      {sealInfo && props.onPrint && !justPosted ? <PrintButton run={props.onPrint} /> : null}
+      {sealInfo && props.paper !== undefined && !justPosted ? (
+        <PaperButton ready={props.paper !== null} />
+      ) : null}
+      {sealInfo && props.onPrint ? (
+        <PrintButton run={props.onPrint} label="نزّل ملف إكسيل" />
+      ) : null}
       {canCancel && props.onCancel ? (
         <CancelAction
           noun={RECEIPT_NOUN}
@@ -315,19 +336,14 @@ export function ReceiptReview(props: ReceiptReviewProps) {
       ) : null}
 
       {justPosted ? (
-        <div className={styles.done} role="status" data-testid="posted">
-          <p>
-            الإذن اتعتمد: {sum.lines} سطور · {sum.pieces} قطعة. لو النت مش موجود هيتبعت أول ما يرجع.
-          </p>
-          {props.onPrint ? <PrintButton run={props.onPrint} label="اطبع إذن الاستلام" /> : null}
-          {props.onFinish ? <Button onClick={props.onFinish}>الرئيسية</Button> : null}
-        </div>
-      ) : null}
-      {justPosted && props.onNew ? (
         <div className={styles.actions}>
-          <Button variant="primary" size="main" onClick={props.onNew}>
-            استلام جديد
-          </Button>
+          {props.paper === undefined ? null : (
+            <PaperButton ready={props.paper !== null} variant="primary" size="main" />
+          )}
+          <div className={styles.after}>
+            {props.onNew ? <Button onClick={props.onNew}>استلام جديد</Button> : null}
+            {props.onFinish ? <Button onClick={props.onFinish}>الرئيسية</Button> : null}
+          </div>
         </div>
       ) : null}
 
@@ -348,6 +364,7 @@ export function ReceiptReview(props: ReceiptReviewProps) {
         onPick={pickItem}
         onClose={() => setResolveN(null)}
       />
+      {props.paper}
     </section>
   )
 }

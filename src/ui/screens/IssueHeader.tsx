@@ -6,14 +6,12 @@ import { addPermit, parsePermit, removePermit } from '../../domain/issueEdit'
 import { Bdi } from '../components/Bdi'
 import { Button } from '../components/Button'
 import { Glyph } from '../components/Glyph'
+import { TaskBarChip } from '../components/TaskBar'
 import styles from './IssueHeader.module.css'
 
 export interface IssueHeaderProps {
   readonly draft: IssueDraft
   readonly onChange: (draft: IssueDraft) => void
-  /** Open: the fields. Closed: one summary line with an edit button. */
-  readonly expanded: boolean
-  readonly onExpandedChange: (expanded: boolean) => void
   /** The permit number being typed. The screen holds it, so راجع and ✕ add it like تمام does. */
   readonly permitText: string
   readonly onPermitText: (text: string) => void
@@ -25,30 +23,28 @@ export interface IssueHeaderProps {
 
 const NOT_DIGITS = 'رقم الإذن لازم يكون أرقام بس'
 
-/** The permit numbers as chips, each with its own ✕ when they can still be removed. */
+/** The permit numbers as chips, each with its own ✕. */
 function PermitChips({
   permits,
   onRemove,
 }: {
   readonly permits: readonly string[]
-  readonly onRemove?: (permit: string) => void
+  readonly onRemove: (permit: string) => void
 }) {
   if (permits.length === 0) return null
   return (
     <ul className={styles.chips} aria-label="أرقام الأذون">
       {permits.map((p) => (
-        <li key={p} className={onRemove ? styles.chip : `${styles.chip} ${styles.still}`}>
+        <li key={p} className={styles.chip}>
           <Bdi>{p}</Bdi>
-          {onRemove ? (
-            <button
-              type="button"
-              className={styles.remove}
-              aria-label={`مسح الإذن ${p}`}
-              onClick={() => onRemove(p)}
-            >
-              <Glyph kind="cross" />
-            </button>
-          ) : null}
+          <button
+            type="button"
+            className={styles.remove}
+            aria-label={`مسح الإذن ${p}`}
+            onClick={() => onRemove(p)}
+          >
+            <Glyph kind="cross" />
+          </button>
         </li>
       ))}
     </ul>
@@ -135,52 +131,49 @@ function Fields({
   )
 }
 
-/**
- * Step 1, المندوب والأذون: the representative, the permit numbers (digits only, as chips) and the
- * date. Open, it is a short form; closed, one summary line with the chips and an edit button.
- */
+/** Step 1, المندوب والأذون: the representative, the permit numbers (digits only) and the date. */
 export function IssueHeader(props: IssueHeaderProps) {
-  const { draft, expanded, onExpandedChange } = props
   const titleId = useId()
-  const bodyId = useId()
-  const repMissing = draft.rep.trim() === ''
-
   return (
     <section className={styles.box} aria-labelledby={titleId} data-testid="batch-details">
-      <div className={styles.head}>
-        <h2 id={titleId} className={styles.title}>
-          المندوب والأذون
-        </h2>
-        {expanded ? null : (
-          <Button
-            aria-expanded={false}
-            aria-controls={bodyId}
-            onClick={() => onExpandedChange(true)}
-          >
-            تعديل
-          </Button>
-        )}
-      </div>
-      <div id={bodyId}>
-        {expanded ? (
-          <Fields {...props} />
-        ) : (
-          <div className={styles.summary}>
-            <p className={styles.line}>
-              {repMissing ? (
-                <span className={styles.missing}>من غير مندوب</span>
-              ) : (
-                <b>{draft.rep}</b>
-              )}
-              <span className={styles.meta}>
-                {' '}
-                · {draft.permits.length} إذن · {formatDay(draft.businessDate)}
-              </span>
-            </p>
-            <PermitChips permits={draft.permits} />
-          </div>
-        )}
-      </div>
+      <h2 id={titleId} className={styles.title}>
+        المندوب والأذون
+      </h2>
+      <Fields {...props} />
     </section>
+  )
+}
+
+/** What fits in the bar beside the name and the date; the rest are counted. */
+const SHOWN_PERMITS = 4
+
+/** The same details once closed: one line in the task bar, and tapping it opens the form. */
+export function IssueHeaderChip({
+  draft,
+  onEdit,
+}: {
+  readonly draft: IssueDraft
+  readonly onEdit: () => void
+}) {
+  const rep = draft.rep.trim()
+  return (
+    <div data-testid="batch-details">
+      <TaskBarChip onClick={onEdit}>
+        <span className={styles.sr}>تعديل: </span>
+        {rep === '' ? <span className={styles.missing}>من غير مندوب</span> : <b>{rep}</b>} ·{' '}
+        {draft.permits.length} إذن
+        {draft.permits.length > 0 ? (
+          <>
+            {' '}
+            (<Bdi>{draft.permits.slice(0, SHOWN_PERMITS).join(', ')}</Bdi>
+            {draft.permits.length > SHOWN_PERMITS
+              ? ` و${draft.permits.length - SHOWN_PERMITS} كمان`
+              : ''}
+            )
+          </>
+        ) : null}{' '}
+        · {formatDay(draft.businessDate)}
+      </TaskBarChip>
+    </div>
   )
 }

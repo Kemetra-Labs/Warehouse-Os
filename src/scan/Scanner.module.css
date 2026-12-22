@@ -43,7 +43,7 @@
   inset: 0;
   margin: auto;
   inline-size: min(210px, 70%);
-  block-size: 96px;
+  block-size: min(96px, 78%);
   border-radius: var(--radius-sm);
   box-shadow:
     0 0 0 2px var(--bone),
@@ -112,6 +112,30 @@
   stroke-width: 2.2;
   stroke-linecap: round;
   stroke-linejoin: round;
+}
+
+/* The strip: the words sit under the frame, and a result takes the whole strip. */
+[data-strip] .frame {
+  inset-block-end: 24px;
+  block-size: 52px;
+}
+
+[data-strip] .outline {
+  inset-block: var(--space-1);
+  gap: var(--space-2);
+  align-items: center;
+}
+
+[data-strip] .outline > span {
+  margin-block-start: 0;
+}
+
+[data-strip] .glyph {
+  position: static;
+}
+
+[data-strip] .outline ~ .hint {
+  display: none;
 }
 
 .live {

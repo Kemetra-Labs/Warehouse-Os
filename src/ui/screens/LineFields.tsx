@@ -13,6 +13,8 @@ import type { ReceiptLine } from '../../domain/types'
 import { ParsedField, type Parsed } from '../components/ParsedField'
 import styles from './LineCard.module.css'
 
+const FROM_BARCODE = 'من الباركود'
+
 export const asText = (value: string | null): string => value ?? ''
 
 const parseText = (text: string): Parsed<string | null> => ({
@@ -39,11 +41,13 @@ export interface LineFieldsProps {
   readonly businessDate: string
   readonly onChange: (patch: Partial<ReceiptLine>) => void
   /**
-   * `detail`: batch, expiry, price and manufacture date (the open line; its counts are the
-   * stepper, and its expired-batch reason is shown by the card). `all`: also both quantities and
-   * the reason box (editing a line that is already on the receipt).
+   * `batch`: batch and expiry only (the open line, whose card holds its counts, its price button
+   * and its expired-batch note). `price`: price and manufacture date (behind that button). `all`:
+   * everything, with both quantities and the note (a line already on the receipt).
    */
-  readonly scope: 'detail' | 'all'
+  readonly scope: 'batch' | 'price' | 'all'
+  /** `batch` only: which of the two still hold what the barcode gave. */
+  readonly scanned?: { readonly batch: boolean; readonly expiry: boolean }
 }
 
 export interface ExpiredReasonProps {
@@ -94,30 +98,43 @@ export function ExpiredReason({ line, businessDate, onChange }: ExpiredReasonPro
 }
 
 /** The typed fields of a receipt line, and the reason box when this card does not show it elsewhere. */
-export function LineFields({ line, businessDate, onChange, scope }: LineFieldsProps) {
+export function LineFields({ line, businessDate, onChange, scope, scanned }: LineFieldsProps) {
   const changed = priceChanged(line)
   return (
     <>
       <div className={styles.fields}>
-        <ParsedField
-          label="رقم التشغيلة"
-          dir="ltr"
-          value={line.batchNo}
-          format={asText}
-          parse={parseText}
-          onCommit={(batchNo) => onChange({ batchNo })}
-        />
-        <ParsedField
-          label="الصلاحية"
-          dir="ltr"
-          inputMode="numeric"
-          placeholder="MM/YYYY"
-          value={line.expiry}
-          format={(v) => formatExpiry(v)}
-          parse={parseExpiry}
-          onCommit={(expiry) => onChange({ expiry })}
-          hint={hasBadExpiry(line) ? 'التاريخ مش مفهوم' : undefined}
-        />
+        {scope === 'price' ? null : (
+          <>
+            <ParsedField
+              label="رقم التشغيلة"
+              dir="ltr"
+              value={line.batchNo}
+              format={asText}
+              parse={parseText}
+              onCommit={(batchNo) => onChange({ batchNo })}
+              hint={scanned?.batch ? FROM_BARCODE : undefined}
+            />
+            <div data-field="expiry">
+              <ParsedField
+                label="الصلاحية"
+                dir="ltr"
+                inputMode="numeric"
+                placeholder="MM/YYYY"
+                value={line.expiry}
+                format={(v) => formatExpiry(v)}
+                parse={parseExpiry}
+                onCommit={(expiry) => onChange({ expiry })}
+                hint={
+                  hasBadExpiry(line)
+                    ? 'التاريخ مش مفهوم'
+                    : scanned?.expiry
+                      ? FROM_BARCODE
+                      : undefined
+                }
+              />
+            </div>
+          </>
+        )}
         {scope === 'all' ? (
           <>
             <ParsedField
@@ -140,27 +157,31 @@ export function LineFields({ line, businessDate, onChange, scope }: LineFieldsPr
             />
           </>
         ) : null}
-        <ParsedField
-          label="السعر"
-          dir="ltr"
-          inputMode="decimal"
-          value={line.priceMinor}
-          format={formatPriceInput}
-          parse={parsePrice}
-          onCommit={(priceMinor) => onChange({ priceMinor })}
-          changed={changed}
-          hint={changed ? `كان ${formatMoney(line.prevPriceMinor)}` : undefined}
-        />
-        <ParsedField
-          label="تاريخ التصنيع (اختياري)"
-          dir="ltr"
-          inputMode="numeric"
-          placeholder="MM/YYYY"
-          value={line.mfgDate}
-          format={(v) => formatExpiry(v)}
-          parse={parseExpiry}
-          onCommit={(mfgDate) => onChange({ mfgDate })}
-        />
+        {scope === 'batch' ? null : (
+          <>
+            <ParsedField
+              label="السعر"
+              dir="ltr"
+              inputMode="decimal"
+              value={line.priceMinor}
+              format={formatPriceInput}
+              parse={parsePrice}
+              onCommit={(priceMinor) => onChange({ priceMinor })}
+              changed={changed}
+              hint={changed ? `كان ${formatMoney(line.prevPriceMinor)}` : undefined}
+            />
+            <ParsedField
+              label="تاريخ التصنيع (اختياري)"
+              dir="ltr"
+              inputMode="numeric"
+              placeholder="MM/YYYY"
+              value={line.mfgDate}
+              format={(v) => formatExpiry(v)}
+              parse={parseExpiry}
+              onCommit={(mfgDate) => onChange({ mfgDate })}
+            />
+          </>
+        )}
       </div>
       {scope === 'all' ? (
         <ExpiredReason line={line} businessDate={businessDate} onChange={onChange} />

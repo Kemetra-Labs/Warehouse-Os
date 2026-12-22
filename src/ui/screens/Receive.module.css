@@ -6,85 +6,49 @@
   padding-block-end: calc(var(--tap-main) + var(--space-5));
 }
 
-/*
- * Counting: the task bar, the header chip and the camera stay docked at the top while the list
- * scrolls under them. The camera takes about 45% of the screen. While a field in the list has
- * focus (the keyboard is up), the dock lets go so the field is not hidden behind the camera.
- */
-.dock {
-  position: sticky;
-  inset-block-start: 0;
-  z-index: 4;
-  display: grid;
-  gap: var(--space-2);
-  margin-inline: calc(-1 * var(--space-4));
-  padding: var(--space-2) var(--space-4);
-  background: var(--ground);
-}
-
-/* The header's sheet lives inside the dock: without this the fixed footer covers its save button. */
-.dock:has([role='dialog']) {
-  z-index: 50;
-}
-
-.counting:has(.list :focus) .dock {
-  position: static;
-}
-
+/* The camera as a strip: it still reads the whole picture. A tap gives it back its size. */
 .camera {
-  block-size: 42dvh;
+  position: relative;
+  block-size: 88px;
+}
+
+.camera[data-large] {
+  block-size: 38dvh;
   min-block-size: 190px;
 }
 
-/* A line is being filled in: the camera shrinks to a strip (it still reads), and the line's count
-   sits right under it instead of off the screen. */
-.counting[data-open] .camera {
-  block-size: 116px;
+.shrink {
+  position: absolute;
+  inset-block-end: var(--space-2);
+  inset-inline-start: var(--space-2);
+  min-inline-size: 64px;
+  min-block-size: var(--tap-min);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+  color: var(--bone);
+  font-family: inherit;
+  font-size: var(--text-read);
+  font-weight: 800;
+  cursor: pointer;
+}
+
+/* The matches need the room while typing: the camera folds away and comes back by itself. */
+.screen:has([role='listbox']) .camera {
+  block-size: 0;
   min-block-size: 0;
+  overflow: hidden;
 }
 
+/* Clear of the docked bar above and the fixed button below. */
 .openLine {
-  scroll-margin-block-start: 272px;
-}
-
-.counting[data-camera='off'] .openLine {
-  scroll-margin-block-start: 148px;
+  scroll-margin-block: 300px calc(var(--tap-main) + var(--space-6));
 }
 
 .list {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-3);
-}
-
-/* Lines and pieces in hand: two loud numerals, the labels small and muted. */
-.tally {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-2);
-}
-
-.tally > div {
-  display: flex;
-  align-items: baseline;
-  justify-content: center;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-sm);
-  background: var(--panel);
-}
-
-.tally b {
-  color: var(--bone);
-  font-size: var(--text-2xl);
-  font-weight: 800;
-  line-height: 1;
-}
-
-.tally span {
-  color: var(--muted);
-  font-size: var(--text-sm);
-  font-weight: 700;
 }
 
 .note,

@@ -1,4 +1,9 @@
+/* Scrolls by itself: under a docked search box the page can't bring the last ones up. */
 .list {
+  max-block-size: max(200px, calc(100dvh - 372px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  grid-auto-rows: max-content;
   display: grid;
   gap: var(--space-1);
   margin: 0;
@@ -35,7 +40,7 @@
 
 .meta {
   color: var(--muted);
-  font-size: var(--text-xs);
+  font-size: var(--text-read);
 }
 
 .empty {

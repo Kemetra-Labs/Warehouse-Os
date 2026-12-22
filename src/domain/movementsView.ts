@@ -30,6 +30,7 @@ export interface ViewItem {
   readonly code: string
   readonly nameAr: string
   readonly nameEn?: string | undefined
+  readonly size?: string | undefined
 }
 
 export interface ViewReceipt {
@@ -78,6 +79,7 @@ export interface MovementView {
   readonly itemCode: string
   /** The item's Arabic name; the code when the item is not in the catalogue. */
   readonly itemName: string
+  readonly itemSize: string
   /** Signed effect on the balance: + in, − out. */
   readonly effect: number
   readonly businessDate: string
@@ -97,7 +99,7 @@ export interface MovementView {
   readonly reverses: ReversedOriginal | null
   /** For sorting: posting time in ms (a not-yet-stamped post counts as the newest). */
   readonly postedMs: number
-  /** Item code and names, folded for search. */
+  /** Item code, names and size, folded for search. */
   readonly searchText: string
 }
 
@@ -200,6 +202,7 @@ export function buildMovementViews(
       type: m.type,
       itemCode: m.itemCode,
       itemName: item?.nameAr ?? m.itemCode,
+      itemSize: item?.size ?? '',
       effect: signed,
       businessDate: m.businessDate,
       priceMinor: m.priceMinor,
@@ -222,7 +225,9 @@ export function buildMovementViews(
               docLabel: original ? (docs.get(original.id)?.label ?? null) : null,
             },
       postedMs: ms > 0 ? ms : Number.MAX_SAFE_INTEGER,
-      searchText: searchHay(`${m.itemCode} ${item?.nameAr ?? ''} ${item?.nameEn ?? ''}`),
+      searchText: searchHay(
+        `${m.itemCode} ${item?.nameAr ?? ''} ${item?.nameEn ?? ''} ${item?.size ?? ''}`,
+      ),
     }
   })
   return views.sort(compareNewestFirst)

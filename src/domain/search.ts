@@ -183,14 +183,18 @@ export function searchWords(query: string): string[] {
 /** An item's text as search reads it. */
 export const searchHay = (text: string): string => foldSizes(normalizeArabic(normalizeDigits(text)))
 
-/** Name search over nameAr + nameEn. Every word must match; all matches are returned. */
+/** Search over the names and the size. Every word must match; all matches are returned. */
 export function searchItems<
-  T extends { readonly nameAr: string; readonly nameEn?: string | undefined },
+  T extends {
+    readonly nameAr: string
+    readonly nameEn?: string | undefined
+    readonly size?: string | undefined
+  },
 >(items: readonly T[], query: string): T[] {
   const words = searchWords(query)
   if (words.length === 0) return []
   return items.filter((item) => {
-    const hay = searchHay(`${item.nameAr} ${item.nameEn ?? ''}`)
+    const hay = searchHay(`${item.nameAr} ${item.nameEn ?? ''} ${item.size ?? ''}`)
     return words.every((w) => hay.includes(w))
   })
 }
@@ -211,11 +215,26 @@ export function findByGtin<T extends Identifiable>(items: readonly T[], gtin: st
   return items.filter((i) => i.gtins.includes(gtin))
 }
 
-/** Resolves a classified input against the item list; every match is returned. */
+/** Items with this number in their size: "4.5 × 12" holds 4.5 and 12. */
+const withSizeNumber = <T extends { readonly size?: string | undefined }>(
+  items: readonly T[],
+  n: number,
+): T[] =>
+  items.filter((i) =>
+    searchHay(i.size ?? '')
+      .match(/\d+(\.\d+)?/g)
+      ?.includes(String(n)),
+  )
+
+/**
+ * Resolves a classified input against the item list; every match is returned. A bare number is a
+ * page; when no item is on that page, it is a size.
+ */
 export function resolve<
   T extends Identifiable & {
     readonly nameAr: string
     readonly nameEn?: string | undefined
+    readonly size?: string | undefined
     readonly page?: number | undefined
   },
 >(items: readonly T[], cls: SearchClass): T[] {
@@ -228,8 +247,10 @@ export function resolve<
       return items.filter((i) => i.code === cls.code)
     case 'name':
       return searchItems(items, cls.query)
-    case 'page':
-      return items.filter((i) => i.page === cls.page)
+    case 'page': {
+      const onPage = items.filter((i) => i.page === cls.page)
+      return onPage.length > 0 ? onPage : withSizeNumber(items, cls.page)
+    }
   }
 }
 
@@ -239,13 +260,14 @@ export const SUGGESTION_LIMIT = 6
 /**
  * Items to suggest while the user types, with the same matching as Enter (`classify` +
  * `resolve`). A text that reads as a name or a code also matches a part of an item code
- * ("nal-0", "nal1"), so a half-typed code still finds its items; exact matches come first.
- * Empty input gives none.
+ * ("nal-0", "nal1"), so a half-typed code still finds its items; a bare number is a page first,
+ * then a size. Exact matches come first. Empty input gives none.
  */
 export function suggestItems<
   T extends Identifiable & {
     readonly nameAr: string
     readonly nameEn?: string | undefined
+    readonly size?: string | undefined
     readonly page?: number | undefined
   },
 >(items: readonly T[], text: string, limit: number = SUGGESTION_LIMIT): T[] {
@@ -255,10 +277,12 @@ export function suggestItems<
   const matched = resolve(items, cls)
   // "nal1" and "nal 1" are looked for the way codes are written: "nal-1".
   const needle = query.toLowerCase().replace(/^([a-z]{3})\s?(?=\d)/, '$1-')
-  const byPartialCode =
+  const near =
     cls.kind === 'name' || cls.kind === 'code'
       ? items.filter((i) => i.code.toLowerCase().includes(needle))
-      : []
-  const extra = byPartialCode.filter((i) => !matched.includes(i))
+      : cls.kind === 'page'
+        ? withSizeNumber(items, cls.page)
+        : []
+  const extra = near.filter((i) => !matched.includes(i))
   return [...matched, ...extra].slice(0, limit)
 }

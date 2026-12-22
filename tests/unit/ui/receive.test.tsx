@@ -46,6 +46,10 @@ function Harness(props: {
   )
 }
 
+/** The screen's one button: راجع, or what the open line still needs. */
+const review = () => host.querySelector<HTMLButtonElement>('[data-testid="to-review"]')
+/** The price waits behind its own button on the open line. */
+const openPrice = () => click(buttonByText(pending()!, 'السعر'))
 const startButton = () => buttonByText(host, 'ابدأ العدّ')
 
 /** Mounts the screen. A blank draft opens on step 1; unless `stay`, it goes on to counting. */
@@ -69,6 +73,8 @@ async function mount(
 const pending = () => host.querySelector('[data-testid="pending-line"]')
 const saved = () => [...host.querySelectorAll('[data-testid="saved-line"]')]
 const field = (label: string, scope: ParentNode = host) => inputByLabel(scope, label)
+/** A saved line is one row; tapping it opens its fields and actions. */
+const openLine = (line: Element) => line.querySelector<HTMLButtonElement>('button[aria-expanded]')
 const later = (ms = 2000) => act(() => void vi.advanceTimersByTime(ms))
 
 beforeEach(() => {
@@ -108,13 +114,13 @@ describe('Receive: the screen', () => {
     }
   })
 
-  it('has one primary, "راجع واعتمد · N سطور", and it needs at least one line', async () => {
+  it('has one primary, "راجع" with the count, and it needs at least one line', async () => {
     await mount(draftWith([]))
-    expect(buttonByText(host, 'راجع واعتمد')?.disabled).toBe(true)
+    expect(review()?.disabled).toBe(true)
     await mount(draftWith([goodLine(1, ITEM_A)]))
-    expect(buttonByText(host, 'راجع واعتمد')?.textContent).toBe('راجع واعتمد · 1 سطور')
-    expect(buttonByText(host, 'راجع واعتمد')?.disabled).toBe(false)
-    click(buttonByText(host, 'راجع واعتمد'))
+    expect(review()?.textContent).toBe('راجع · سطر واحد، 4 قطع')
+    expect(review()?.disabled).toBe(false)
+    click(review())
     expect(onReview).toHaveBeenCalledOnce()
   })
 })
@@ -126,6 +132,7 @@ describe('Receive: scanning', () => {
     const card = pending()
     expect(card?.textContent).toContain('صنف تجريبي ألف')
     expect(card?.textContent).toContain('AAA-01')
+    openPrice()
     expect(field('السعر', card!)?.value).toBe('12.5')
     expect(field('اللي اتعدّ', card!)?.value).toBe('1')
   })
@@ -164,7 +171,7 @@ describe('Receive: scanning', () => {
     type(field('رقم التشغيلة', card), '0230271')
     type(field('الصلاحية', card), '03/2031')
     type(field('الكمية في الفاتورة', card), '4')
-    expect(pending()?.textContent).toContain('جاهز')
+    expect(review()?.textContent).toMatch(/^راجع/)
     expect(latest.lines).toHaveLength(0) // still open: nothing is added until something follows
     later()
     act(() => cam.emit(ean('6001234567891')))
@@ -195,11 +202,11 @@ describe('Receive: scanning', () => {
     expect(pending()?.textContent).toContain('AAA-01')
   })
 
-  it('"راجع واعتمد" takes the ready open line with it and goes to the review', async () => {
+  it('"راجع" takes the ready open line with it and goes to the review', async () => {
     const cam = await mount()
     act(() => cam.emit(ean(GTIN_A)))
     type(field('الكمية في الفاتورة', pending()!), '1')
-    click(buttonByText(host, 'راجع واعتمد'))
+    click(review())
     expect(latest.lines).toHaveLength(1)
     expect(latest.lines[0]).toMatchObject({ itemCode: 'AAA-01', invoicedQty: 1, countedQty: 1 })
     expect(onReview).toHaveBeenCalledOnce()
@@ -239,7 +246,7 @@ describe('Receive: scanning', () => {
     const cam = await mount()
     act(() => cam.emit(ean(GTIN_A)))
     type(field('الكمية في الفاتورة', pending()!), '1')
-    click(buttonByText(host, 'راجع واعتمد'))
+    click(review())
     act(() => root.render(<div />))
     expect(latest.lines).toHaveLength(1)
   })
@@ -260,21 +267,28 @@ describe('Receive: scanning', () => {
     expect(count()).toBe('7')
     type(field('اللي اتعدّ', card), '0')
     expect(step('نقّص واحد')?.disabled).toBe(true)
-    type(field('الكمية في الفاتورة', card), '5')
-    expect(card.textContent).toContain('اتعدّ من')
   })
 
-  it('what the barcode gave shows as filled chips; tapping one opens the fields', async () => {
+  it('what the barcode gave is filled in and says where it came from', async () => {
     const cam = await mount()
     act(() =>
       cam.emit({ rawValue: '(01)06001234567890(17)310300(10)B-100', format: 'data_matrix' }),
     )
     const card = pending()!
-    expect(field('رقم التشغيلة', card)).toBeNull()
-    expect(card.textContent).toContain('B-100')
-    expect(card.textContent).toContain('من الباركود')
-    click(buttonByText(card, 'تشغيلة'))
-    expect(field('رقم التشغيلة', pending()!)?.value).toBe('B-100')
+    expect(field('رقم التشغيلة', card)?.value).toBe('B-100')
+    expect(field('الصلاحية', card)?.value).toBe('03/2031')
+    expect(card.textContent?.match(/من الباركود/g)).toHaveLength(2)
+    type(field('رقم التشغيلة', card), 'B-101')
+    expect(card.textContent?.match(/من الباركود/g)).toHaveLength(1)
+  })
+
+  it('the button that refuses takes the hand to the missing invoiced quantity', async () => {
+    const cam = await mount()
+    act(() => cam.emit(ean(GTIN_A)))
+    click(review())
+    expect(document.activeElement).toBe(field('الكمية في الفاتورة', pending()!))
+    type(field('الكمية في الفاتورة', pending()!), '1')
+    expect(review()?.textContent).toBe('راجع · سطر واحد، قطعة واحدة')
   })
 
   it('a scan of an item already on the receipt counts on its line', async () => {
@@ -287,7 +301,7 @@ describe('Receive: scanning', () => {
   it('an open line that cannot join stays open with its problem shown; nothing is added', async () => {
     const cam = await mount()
     act(() => cam.emit(ean(GTIN_A)))
-    expect(pending()?.textContent).toContain('اكتب الكمية في الفاتورة') // the problem, on the card
+    expect(review()?.textContent).toBe('كمّل السطر: اكتب الكمية في الفاتورة')
     later()
     act(() => cam.emit(ean('6001234567891')))
     const notice = host.querySelector('[data-testid="notice"]')?.textContent
@@ -295,7 +309,7 @@ describe('Receive: scanning', () => {
     expect(notice).toContain('الكمية في الفاتورة')
     expect(pending()?.textContent).toContain('AAA-01')
     expect(latest.lines).toHaveLength(0)
-    click(buttonByText(host, 'راجع واعتمد'))
+    click(review())
     expect(onReview).not.toHaveBeenCalled()
     expect(latest.lines).toHaveLength(0)
     expect(host.querySelector('[data-testid="notice"]')?.textContent).toContain('كمّل السطر')
@@ -322,6 +336,7 @@ describe('Receive: scanning', () => {
     type(dialog.querySelector('input'), '4')
     click(buttonByText(dialog, 'صنف تجريبي دال'))
     expect(pending()?.textContent).toContain('BBB-02')
+    openPrice()
     expect(field('السعر', pending()!)?.value).toBe('5')
   })
 
@@ -446,6 +461,7 @@ describe('Receive: line rules', () => {
   it('flags a changed price and shows the previous one', async () => {
     const card = await open()
     expect(card.querySelector('[data-changed="true"]')).toBeNull()
+    openPrice()
     type(field('السعر', card), '13.1')
     const flagged = pending()!.querySelector('[data-changed="true"]')
     expect(flagged).not.toBeNull()
@@ -462,7 +478,7 @@ describe('Receive: line rules', () => {
     expect(field('ملاحظة الصلاحية (اختياري)', pending()!)).toBeNull() // the note waits for a tap
     click(buttonByText(pending()!, 'ملاحظة (اختياري)'))
     type(field('ملاحظة الصلاحية (اختياري)', pending()!), 'تعويض عن صنف ناقص')
-    click(buttonByText(host, 'راجع واعتمد'))
+    click(review())
     expect(latest.lines[0]?.expiredReason).toBe('تعويض عن صنف ناقص')
     expect(onReview).toHaveBeenCalledOnce()
   })
@@ -472,7 +488,7 @@ describe('Receive: line rules', () => {
     type(field('الكمية في الفاتورة', card), '1')
     type(field('الصلاحية', card), '13/2031')
     expect(pending()!.textContent).toContain('التاريخ مش مفهوم')
-    click(buttonByText(host, 'راجع واعتمد'))
+    click(review())
     expect(onReview).not.toHaveBeenCalled()
     expect(latest.lines).toHaveLength(0)
   })
@@ -481,14 +497,14 @@ describe('Receive: line rules', () => {
     const cam = await mount()
     act(() => cam.emit(ean('6221234567893')))
     type(field('الكمية في الفاتورة', pending()!), '3')
-    click(buttonByText(host, 'راجع واعتمد'))
+    click(review())
     expect(onReview).not.toHaveBeenCalled()
     expect(host.querySelector('[data-testid="notice"]')?.textContent).toContain('اختار الصنف')
     click(buttonByText(pending()!, 'اختار الصنف'))
     const dialog = host.querySelector('[role="dialog"]')!
     type(dialog.querySelector('input'), '4')
     click(buttonByText(dialog, 'صنف تجريبي دال'))
-    click(buttonByText(host, 'راجع واعتمد'))
+    click(review())
     expect(latest.lines[0]).toMatchObject({ itemCode: 'BBB-02', scannedGtin: '6221234567893' })
     expect(onReview).toHaveBeenCalledOnce()
   })
@@ -504,7 +520,7 @@ describe('Receive: line rules', () => {
     await mount(draftWith([goodLine(1, ITEM_A), goodLine(2, ITEM_D)]))
     const first = saved().at(-1)! // newest on top: line 1 is at the bottom
     expect(first.textContent).toContain('AAA-01')
-    click(buttonByText(first, 'تعديل'))
+    click(openLine(first))
     type(field('اللي اتعدّ', first), '7')
     expect(latest.lines[0]?.countedQty).toBe(7)
     click(buttonByText(first, 'حذف'))
@@ -514,6 +530,7 @@ describe('Receive: line rules', () => {
 
   it('"تشغيلة تانية" starts a new line for the same item', async () => {
     await mount(draftWith([goodLine(1, ITEM_B)]))
+    click(openLine(saved()[0]!))
     click(buttonByText(saved()[0]!, 'تشغيلة تانية'))
     expect(pending()?.textContent).toContain('AAA-02')
     expect(field('رقم التشغيلة', pending()!)?.value).toBe('')
@@ -529,18 +546,17 @@ describe('Receive: text that is not a whole number', () => {
     const cam = await mount(mountDraft)
     act(() => cam.emit(ean(GTIN_A)))
     type(field('الكمية في الفاتورة', pending()!), '4')
-    expect(pending()?.textContent).toContain('جاهز')
+    expect(review()?.textContent).toMatch(/^راجع/)
     type(field(label, pending()!), '2.5')
     return cam
   }
 
   describe.each(FIELDS)('in "%s"', (label) => {
-    it('keeps the line open and says what is wrong instead of "جاهز"', async () => {
+    it('keeps the line open, and the button says what is wrong', async () => {
       await openWithBadText(label)
       expect(field(label, pending()!)?.getAttribute('aria-invalid')).toBe('true')
-      expect(pending()?.textContent).toContain(INVALID)
-      expect(pending()?.textContent).not.toContain('جاهز')
-      expect(buttonByText(host, 'راجع واعتمد')?.textContent).toBe('راجع واعتمد · 0 سطور')
+      expect(review()?.textContent).toContain(INVALID)
+      expect(review()?.textContent).not.toMatch(/^راجع/)
     })
 
     it('the next scan does not join the line, and says to finish it first', async () => {
@@ -564,9 +580,9 @@ describe('Receive: text that is not a whole number', () => {
       expect(host.querySelector('[data-testid="notice"]')?.textContent).toContain('كمّل السطر')
     })
 
-    it('"راجع واعتمد" is refused', async () => {
+    it('going to the review is refused', async () => {
       await openWithBadText(label)
-      click(buttonByText(host, 'راجع واعتمد'))
+      click(review())
       expect(onReview).not.toHaveBeenCalled()
       expect(latest.lines).toHaveLength(0)
       expect(host.querySelector('[data-testid="notice"]')?.textContent).toContain(INVALID)
@@ -574,6 +590,7 @@ describe('Receive: text that is not a whole number', () => {
 
     it('"تشغيلة تانية" on a saved line does not join the open line', async () => {
       await openWithBadText(label, draftWith([goodLine(1, ITEM_B)]))
+      click(openLine(saved()[0]!))
       click(buttonByText(saved()[0]!, 'تشغيلة تانية'))
       expect(latest.lines).toHaveLength(1)
       expect(pending()?.textContent).toContain('AAA-01')
@@ -598,8 +615,8 @@ describe('Receive: text that is not a whole number', () => {
     it('typing a whole number again makes the line ready and it joins as usual', async () => {
       await openWithBadText(label)
       type(field(label, pending()!), label === 'اللي اتعدّ' ? '5' : '6')
-      expect(pending()?.textContent).toContain('جاهز')
-      click(buttonByText(host, 'راجع واعتمد'))
+      expect(review()?.textContent).toMatch(/^راجع/)
+      click(review())
       expect(latest.lines).toHaveLength(1)
       expect(onReview).toHaveBeenCalledOnce()
     })
@@ -610,8 +627,8 @@ describe('Receive: text that is not a whole number', () => {
       later()
       act(() => cam.emit(ean(GTIN_A)))
       type(field('الكمية في الفاتورة', pending()!), '4')
-      expect(pending()?.textContent).toContain('جاهز')
-      click(buttonByText(host, 'راجع واعتمد'))
+      expect(review()?.textContent).toMatch(/^راجع/)
+      click(review())
       expect(latest.lines).toHaveLength(1)
     })
   })
@@ -621,16 +638,16 @@ describe('Receive: text that is not a whole number', () => {
     later()
     act(() => cam.emit(ean(GTIN_A)))
     expect(field('اللي اتعدّ', pending()!)?.value).toBe('2')
-    expect(pending()?.textContent).toContain('جاهز')
+    expect(review()?.textContent).toMatch(/^راجع/)
   })
 
   it('a bad invoiced text does not hide a bad counted text that is fixed first', async () => {
     await openWithBadText('الكمية في الفاتورة')
     type(field('اللي اتعدّ', pending()!), '2.5')
     type(field('اللي اتعدّ', pending()!), '3')
-    expect(pending()?.textContent).toContain(INVALID)
+    expect(review()?.textContent).toContain(INVALID)
     type(field('الكمية في الفاتورة', pending()!), '4')
-    expect(pending()?.textContent).toContain('جاهز')
+    expect(review()?.textContent).toMatch(/^راجع/)
   })
 })
 
@@ -678,47 +695,49 @@ describe('Receive: header sheet', () => {
 
   it('holds the review while a saved line has text that is not a number, until it is fixed', async () => {
     await mount(draftWith([goodLine(1, ITEM_A, { invoicedQty: 4, countedQty: 4 })]))
-    click(buttonByText(saved()[0]!, 'تعديل'))
+    click(openLine(saved()[0]!))
     const qty = (): HTMLInputElement => field('الكمية في الفاتورة', saved()[0]!)!
     type(qty(), '2.5')
     expect(latest.lines[0]?.invoicedQty).toBe(4) // nothing committed for the bad text
-    click(buttonByText(host, 'راجع واعتمد'))
+    click(review())
     expect(onReview).not.toHaveBeenCalled()
     expect(host.querySelector('[data-testid="bad-fields"]')).not.toBeNull()
 
     type(qty(), '3')
     expect(host.querySelector('[data-testid="bad-fields"]')).toBeNull()
-    click(buttonByText(host, 'راجع واعتمد'))
+    click(review())
     expect(onReview).toHaveBeenCalledOnce()
     expect(latest.lines[0]?.invoicedQty).toBe(3)
   })
 
   it('will not close a saved line over text that is not a number, so review cannot post the old one', async () => {
     await mount(draftWith([goodLine(1, ITEM_A, { invoicedQty: 4, countedQty: 4 })]))
-    click(buttonByText(saved()[0]!, 'تعديل'))
+    click(openLine(saved()[0]!))
     type(field('الكمية في الفاتورة', saved()[0]!), '2.5')
 
     click(buttonByText(saved()[0]!, 'إغلاق'))
     expect(host.querySelector('[data-testid="bad-field-note"]')).not.toBeNull()
     expect(field('الكمية في الفاتورة', saved()[0]!)?.value).toBe('2.5') // still open, text kept
-    click(buttonByText(host, 'راجع واعتمد'))
+    click(review())
     expect(onReview).not.toHaveBeenCalled()
 
     type(field('الكمية في الفاتورة', saved()[0]!), '4')
     expect(host.querySelector('[data-testid="bad-field-note"]')).toBeNull()
     click(buttonByText(saved()[0]!, 'إغلاق'))
     expect(field('الكمية في الفاتورة', saved()[0]!)).toBeNull() // closed now
-    click(buttonByText(host, 'راجع واعتمد'))
+    click(review())
     expect(onReview).toHaveBeenCalledOnce()
   })
 
-  it('will not close the open line over a price that is not a number', async () => {
+  it('holds the review while the price of the open line is not a number', async () => {
     const fake = await mount(newDraft(DAY))
     act(() => fake.emit(ean(GTIN_A)))
-    expect(field('السعر', pending()!)).not.toBeNull() // no batch or expiry yet: fields start open
+    type(field('الكمية في الفاتورة', pending()!), '1')
+    openPrice()
     type(field('السعر', pending()!), '12,5')
-    click(buttonByText(pending()!, 'تم'))
-    expect(host.querySelector('[data-testid="bad-field-note"]')).not.toBeNull()
+    click(review())
+    expect(onReview).not.toHaveBeenCalled()
+    expect(host.querySelector('[data-testid="bad-fields"]')).not.toBeNull()
     expect(field('السعر', pending()!)?.value).toBe('12,5')
   })
 })
@@ -731,7 +750,7 @@ describe('Receive: a focused task in steps', () => {
     await mount(newDraft(DAY), { stay: true })
     expect(steps().map((s) => s.textContent)).toEqual(['البيانات', 'العدّ', 'المراجعة', 'الاعتماد'])
     expect(current()).toBe('البيانات')
-    expect(host.querySelector('h1')?.textContent).toBe('بيانات الإذن')
+    expect(host.querySelector('h1')?.textContent).toBe('استلام')
     expect(host.querySelector('video')).toBeNull()
     type(inputByLabel(host, 'الشركة'), 'إيجي فيكس')
     type(inputByLabel(host, 'رقم الإذن'), '70000409')
@@ -769,33 +788,32 @@ describe('Receive: a focused task in steps', () => {
     expect(current()).toBe('البيانات')
   })
 
-  it('a draft that already has a header opens straight on counting, the header as one chip', async () => {
+  it('a draft that already has a header opens straight on counting, the header in the task bar', async () => {
     await mount(draftWith([]), { stay: true })
     expect(current()).toBe('العدّ')
     const chip = buttonByText(host, 'بيانات الإذن')!
     expect(chip.textContent).toContain('المركز الدولي')
-    expect(chip.textContent).toContain('19808953')
+    expect(host.querySelector('h1')?.textContent).toBe('استلام · إذن 19808953')
   })
 
   it('the ✕ leaves the task and says the draft is kept', async () => {
     await mount(newDraft(DAY), { stay: true })
     expect(host.querySelector('[data-testid="saved-as-draft"]')).toBeNull() // nothing to keep yet
     await mount(draftWith([goodLine(1, ITEM_A)]))
-    expect(host.querySelector('[data-testid="saved-as-draft"]')?.textContent).toBe('اتحفظت كمسودة')
-    const exit = host.querySelector<HTMLButtonElement>('button[aria-label^="خروج للرئيسية"]')
+    expect(host.querySelector('[data-testid="saved-as-draft"]')?.textContent).toBe('اتحفظت')
+    const exit = host.querySelector<HTMLButtonElement>('button[aria-label^="خروج"]')
     expect(exit?.getAttribute('aria-label')).toContain('مسودة')
     click(exit)
     expect(onExit).toHaveBeenCalledOnce()
   })
 
-  it('shows a big count of lines and pieces, the open line included', async () => {
+  it('the button counts lines and pieces, the open line included once it is ready', async () => {
     const cam = await mount(draftWith([goodLine(1, ITEM_A, { countedQty: 4 })]))
-    const tally = () => host.querySelector('[data-testid="tally"]')?.textContent
-    expect(tally()).toContain('1سطور')
-    expect(tally()).toContain('4قطعة')
+    expect(review()?.textContent).toBe('راجع · سطر واحد، 4 قطع')
     act(() => cam.emit(ean('6001234567891')))
-    expect(tally()).toContain('2سطور')
-    expect(tally()).toContain('5قطعة')
+    expect(review()?.textContent).toBe('كمّل السطر: اكتب الكمية في الفاتورة')
+    type(field('الكمية في الفاتورة', pending()!), '1')
+    expect(review()?.textContent).toBe('راجع · سطرين، 5 قطع')
   })
 
   it('lists the newest line on top, under the open line', async () => {
@@ -806,12 +824,29 @@ describe('Receive: a focused task in steps', () => {
     expect(cards[0]?.getAttribute('data-testid')).toBe('pending-line')
   })
 
-  it('docks the camera above the list, and there is one primary only', async () => {
+  it('docks the search box on top, the camera under it, then the lines; one primary only', async () => {
     await mount(draftWith([goodLine(1, ITEM_A)]))
-    const video = host.querySelector('video')!
-    const list = host.querySelector('[data-testid="tally"]')!
-    expect(video.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    const inOrder = [
+      host.querySelector('[role="search"]')!,
+      host.querySelector('video')!,
+      saved()[0]!,
+    ]
+    for (const [i, el] of inOrder.slice(1).entries()) {
+      const before = inOrder[i]!
+      expect(before.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    }
     expect(host.querySelectorAll('footer')).toHaveLength(1)
+  })
+
+  it('the camera is a strip; a tap enlarges it, and صغّر makes it a strip again', async () => {
+    await mount(draftWith([]))
+    const large = () => host.querySelector('[data-large]')
+    expect(large()).toBeNull()
+    click(host.querySelector('button[aria-label="كبّر الكاميرا"]'))
+    expect(large()).not.toBeNull()
+    expect(host.querySelector('button[aria-label="إيقاف المسح مؤقتًا"]')).not.toBeNull()
+    click(buttonByText(host, 'صغّر'))
+    expect(large()).toBeNull()
   })
 
   it('a saved line with an expired batch carries the calm chip', async () => {

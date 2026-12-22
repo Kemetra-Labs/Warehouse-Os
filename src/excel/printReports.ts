@@ -4,6 +4,7 @@ import { formatDay } from '../domain/fieldInput'
 import { fromMinor } from '../domain/money'
 import { moved, type MonthlyReport, type MonthlyRow, type ReorderRow } from '../domain/reports'
 import { workbookBytes, type XlsxFile } from './bytes'
+import { itemLabel } from '../domain/itemLabel'
 import {
   addHeaderBlock,
   addSignatureBlocks,
@@ -67,7 +68,7 @@ const MONTHLY: readonly Column<MonthlyRow>[] = [
   { header: 'م', width: 5, value: (_r, i) => i + 1 },
   { header: 'ص', width: 5, value: (r) => r.item.page },
   { header: 'الكود', width: 10, value: (r) => r.item.code },
-  { header: 'الصنف', width: 38, value: (r) => r.item.nameAr, text: true },
+  { header: 'الصنف', width: 38, value: (r) => itemLabel(r.item), text: true },
   { header: 'الوحدة', width: 8, value: (r) => r.item.unit },
   { header: 'رصيد أول المدة', width: 9, value: (r) => r.opening },
   { header: 'الوارد', width: 8, value: (r) => r.received },

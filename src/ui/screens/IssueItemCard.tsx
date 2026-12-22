@@ -1,10 +1,11 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { CoverageRow, IssueDraft } from '../../domain/issue'
 import type { Item } from '../../domain/types'
 import { Bdi } from '../components/Bdi'
 import { Button } from '../components/Button'
+import { itemLabel } from '../../domain/itemLabel'
+import { ItemName, SizeBadge } from '../components/ItemName'
 import { QtyStepper } from '../components/QtyStepper'
-import { StatusDot, type DotState } from '../components/StatusDot'
 import styles from './IssueItemCard.module.css'
 import { directLines, reasonOf, substitutesOf, sumQty } from './issueRows'
 
@@ -37,18 +38,6 @@ function coverageOf(row: CoverageRow, beyond: boolean): Coverage {
   return beyond ? 'beyond' : 'covered'
 }
 
-const DOTS: Readonly<Record<Coverage, DotState>> = {
-  covered: 'match',
-  short: 'miss',
-  beyond: 'warn',
-}
-
-const DOT_LABELS: Readonly<Record<Coverage, string>> = {
-  covered: 'متغطّي',
-  short: 'ناقص',
-  beyond: 'أكتر من الرصيد',
-}
-
 interface StateLineProps {
   readonly coverage: Coverage
   readonly row: CoverageRow
@@ -57,53 +46,94 @@ interface StateLineProps {
   readonly onReason: () => void
 }
 
-/** What the item's coverage is, in words, with the one action that settles it. */
+/** What still needs a decision, with the one action that settles it. A covered item says nothing. */
 function StateLine({ coverage, row, reason, onSubstitute, onReason }: StateLineProps) {
+  if (coverage === 'covered') return null
   if (coverage === 'short') {
     return (
       <div className={styles.state}>
         <p className={styles.short}>
           ناقص {row.shortQty}
-          <span className={styles.hint}> · هات بديل أو اصرف بالسالب</span>
+          <span className={styles.hint}> · اتصرف منه {row.directQty}</span>
         </p>
-        <Button onClick={onSubstitute}>بديل</Button>
-      </div>
-    )
-  }
-  if (coverage === 'beyond') {
-    return (
-      <div className={styles.state}>
-        <p className={styles.beyond}>
-          الصرف أكتر من الرصيد{reason !== '' ? ` · السبب: ${reason}` : ''}
-        </p>
-        <Button onClick={onReason}>{reason !== '' ? 'تعديل السبب' : 'اكتب السبب'}</Button>
+        <Button onClick={onSubstitute}>هات بديل</Button>
       </div>
     )
   }
   return (
     <div className={styles.state}>
-      <p className={styles.covered}>
-        متغطّي
-        {row.substituteQty > 0 ? ` · ${row.substituteQty} منهم ببديل` : ''}
+      <p className={styles.beyond}>
+        الصرف أكتر من الرصيد{reason !== '' ? ` · السبب: ${reason}` : ''}
       </p>
+      <Button onClick={onReason}>{reason !== '' ? 'تعديل السبب' : 'اكتب السبب'}</Button>
     </div>
   )
 }
 
+interface SubstitutesProps extends Pick<
+  IssueItemCardProps,
+  'draft' | 'items' | 'overdrawn' | 'actions'
+> {
+  readonly code: string
+  readonly name: string
+}
+
+/** The substitutes given for an item, inside its card. */
+function Substitutes({ code, name, draft, items, overdrawn, actions }: SubstitutesProps) {
+  const subs = substitutesOf(draft, code)
+  if (subs.length === 0) return null
+  return (
+    <ul className={styles.subs} aria-label={`البدائل عن ${name}`}>
+      {subs.map((s) => {
+        const sub = items.find((i) => i.code === s.itemCode)
+        const reason = reasonOf(s.lines)
+        const beyond = overdrawn.has(s.itemCode)
+        return (
+          <li key={s.itemCode} className={styles.sub} data-testid="substitute">
+            <p className={styles.subName}>
+              بديل: {sub ? <ItemName item={sub} /> : s.itemCode} · <b>{sumQty(s.lines)}</b> قطعة
+              <span className={styles.meta}>
+                {' '}
+                · <Bdi>{s.itemCode}</Bdi>
+              </span>
+            </p>
+            {beyond || reason !== '' ? (
+              <p className={styles.beyond}>
+                الصرف أكتر من الرصيد{reason !== '' ? ` · السبب: ${reason}` : ''}
+              </p>
+            ) : null}
+            <div className={styles.subActions}>
+              {beyond ? (
+                <Button onClick={() => actions.onReason(s.itemCode)}>
+                  {reason !== '' ? 'تعديل السبب' : 'اكتب السبب'}
+                </Button>
+              ) : null}
+              <Button variant="danger" onClick={() => actions.onDropSubstitute(code, s.itemCode)}>
+                إلغاء البديل
+              </Button>
+            </div>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
 /**
- * One requested item on step 2: its big stepper for what the permits ask, its coverage (covered,
- * short with a substitute action, or beyond the balance with a reason action), and the
- * substitutes given for it, right under it.
+ * One requested item as one line: name, size, page and balance, with −/+ beside them. Only an item
+ * that needs a decision grows: short (with a substitute action), or beyond the balance (with a
+ * reason action). Tapping the name shows the button that takes the item off the batch.
  */
 export function IssueItemCard(props: IssueItemCardProps) {
   const { row, draft, items, balance, overdrawn, last, actions } = props
   const code = row.itemCode
   const item = items.find((i) => i.code === code)
-  const name = item ? item.nameAr : code
+  const name = item ? itemLabel(item) : code
   const direct = directLines(draft, code)
   const coverage = coverageOf(row, overdrawn.has(code) && direct.length > 0)
-  const subs = substitutesOf(draft, code)
+  const [open, setOpen] = useState(false)
   const ref = useRef<HTMLLIElement>(null)
+  const remove = { label: `مسح ${name}`, run: () => actions.onRemove(code) }
 
   useEffect(() => {
     if (last) ref.current?.scrollIntoView?.({ block: 'nearest' })
@@ -118,25 +148,30 @@ export function IssueItemCard(props: IssueItemCardProps) {
       aria-label={name}
     >
       <div className={styles.head}>
-        <StatusDot state={DOTS[coverage]} label={DOT_LABELS[coverage]} />
-        <div className={styles.title}>
-          <strong className={styles.name}>{name}</strong>
+        <button
+          type="button"
+          className={styles.title}
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+        >
+          <span className={styles.name}>{item ? item.nameAr : code}</span>
           <span className={styles.meta}>
-            {item ? <>ص {item.page} · </> : null}
-            <Bdi>{code}</Bdi> · الرصيد {balance}
+            {item ? (
+              <>
+                <SizeBadge size={item.size} /> ص {item.page} ·{' '}
+              </>
+            ) : null}
+            <Bdi>{code}</Bdi> · <span className={styles.stock}>الرصيد {balance}</span>
           </span>
-        </div>
-        <Button variant="danger" aria-label={`مسح ${name}`} onClick={() => actions.onRemove(code)}>
-          مسح
-        </Button>
+        </button>
+        <QtyStepper
+          value={row.requestedQty}
+          label={`الكمية المطلوبة من ${name}`}
+          onCommit={(qty) => actions.onQty(code, qty)}
+          onValidChange={(valid) => actions.onQtyValid(code, valid)}
+          remove={remove}
+        />
       </div>
-      <QtyStepper
-        value={row.requestedQty}
-        label={`الكمية المطلوبة من ${name}`}
-        onCommit={(qty) => actions.onQty(code, qty)}
-        onValidChange={(valid) => actions.onQtyValid(code, valid)}
-        caption={<>مطلوب · اتصرف منه {row.directQty}</>}
-      />
       <StateLine
         coverage={coverage}
         row={row}
@@ -144,43 +179,18 @@ export function IssueItemCard(props: IssueItemCardProps) {
         onSubstitute={() => actions.onSubstitute(code)}
         onReason={() => actions.onReason(code)}
       />
-      {subs.length > 0 ? (
-        <ul className={styles.subs} aria-label={`البدائل عن ${name}`}>
-          {subs.map((s) => {
-            const sub = items.find((i) => i.code === s.itemCode)
-            const reason = reasonOf(s.lines)
-            const beyond = overdrawn.has(s.itemCode)
-            return (
-              <li key={s.itemCode} className={styles.sub} data-testid="substitute">
-                <p className={styles.subName}>
-                  بديل: {sub ? sub.nameAr : s.itemCode} · <b>{sumQty(s.lines)}</b> قطعة
-                  <span className={styles.meta}>
-                    {' '}
-                    · <Bdi>{s.itemCode}</Bdi>
-                  </span>
-                </p>
-                {beyond || reason !== '' ? (
-                  <p className={styles.beyond}>
-                    الصرف أكتر من الرصيد{reason !== '' ? ` · السبب: ${reason}` : ''}
-                  </p>
-                ) : null}
-                <div className={styles.subActions}>
-                  {beyond ? (
-                    <Button onClick={() => actions.onReason(s.itemCode)}>
-                      {reason !== '' ? 'تعديل السبب' : 'اكتب السبب'}
-                    </Button>
-                  ) : null}
-                  <Button
-                    variant="danger"
-                    onClick={() => actions.onDropSubstitute(code, s.itemCode)}
-                  >
-                    إلغاء البديل
-                  </Button>
-                </div>
-              </li>
-            )
-          })}
-        </ul>
+      <Substitutes
+        code={code}
+        name={name}
+        draft={draft}
+        items={items}
+        overdrawn={overdrawn}
+        actions={actions}
+      />
+      {open ? (
+        <Button variant="danger" onClick={remove.run}>
+          امسح الصنف من الدفعة
+        </Button>
       ) : null}
     </li>
   )

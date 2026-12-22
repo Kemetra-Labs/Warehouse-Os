@@ -9,7 +9,7 @@ import {
   type SeedItem,
   type SeedStock,
 } from './emulatorApi'
-import { addRequest, field, fillBatchHeader, receiveOneLine } from './flows'
+import { addRequest, currentStep, field, fillBatchHeader, receiveOneLine, toReview } from './flows'
 
 /**
  * No horizontal overflow at phone width (T093), end to end. Every main route, and the screens
@@ -216,7 +216,7 @@ test.describe('no horizontal overflow at 412 px', () => {
     const short = page.getByTestId('issue-item').filter({ hasText: NAME_SHORT.slice(0, 20) })
     await expect(short).toContainText('ناقص 2')
     await expectNoOverflow(page, 'issue, a short item')
-    await short.getByRole('button', { name: 'بديل', exact: true }).click()
+    await short.getByRole('button', { name: 'هات بديل' }).click()
     await expect(page.getByRole('dialog', { name: /بديل لـ 2/ })).toBeVisible()
     await expectNoOverflow(page, 'substitute sheet')
     await page.keyboard.press('Escape')
@@ -227,12 +227,12 @@ test.describe('no horizontal overflow at 412 px', () => {
     test.setTimeout(120_000)
     await signInAsOwner(page, OWNER_UID)
     await page.getByRole('link', { name: 'استلام طلبية جديدة' }).click()
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('بيانات الإذن')
+    await expect(currentStep(page)).toHaveText('البيانات')
     await expectNoOverflow(page, 'receive, the header step')
     await page.getByLabel('الشركة').fill(`شركة بإسم طويل جدا للاختبار ${LONG_TOKEN}`)
     await page.getByLabel('رقم الإذن').fill(`DN-${RUN}-AAAAAAAAAAAAAAAA`)
     await page.getByRole('button', { name: 'ابدأ العدّ' }).click()
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('العدّ')
+    await expect(currentStep(page)).toHaveText('العدّ')
     await expectNoOverflow(page, 'receive, empty')
 
     await page.getByRole('button', { name: /^بيانات الإذن/ }).click()
@@ -253,11 +253,11 @@ test.describe('no horizontal overflow at 412 px', () => {
     await field(card, 'الكمية في الفاتورة').fill('3')
     await field(card, 'اللي اتعدّ').fill('2')
     // The ready line joins the receipt on review; going back shows it as a saved line.
-    await page.getByRole('button', { name: /راجع واعتمد/ }).click()
+    await toReview(page).click()
     await page.getByRole('button', { name: 'ارجع للعدّ' }).click()
     await expect(page.getByTestId('saved-line')).toHaveCount(1)
     await expectNoOverflow(page, 'receive, a saved line')
-    await page.getByRole('button', { name: /راجع واعتمد/ }).click()
+    await toReview(page).click()
     await expect(page.getByRole('table')).toBeVisible()
     await expectNoOverflow(page, 'receipt review, a count difference')
   })

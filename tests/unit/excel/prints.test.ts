@@ -2,16 +2,10 @@
 import ExcelJS from 'exceljs'
 import { describe, expect, it } from 'vitest'
 import { safeFileName } from '../../../src/excel/bytes'
-import {
-  buildIssuePrint,
-  ISSUE_COLUMNS,
-  issuePrintFile,
-  issuePrintFileName,
-} from '../../../src/excel/printIssue'
-import { PrintError } from '../../../src/excel/printLayout'
+import { buildIssuePrint, issuePrintFile, issuePrintFileName } from '../../../src/excel/printIssue'
+import { ISSUE_COLUMNS, PrintError, RECEIPT_COLUMNS } from '../../../src/excel/paper'
 import {
   buildReceiptPrint,
-  RECEIPT_COLUMNS,
   receiptPrintFile,
   receiptPrintFileName,
 } from '../../../src/excel/printReceipt'
@@ -69,8 +63,8 @@ describe('receipt print (إذن استلام)', () => {
   it('shows the company, delivery note, invoice, date and status', async () => {
     const sheet = await reload(await receiptPrintFile({ receipt, items: ITEMS }))
     expect(text(sheet, 'A6')).toBe('الشركة: شركة الأمل')
-    expect(text(sheet, 'E6')).toBe('رقم إذن التسليم: D-77/2')
-    expect(text(sheet, 'I6')).toBe('رقم الفاتورة: INV-9')
+    expect(text(sheet, 'E6')).toBe('رقم إذن التسليم: \u200ED-77/2\u200E')
+    expect(text(sheet, 'I6')).toBe('رقم الفاتورة: \u200EINV-9\u200E')
     expect(text(sheet, 'A7')).toBe('التاريخ: 12/10/2026')
     expect(text(sheet, 'E7')).toBe('الحالة: معتمد 12/10/2026')
   })

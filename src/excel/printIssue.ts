@@ -2,9 +2,11 @@ import ExcelJS from 'exceljs'
 import type { MovementDoc } from '../data/deriveLedger'
 import { formatDay } from '../domain/fieldInput'
 import { postedTotals } from '../domain/issue'
+import { itemLabel } from '../domain/itemLabel'
 import { fromMinor } from '../domain/money'
 import type { IssueBatch, Item } from '../domain/types'
 import { workbookBytes, type XlsxFile } from './bytes'
+import { ISSUE_COLUMNS, ISSUE_SIGNATURES, issuePrices, PrintError, statusLine } from './paper'
 import {
   addHeaderBlock,
   addSignatureBlocks,
@@ -14,56 +16,32 @@ import {
   INFO_ROW,
   MONEY_FORMAT,
   newPrintSheet,
-  PrintError,
   put,
   putCell,
   putSpan,
-  statusLine,
 } from './printLayout'
 
-export const ISSUE_COLUMNS = [
-  'م',
-  'ص',
-  'الكود',
-  'الصنف',
-  'الكمية',
-  'سعر الوحدة',
-  'القيمة',
-  'بدل عن',
-] as const
 const WIDTHS = [5, 5, 11, 40, 9, 11, 12, 30]
-const SIGNATURES = ['أمين المخزن', 'المندوب'] as const
 const NUMBER = '0'
 const PERMITS_PER_LINE = 70
 
 export type PrintableBatch = IssueBatch & { readonly id: string }
-type ItemInfo = Pick<Item, 'code' | 'nameAr' | 'page'>
+type ItemInfo = Pick<Item, 'code' | 'nameAr' | 'size' | 'page'>
 
 export interface IssuePrintInput {
   readonly batch: PrintableBatch
-  /** Only names and pages are read. */
+  /** Only names, sizes and pages are read. */
   readonly items: readonly ItemInfo[]
   /** The movements, for the unit price each line was issued at (stored when it was posted). */
   readonly movements: readonly MovementDoc[]
 }
 
-/**
- * The unit price of every issued line, from its movement `{batchId}-L{n}`. An issue line stores
- * no price of its own, and a posted document never reads the item's live price (constitution II).
- */
 function pricesOf(input: IssuePrintInput): ReadonlyMap<number, number> {
-  const byId = new Map(input.movements.map((m) => [m.id, m]))
-  const out = new Map<number, number>()
-  for (const line of input.batch.issued) {
-    const movement = byId.get(`${input.batch.id}-L${line.n}`)
-    if (!movement) {
-      throw new PrintError(
-        'حركات الدفعة لسه ما اتحمّلتش، فالأسعار مش معروفة. استنى لحظة وجرّب تاني.',
-      )
-    }
-    out.set(line.n, movement.priceMinor)
+  const prices = issuePrices(input.batch, input.movements)
+  if (prices === null) {
+    throw new PrintError('حركات الدفعة لسه ما اتحمّلتش، فالأسعار مش معروفة. استنى لحظة وجرّب تاني.')
   }
-  return out
+  return prices
 }
 
 function addInfoRows(sheet: ExcelJS.Worksheet, batch: PrintableBatch): void {
@@ -91,20 +69,14 @@ function addLines(
     putCell(sheet, row, 1, line.n, { format: NUMBER })
     putCell(sheet, row, 2, item?.page ?? null, { format: NUMBER })
     putCell(sheet, row, 3, line.itemCode)
-    putCell(sheet, row, 4, item?.nameAr ?? '', { align: 'right', wrap: true })
+    putCell(sheet, row, 4, item ? itemLabel(item) : '', { align: 'right', wrap: true })
     putCell(sheet, row, 5, line.qty, { format: NUMBER })
     putCell(sheet, row, 6, fromMinor(price), { format: MONEY_FORMAT })
     putCell(sheet, row, 7, fromMinor(line.qty * price), { format: MONEY_FORMAT })
-    putCell(
-      sheet,
-      row,
-      8,
-      line.forItemCode === null ? '' : (requested?.nameAr ?? line.forItemCode),
-      {
-        align: 'right',
-        wrap: true,
-      },
-    )
+    putCell(sheet, row, 8, requested ? itemLabel(requested) : (line.forItemCode ?? ''), {
+      align: 'right',
+      wrap: true,
+    })
     row += 1
   }
   return row
@@ -141,7 +113,7 @@ export function buildIssuePrint(input: IssuePrintInput): ExcelJS.Workbook {
   addTableHeader(sheet, ISSUE_COLUMNS)
   const after = addLines(sheet, input, prices)
   const totalsEnd = addTotals(sheet, batch, after + 1)
-  addSignatureBlocks(sheet, totalsEnd + 1, columns, SIGNATURES)
+  addSignatureBlocks(sheet, totalsEnd + 1, columns, ISSUE_SIGNATURES)
   return workbook
 }
 

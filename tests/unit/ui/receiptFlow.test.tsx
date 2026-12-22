@@ -72,7 +72,7 @@ describe('ReceiptFlow', () => {
   it('the ✕ goes home', async () => {
     const router = mountAt('/receive')
     await flush()
-    click(host.querySelector('button[aria-label^="خروج للرئيسية"]'))
+    click(host.querySelector('button[aria-label^="خروج"]'))
     await flush()
     expect(router.state.location.pathname).toBe('/')
   })
@@ -88,7 +88,7 @@ describe('ReceiptFlow', () => {
     type(host.querySelector('[role="search"] input'), '1')
     submit(host.querySelector('[role="search"]'))
     type(inputByLabel(host, 'الكمية في الفاتورة'), '1')
-    click(buttonByText(host, 'راجع واعتمد'))
+    click(buttonByText(host, 'راجع'))
     await flush()
     click(buttonByText(host, 'اعتماد'))
     click(buttonByText(host, 'اعتمد الإذن'))
@@ -120,7 +120,7 @@ describe('ReceiptFlow', () => {
     const router = mountAt('/receive/R1')
     await flush()
     await flush()
-    click(buttonByText(host, 'راجع واعتمد'))
+    click(buttonByText(host, 'راجع'))
     await flush()
     click(buttonByText(host, 'اعتماد'))
     expect(h.postReceipt).not.toHaveBeenCalled() // اعتماد asks once more first
@@ -134,9 +134,9 @@ describe('ReceiptFlow', () => {
     })
     await flush()
     expect(router.state.location.search).toBe('')
-    expect(buttonByText(host, 'راجع واعتمد')).toBeNull()
+    expect(buttonByText(host, 'راجع')).toBeNull()
     expect(buttonByText(host, 'اعتماد')).toBeNull()
-    expect(host.querySelector('h1')?.textContent).toBe('إذن استلام')
+    expect(host.querySelector('h1')?.textContent).toBe('استلام · إذن 19808953')
   })
 
   it('starts another new draft when coming back to /receive, never reusing the first id', async () => {

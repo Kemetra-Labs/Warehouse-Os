@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { countOf } from '../../domain/arabicCount'
 import { patchLine, removeLine, isBlankDraft } from '../../domain/receiptEdit'
 import type { ExistingReceipt, ReceiptDraft } from '../../domain/receipt'
 import type { Item, ReceiptLine } from '../../domain/types'
@@ -8,10 +9,11 @@ import { Button } from '../components/Button'
 import { FieldValidityProvider } from '../components/FieldValidity'
 import { ItemPickerSheet } from '../components/ItemPickerSheet'
 import { SearchBox } from '../components/SearchBox'
+import { TaskBar } from '../components/TaskBar'
 import { LineCard } from './LineCard'
 import styles from './Receive.module.css'
 import { headerStarted, ReceiveHeader, ReceiveHeaderStep } from './ReceiveHeader'
-import { ReceiveTopBar } from './receive/ReceiveTopBar'
+import { RECEIVE_STEPS, receiveTitle } from './receive/steps'
 import { useReceiveFlow } from './useReceiveFlow'
 
 export interface ReceiveProps {
@@ -35,21 +37,33 @@ export interface ReceiveProps {
   readonly onExit?: () => void
 }
 
-/** Lines and pieces in hand: the receipt's lines plus the open one. */
-function tally(draft: ReceiptDraft, pending: ReceiptLine | null) {
+/** Lines and pieces in hand, the open line included: exactly what the review will show. */
+function reviewLabel(draft: ReceiptDraft, pending: ReceiptLine | null): string {
   const lines = pending ? [...draft.lines, pending] : draft.lines
-  return { lines: lines.length, pieces: lines.reduce((sum, l) => sum + l.countedQty, 0) }
+  if (lines.length === 0) return 'راجع'
+  const pieces = lines.reduce((sum, l) => sum + l.countedQty, 0)
+  return `راجع · ${countOf(lines.length, 'line')}، ${countOf(pieces, 'piece')}`
 }
+
+/** What to fill in first on an open line that cannot join yet, in the order the card asks for it. */
+const MISSING = [
+  '[data-field="item"] button',
+  '[aria-invalid="true"]',
+  '[data-field="invoiced"] input:placeholder-shown',
+  '[data-field="expiry"] input',
+] as const
 
 /**
  * Receiving as a focused task. Step 1 (البيانات) types the paper note's header once. Step 2
- * (العدّ) docks the camera at the top, keeps the header as a chip, and lists the lines below it,
- * newest first; each line joins the receipt by itself when the next item comes or review is
- * pressed. One primary button in the thumb zone: "ابدأ العدّ", then "راجع واعتمد".
+ * (العدّ) docks the search box at the top with the camera as a strip under it (a tap enlarges it),
+ * and lists the lines below, newest first; each line joins the receipt by itself when the next
+ * item comes or review is pressed. One primary button in the thumb zone: "ابدأ العدّ", then
+ * "راجع", which says what the open line still needs while it needs something.
  */
 export function Receive(props: ReceiveProps) {
   const { draft, items, scanSource, onChange } = props
   const [cameraOff, setCameraOff] = useState(false)
+  const [largeCamera, setLargeCamera] = useState(false)
   // A draft that already has a header or lines opens straight on counting.
   const [counting, setCounting] = useState(
     () => headerStarted(draft) || (props.initialOpen ?? null) !== null,
@@ -67,11 +81,12 @@ export function Receive(props: ReceiveProps) {
   const itemOf = (line: ReceiptLine): Item | null =>
     line.itemCode === null ? null : (byCode.get(line.itemCode) ?? null)
   const { pending } = flow
-  // A new open line comes to the top of the list, under the (now smaller) camera: its count is
-  // what the hand needs next, wherever the list was scrolled to.
+  // A new open line comes into view under the docked bar: its count is what the hand needs next,
+  // wherever the list was scrolled to.
   const openLine = useRef<HTMLDivElement>(null)
+  const list = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    openLine.current?.scrollIntoView?.({ block: 'start' })
+    openLine.current?.scrollIntoView?.({ block: 'nearest' })
   }, [flow.pendingKey])
   const exit = props.onExit ?? (() => undefined)
   const savedAsDraft = !isBlankDraft(draft)
@@ -79,7 +94,15 @@ export function Receive(props: ReceiveProps) {
   if (!counting) {
     return (
       <section data-column="work" className={styles.screen} aria-labelledby="receive-title">
-        <ReceiveTopBar step={0} title="بيانات الإذن" onExit={exit} savedAsDraft={savedAsDraft} />
+        <TaskBar
+          titleId="receive-title"
+          title={receiveTitle(draft)}
+          steps={RECEIVE_STEPS}
+          stepsLabel="خطوات الاستلام"
+          step={0}
+          saved={savedAsDraft}
+          onExit={exit}
+        />
         <ReceiveHeaderStep
           draft={draft}
           existing={props.existing}
@@ -93,41 +116,80 @@ export function Receive(props: ReceiveProps) {
     )
   }
 
-  const count = tally(draft, pending)
+  const goReview = (): void => {
+    const bad = invalidFields.current.size > 0
+    setBadFields(bad)
+    if (!bad) flow.review()
+    // Refused: take the hand to what stopped it.
+    if (bad) {
+      list.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()
+      return
+    }
+    if (flow.problem === null) return
+    const card = openLine.current
+    const missing = MISSING.map((q) => card?.querySelector<HTMLElement>(q)).find((el) => el)
+    missing?.focus()
+  }
   // Newest on top: the receipt's lines in reverse, under the open line.
   const newestFirst = [...draft.lines].reverse()
 
   return (
     <FieldValidityProvider value={reportValidity}>
       <section
-        className={`${styles.screen} ${styles.counting}`}
+        className={styles.screen}
         aria-labelledby="receive-title"
         data-camera={cameraOff ? 'off' : 'on'}
-        data-open={pending ? 'true' : undefined}
       >
-        <div className={styles.dock}>
-          <ReceiveTopBar step={1} title="العدّ" onExit={exit} savedAsDraft={savedAsDraft} />
-          <ReceiveHeader
-            draft={draft}
-            existing={props.existing}
-            selfId={props.selfId}
-            suppliers={props.suppliers}
-            onChange={onChange}
-            onOpenExisting={props.onOpenExisting}
+        <TaskBar
+          titleId="receive-title"
+          title={receiveTitle(draft)}
+          sub={
+            <ReceiveHeader
+              draft={draft}
+              existing={props.existing}
+              selfId={props.selfId}
+              suppliers={props.suppliers}
+              onChange={onChange}
+              onOpenExisting={props.onOpenExisting}
+            />
+          }
+          steps={RECEIVE_STEPS}
+          stepsLabel="خطوات الاستلام"
+          step={1}
+          saved={savedAsDraft}
+          onExit={exit}
+        >
+          <SearchBox
+            clearOnSubmit
+            onResolve={flow.onSearch}
+            suggestFrom={items}
+            onPickItem={flow.pickChosen}
           />
-          {cameraOff ? null : (
-            <div className={styles.camera}>
+          {cameraOff ? (
+            <p className={styles.note}>الكاميرا مش شغالة. اكتب الرقم أو اسم الصنف في الخانة.</p>
+          ) : (
+            <div className={styles.camera} data-large={largeCamera ? 'true' : undefined}>
               <Scanner
                 fill
                 source={scanSource}
                 onCode={flow.onCode}
                 onUnavailable={() => setCameraOff(true)}
+                onEnlarge={largeCamera ? undefined : () => setLargeCamera(true)}
               />
+              {largeCamera ? (
+                <button
+                  type="button"
+                  className={styles.shrink}
+                  onClick={() => setLargeCamera(false)}
+                >
+                  صغّر
+                </button>
+              ) : null}
             </div>
           )}
-        </div>
+        </TaskBar>
 
-        <div className={styles.list}>
+        <div ref={list} className={styles.list}>
           {flow.notice ? (
             <p className={styles.notice} role="status" data-testid="notice">
               {flow.notice}
@@ -141,7 +203,6 @@ export function Receive(props: ReceiveProps) {
                 line={pending}
                 item={itemOf(pending)}
                 businessDate={draft.businessDate}
-                problem={flow.problem}
                 onChange={flow.patchPending}
                 onCountedValidChange={flow.setCountedValid}
                 onInvoicedValidChange={flow.setInvoicedValid}
@@ -150,25 +211,6 @@ export function Receive(props: ReceiveProps) {
               />
             </div>
           ) : null}
-          <div className={styles.tally} data-testid="tally">
-            <div>
-              <b>{count.lines}</b>
-              <span>سطور</span>
-            </div>
-            <div>
-              <b>{count.pieces}</b>
-              <span>قطعة</span>
-            </div>
-          </div>
-          {cameraOff ? (
-            <p className={styles.note}>الكاميرا مش شغالة. اكتب الرقم أو اسم الصنف في الخانة.</p>
-          ) : null}
-          <SearchBox
-            clearOnSubmit
-            onResolve={flow.onSearch}
-            suggestFrom={items}
-            onPickItem={flow.pickChosen}
-          />
           {badFields ? (
             <p className={styles.notice} role="alert" data-testid="bad-fields">
               فيه خانة مكتوب فيها رقم مش صحيح (باللون الأحمر). صلّحها الأول وبعدين راجع.
@@ -206,13 +248,10 @@ export function Receive(props: ReceiveProps) {
             variant="primary"
             size="main"
             disabled={draft.lines.length === 0 && pending === null}
-            onClick={() => {
-              const bad = invalidFields.current.size > 0
-              setBadFields(bad)
-              if (!bad) flow.review()
-            }}
+            data-testid="to-review"
+            onClick={goReview}
           >
-            راجع واعتمد · {flow.lineCount} سطور
+            {flow.problem === null ? reviewLabel(draft, pending) : `كمّل السطر: ${flow.problem}`}
           </Button>
         </footer>
 

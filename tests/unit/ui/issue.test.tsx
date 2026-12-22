@@ -130,15 +130,10 @@ afterEach(() => {
 describe('Issue: the task bar', () => {
   it('names the batch and shows the four steps, starting on the representative', async () => {
     await mount()
-    expect(host.querySelector('h1')?.textContent).toBe('دفعة 14')
+    expect(host.querySelector('h1')?.textContent).toBe('صرف · دفعة 14')
     const steps = [...host.querySelectorAll('ol[aria-label="خطوات الصرف"] li')]
-    expect(steps.map((s) => s.textContent)).toEqual([
-      'المندوب والأذون',
-      'الأصناف',
-      'المراجعة',
-      'الاعتماد',
-    ])
-    expect(currentStep()).toBe('المندوب والأذون')
+    expect(steps.map((s) => s.textContent)).toEqual(['المندوب', 'الأصناف', 'المراجعة', 'الاعتماد'])
+    expect(currentStep()).toBe('المندوب')
   })
 
   it('a batch that has its details opens on the items step', async () => {
@@ -152,12 +147,12 @@ describe('Issue: the task bar', () => {
 
   it('✕ leaves; a draft with something in it says it was kept', async () => {
     await mount()
-    expect(host.textContent).not.toContain('اتحفظت كمسودة')
+    expect(host.textContent).not.toContain('اتحفظت')
     click(host.querySelector('button[aria-label="خروج"]'))
     expect(onExit).toHaveBeenCalledOnce()
     await mount(shortDraft())
-    expect(host.textContent).toContain('اتحفظت كمسودة')
-    expect(host.querySelector('button[aria-label="خروج، والدفعة اتحفظت كمسودة"]')).not.toBeNull()
+    expect(host.textContent).toContain('اتحفظت')
+    expect(host.querySelector('button[aria-label="خروج، واللي كتبته اتحفظ كمسودة"]')).not.toBeNull()
   })
 })
 
@@ -195,17 +190,17 @@ describe('Issue: step 1, the representative and the permits', () => {
     )
   })
 
-  it('تمام adds a typed permit and folds the step into one summary line', async () => {
+  it('تمام adds a typed permit and folds the step into the task bar', async () => {
     await mount(draftOf({ rep: 'إيجي فيكس', permits: ['1001'] }))
     click(buttonByText(details(), 'تعديل'))
-    expect(currentStep()).toBe('المندوب والأذون')
+    expect(currentStep()).toBe('المندوب')
     type(permitBox(), '1002')
     click(buttonByText(details(), 'تمام'))
     expect(latest.permits).toEqual(['1001', '1002'])
     expect(permitBox()).toBeNull()
     expect(details().textContent).toContain('إيجي فيكس')
     expect(details().textContent).toContain('2 إذن')
-    expect(chips()).toEqual(['1001', '1002'])
+    expect(details().textContent).toContain('1001, 1002')
     expect(currentStep()).toBe('الأصناف')
   })
 
@@ -244,7 +239,7 @@ describe('Issue: step 2, adding items', () => {
     expect(qtyOf('مسمار قشري')?.value).toBe('2')
   })
 
-  it('the big stepper counts the quantity; typing a number works too', async () => {
+  it('the stepper counts the quantity; typing a number works too', async () => {
     await mount()
     search('10')
     const c = card('مسمار قشري')!
@@ -263,7 +258,7 @@ describe('Issue: step 2, adding items', () => {
     search('10')
     type(qtyOf('مسمار قشري'), '2.5')
     expect(reviewButton()?.disabled).toBe(true)
-    expect(host.querySelector('footer')?.textContent).toContain('صلّح الكمية')
+    expect(host.querySelector('footer')?.textContent).toContain('كمّل الكمية')
     expect(latest.requested[0]?.qty).toBe(1)
     type(qtyOf('مسمار قشري'), '4')
     expect(reviewButton()?.disabled).toBe(false)
@@ -285,7 +280,8 @@ describe('Issue: step 2, adding items', () => {
 
   it('removing an item takes its lines with it', async () => {
     await mount(addRequested(draftOf(), SCR_01, 3, stock))
-    click(card('مسمار قشري')!.querySelector('button[aria-label="مسح مسمار قشري"]'))
+    click(card('مسمار قشري')!.querySelector('button[aria-expanded]'))
+    click(buttonByText(card('مسمار قشري')!, 'امسح الصنف'))
     expect(cards()).toHaveLength(0)
     expect(latest.requested).toEqual([])
     expect(latest.issued).toEqual([])
@@ -346,13 +342,20 @@ describe('Issue: lines are by item and quantity only', () => {
 })
 
 describe('Issue: coverage of each item', () => {
-  const dot = (name: string) =>
-    card(name)?.querySelector('[role="img"]')?.getAttribute('aria-label')
-
-  it('a covered item says so, with a tick', async () => {
+  it('a covered item is quiet: one line, nothing to decide', async () => {
     await mount(addRequested(draftOf(), SCR_01, 3, stock))
-    expect(card('مسمار قشري')?.textContent).toContain('متغطّي')
-    expect(dot('مسمار قشري')).toBe('متغطّي')
+    const c = card('مسمار قشري')!
+    expect(c.getAttribute('data-state')).toBe('covered')
+    expect(c.querySelector('p')).toBeNull()
+    expect(buttonByText(c, 'بديل')).toBeNull()
+  })
+
+  it('at one piece the − takes the item off the batch', async () => {
+    await mount(addRequested(draftOf(), SCR_01, 2, stock))
+    click(card('مسمار قشري')!.querySelector('button[aria-label="نقّص واحد"]'))
+    expect(latest.requested[0]?.qty).toBe(1)
+    click(card('مسمار قشري')!.querySelector('button[aria-label="مسح مسمار قشري"]'))
+    expect(latest.requested).toEqual([])
   })
 
   it('a short item shows how many are missing and offers a substitute', async () => {
@@ -361,14 +364,13 @@ describe('Issue: coverage of each item', () => {
     expect(c.getAttribute('data-state')).toBe('short')
     expect(c.textContent).toContain('ناقص 2')
     expect(c.textContent).toContain('اتصرف منه 4')
-    expect(dot('نخاعي للفخذ')).toBe('ناقص')
     expect(buttonByText(c, 'بديل')).not.toBeNull()
   })
 
   it('a substitute shows under the item it replaces, and can be taken back', async () => {
     await mount(coveredDraft())
     const c = card('نخاعي للفخذ')!
-    expect(c.textContent).toContain('متغطّي · 2 منهم ببديل')
+    expect(c.getAttribute('data-state')).toBe('covered')
     const sub = c.querySelector('[data-testid="substitute"]')
     expect(sub?.textContent).toContain('بديل: نخاعي للساق · 2 قطعة')
     click(buttonByText(sub!, 'إلغاء البديل'))
@@ -466,6 +468,21 @@ describe('Issue: issuing beyond the balance', () => {
 })
 
 describe('Issue: راجع only ever goes to the review', () => {
+  it('emptying a quantity to retype it keeps the item, its substitutes, and stays on the items', async () => {
+    await mount(coveredDraft())
+    for (const unfinished of ['', '0']) {
+      type(qtyOf('نخاعي للفخذ'), unfinished)
+      expect(latest.requested.map((r) => r.qty)).toEqual([6])
+      expect(latest.issued.at(-1)).toMatchObject({ itemCode: 'NAL-07', forItemCode: 'NAL-01' })
+      expect(qtyOf('نخاعي للفخذ')?.getAttribute('aria-invalid')).toBe('true')
+      expect((reviewButton() as HTMLButtonElement).disabled).toBe(true)
+    }
+    type(qtyOf('نخاعي للفخذ'), '5')
+    expect(latest.requested.map((r) => r.qty)).toEqual([5])
+    toReview()
+    expect(host.querySelector('[data-testid="issue-review"]')).not.toBeNull()
+  })
+
   it('keeps its label, and posts nothing', async () => {
     onPost.mockResolvedValue({ ok: true, committed: Promise.resolve('acked') })
     await mount(coveredDraft())
@@ -614,7 +631,7 @@ describe('Issue: step 4, posting', () => {
     expect(buttonByText(host, 'اعتماد')).toBeNull()
     click(buttonByText(host, 'دفعة جديدة'))
     expect(onNewBatch).toHaveBeenCalledOnce()
-    click(buttonByText(host, 'رجوع للرئيسية'))
+    click(buttonByText(host, 'الرئيسية'))
     expect(onFinish).toHaveBeenCalledOnce()
   })
 
@@ -660,7 +677,7 @@ describe('Issue: a posted batch', () => {
     expect(host.querySelector('ol[aria-label="خطوات الصرف"]')).toBeNull()
     expect(host.querySelectorAll('button')).toHaveLength(0)
     expect(host.textContent).not.toContain('لسه ناقص')
-    expect(host.textContent).not.toContain('اتحفظت كمسودة')
+    expect(host.textContent).not.toContain('اتحفظت')
   })
 
   it('shows the permit numbers of the batch (FR-040)', async () => {

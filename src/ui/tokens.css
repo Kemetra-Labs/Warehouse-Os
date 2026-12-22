@@ -62,6 +62,7 @@
   --font-family: 'Almarai', system-ui, sans-serif;
   --text-xs: 12px;
   --text-sm: 13px;
+  --text-read: 14px; /* what is read standing up, at arm's length: codes, pages, balances */
   --text-md: 15px;
   --text-lg: 18px;
   --text-xl: 22px;

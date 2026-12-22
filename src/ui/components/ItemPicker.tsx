@@ -1,8 +1,8 @@
 import { useId, useState } from 'react'
-import { interpretClass } from '../../domain/receiveScan'
-import { classify } from '../../domain/search'
+import { suggestItems } from '../../domain/search'
 import type { Item } from '../../domain/types'
 import { Bdi } from './Bdi'
+import { ItemName } from './ItemName'
 import styles from './ItemPicker.module.css'
 
 export interface ItemPickerProps {
@@ -12,18 +12,12 @@ export interface ItemPickerProps {
   readonly onPick: (item: Item) => void
 }
 
-function matchesFor(items: readonly Item[], text: string): readonly Item[] {
-  const outcome = interpretClass(items, classify(text), 'typed')
-  if (outcome.kind === 'item') return [outcome.item]
-  return outcome.kind === 'choose' ? outcome.items : []
-}
-
-/** Finds an item by page, code, GTIN or name as you type, and lists every match to tap. */
+/** Finds an item by page, size, code, GTIN or name as you type, and lists every match to tap. */
 export function ItemPicker({ items, candidates = [], onPick }: ItemPickerProps) {
   const [text, setText] = useState('')
   const listId = useId()
   const query = text.trim()
-  const shown = query === '' ? candidates : matchesFor(items, query)
+  const shown = query === '' ? candidates : suggestItems(items, query, items.length)
 
   return (
     <div className={styles.picker}>
@@ -42,7 +36,9 @@ export function ItemPicker({ items, candidates = [], onPick }: ItemPickerProps) 
         {shown.map((item) => (
           <li key={item.code}>
             <button type="button" className={styles.row} onClick={() => onPick(item)}>
-              <span className={styles.name}>{item.nameAr}</span>
+              <span className={styles.name}>
+                <ItemName item={item} />
+              </span>
               <span className={styles.meta}>
                 ص {item.page} · <Bdi>{item.code}</Bdi>
               </span>

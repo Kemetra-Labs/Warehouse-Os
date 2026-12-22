@@ -1,5 +1,6 @@
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
 import { parseQtyInput } from '../../domain/fieldInput'
+import { Glyph } from './Glyph'
 import styles from './QtyStepper.module.css'
 
 export interface QtyStepperProps {
@@ -8,20 +9,23 @@ export interface QtyStepperProps {
   /** What the number is, for the field's name (not shown). */
   readonly label: string
   readonly onCommit: (value: number) => void
-  /** Under the numeral, e.g. "اتعدّ من 6 في الفاتورة". */
-  readonly caption?: ReactNode
   /**
    * Told whether the text now in the field is a whole number. Invalid text commits nothing, so the
    * committed value alone cannot say that the field and the value have drifted apart.
    */
   readonly onValidChange?: (valid: boolean) => void
+  /** At one piece the − becomes a bin with this name, which takes the item off. */
+  readonly remove?: { readonly label: string; readonly run: () => void }
 }
+
+type ParseQty = (text: string) => number | null
 
 /** The text of a whole-number input that follows its committed value but keeps what was typed. */
 function useQtyText(
   value: number,
   onCommit: (value: number) => void,
   onValidChange?: (valid: boolean) => void,
+  parse: ParseQty = parseQtyInput,
 ) {
   const [text, setText] = useState(String(value))
   const [synced, setSynced] = useState(value)
@@ -37,18 +41,19 @@ function useQtyText(
   }
   const type = (next: string): void => {
     setText(next)
-    const n = parseQtyInput(next)
+    const n = parse(next)
     onValidChange?.(n !== null)
     if (n !== null) {
       setSynced(n)
       onCommit(n)
     }
   }
-  return { text, valid: parseQtyInput(text) !== null, set, type }
+  return { text, valid: parse(text) !== null, set, type }
 }
 
-export interface InlineQtyProps {
+export interface QtyBoxProps {
   readonly value: number
+  /** Shown above the number. */
   readonly label: string
   readonly onCommit: (value: number) => void
   /** As on `QtyStepper`: told whether the text now in the field is a whole number. */
@@ -56,16 +61,16 @@ export interface InlineQtyProps {
 }
 
 /**
- * A small whole-number field that sits inside a sentence ("اتعدّ من [6] في الفاتورة"). Zero shows
- * empty with a dash, so a quantity that is still missing reads as missing.
+ * A labelled whole-number box beside a count (what the invoice says). Zero shows empty with a
+ * question mark, so a quantity that is still missing reads as missing.
  */
-export function InlineQty({ value, label, onCommit, onValidChange }: InlineQtyProps) {
+export function QtyBox({ value, label, onCommit, onValidChange }: QtyBoxProps) {
   const qty = useQtyText(value, onCommit, onValidChange)
   return (
-    <label className={styles.inline}>
-      <span className={styles.sr}>{label}</span>
+    <label className={styles.box}>
+      <span className={styles.boxLabel}>{label}</span>
       <input
-        className={styles.inlineInput}
+        className={styles.boxInput}
         type="text"
         inputMode="numeric"
         dir="ltr"
@@ -79,52 +84,75 @@ export function InlineQty({ value, label, onCommit, onValidChange }: InlineQtyPr
   )
 }
 
+/** An emptied field is one being retyped, not a zero. */
+const parseCount: ParseQty = (text) => (text.trim() === '' ? null : parseQtyInput(text))
+
+/** Where a bin takes the item off, only the bin does: typing never removes it. */
+const parseAtLeastOne: ParseQty = (text) => parseCount(text) || null
+
+function Bin() {
+  return (
+    <svg className={styles.bin} viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+      <path d="M2.5 4.5h11M6 4.5V2.8h4v1.7M4 4.5l.6 8.7h6.8l.6-8.7M6.7 7v3.8M9.3 7v3.8" />
+    </svg>
+  )
+}
+
 /**
- * A count with a big −/+ on each side (56 px) and the numeral between them. The numeral is a real
- * input, so typing a number stays possible; text that is not a whole number is kept as typed and
- * marked invalid, nothing is committed.
+ * A count with −/+ around it, small enough to sit on the item's own line. The numeral is a real
+ * input, so typing a number stays possible; text that is not a whole number, or no text yet, is
+ * kept as typed and marked invalid, and nothing is committed.
  */
-export function QtyStepper({ value, label, onCommit, caption, onValidChange }: QtyStepperProps) {
-  const { text, valid, set, type } = useQtyText(value, onCommit, onValidChange)
+export function QtyStepper({ value, label, onCommit, onValidChange, remove }: QtyStepperProps) {
+  const { text, valid, set, type } = useQtyText(
+    value,
+    onCommit,
+    onValidChange,
+    remove ? parseAtLeastOne : parseCount,
+  )
 
   return (
     <div className={styles.stepper}>
-      <button
-        type="button"
-        className={styles.step}
-        aria-label="نقّص واحد"
-        disabled={value <= 0}
-        onClick={() => set(Math.max(0, value - 1))}
-      >
-        <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
-          <path d="M3 8h10" />
-        </svg>
-      </button>
-      <div className={styles.center}>
-        <label className={styles.field}>
-          <span className={styles.sr}>{label}</span>
-          <input
-            className={styles.input}
-            type="text"
-            inputMode="numeric"
-            dir="ltr"
-            autoComplete="off"
-            value={text}
-            aria-invalid={!valid}
-            onChange={(e) => type(e.target.value)}
-          />
-        </label>
-        {caption ? <div className={styles.caption}>{caption}</div> : null}
-      </div>
+      {remove && value <= 1 ? (
+        <button
+          type="button"
+          className={styles.step}
+          aria-label={remove.label}
+          onClick={remove.run}
+        >
+          <Bin />
+        </button>
+      ) : (
+        <button
+          type="button"
+          className={styles.step}
+          aria-label="نقّص واحد"
+          disabled={value <= 0}
+          onClick={() => set(Math.max(0, value - 1))}
+        >
+          <Glyph kind="minus" />
+        </button>
+      )}
+      <label className={styles.field}>
+        <span className={styles.sr}>{label}</span>
+        <input
+          className={styles.input}
+          type="text"
+          inputMode="numeric"
+          dir="ltr"
+          autoComplete="off"
+          value={text}
+          aria-invalid={!valid}
+          onChange={(e) => type(e.target.value)}
+        />
+      </label>
       <button
         type="button"
         className={styles.step}
         aria-label="زوّد واحد"
         onClick={() => set(value + 1)}
       >
-        <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
-          <path d="M3 8h10M8 3v10" />
-        </svg>
+        <Glyph kind="plus" />
       </button>
     </div>
   )
