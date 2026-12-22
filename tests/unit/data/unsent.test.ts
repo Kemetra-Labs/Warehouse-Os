@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { OutboxEntry } from '../../../src/data/outbox'
 import { CONFLICT_MESSAGE, ENTRY_KIND } from '../../../src/data/post'
-import { describeUnsent, sortUnsent } from '../../../src/data/unsent'
+import { describeUnsent, sortUnsent, stuckDocuments } from '../../../src/data/unsent'
 import { issueEntry, receiptEntry } from '../../../src/domain/entry'
 import { toPostBatch as toIssueBatch } from '../../../src/domain/issue'
 import { addRequested } from '../../../src/domain/issueEdit'
@@ -94,5 +94,21 @@ describe('sortUnsent', () => {
       describeUnsent(row({ id: 'f-old', status: 'failed', createdAt: 2 })),
     ]
     expect(sortUnsent(views).map((v) => v.id)).toEqual(['f-old', 'f-new', 'p-old', 'p-new', 'seen'])
+  })
+})
+
+describe('stuckDocuments', () => {
+  const NOW = 10 * 86_400_000
+  const row = (hoursAgo: number, status: OutboxEntry['status'] = 'pending') => ({
+    status,
+    createdAt: NOW - hoursAgo * 3_600_000,
+  })
+
+  it('counts what has waited a day or more, refused ones too, and the age of the oldest', () => {
+    expect(stuckDocuments([row(2), row(24), row(75, 'failed')], NOW)).toEqual({ count: 2, days: 3 })
+  })
+
+  it('leaves out what is fresh or already reviewed', () => {
+    expect(stuckDocuments([row(23), row(90, 'reviewed')], NOW)).toEqual({ count: 0, days: 0 })
   })
 })

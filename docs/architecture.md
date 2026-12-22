@@ -108,6 +108,12 @@ is posted as one entry.
 
 ## Backup
 
+A backup is only worth something off the device: where the browser can ask (Chrome on Android and on
+the laptop), the person chooses the place first, then the file is built and written there. Closing
+the question records nothing. The home screen also warns when posted documents have waited on one
+device for a day or more. The workbook import, which happens once, does not start while a balance
+differs from the workbook until the person accepts the differences.
+
 The backup workbook has three readable sheets and a `بيانات الاستعادة` sheet holding every
 item, entry and draft as JSON (split over rows when long), and the settings: the workbook import
 mark and the ledger rows already pasted into Excel. A restore reads only that sheet, keeps each

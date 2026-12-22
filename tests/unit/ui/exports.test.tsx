@@ -20,6 +20,7 @@ const mocks = vi.hoisted(() => ({
   unsent: [] as { id: string }[],
   downloadLedgerRows: vi.fn(),
   downloadBackup: vi.fn(),
+  saveBackupTo: vi.fn(),
   downloadReceiptPrint: vi.fn(),
   downloadIssuePrint: vi.fn(),
   markLedgerExported: vi.fn(),
@@ -37,6 +38,7 @@ vi.mock('../../../src/data/repos/settings', () => ({
 vi.mock('../../../src/ui/screens/exportActions', () => ({
   downloadLedgerRows: mocks.downloadLedgerRows,
   downloadBackup: mocks.downloadBackup,
+  saveBackupTo: mocks.saveBackupTo,
   downloadReceiptPrint: mocks.downloadReceiptPrint,
   downloadIssuePrint: mocks.downloadIssuePrint,
 }))
@@ -53,6 +55,7 @@ beforeEach(() => {
   for (const fn of [
     mocks.downloadLedgerRows,
     mocks.downloadBackup,
+    mocks.saveBackupTo,
     mocks.downloadReceiptPrint,
     mocks.downloadIssuePrint,
     mocks.markLedgerExported,
@@ -223,6 +226,23 @@ describe('ExportBackup', () => {
     }
     expect(mocks.downloadBackup).toHaveBeenCalledTimes(2)
     expect(mocks.markBackupDone).not.toHaveBeenCalled()
+  })
+
+  it('saves where the person chooses, and records nothing when they close the question', async () => {
+    vi.stubGlobal('showSaveFilePicker', vi.fn())
+    setData()
+    mocks.saveBackupTo.mockResolvedValueOnce(false).mockResolvedValueOnce(true)
+    await mount(<ExportBackup />)
+    click(buttonByText(host, 'احفظ نسخة في مكان تختاره'))
+    await flush()
+    expect(mocks.markBackupDone).not.toHaveBeenCalled()
+    expect(testId('backup-done')).toBeNull()
+    click(buttonByText(host, 'احفظ نسخة في مكان تختاره'))
+    await flush()
+    expect(mocks.markBackupDone).toHaveBeenCalledTimes(1)
+    expect(testId('backup-done')?.textContent).toContain('المكان اللي اخترته')
+    expect(mocks.downloadBackup).not.toHaveBeenCalled()
+    vi.unstubAllGlobals()
   })
 
   it('does not record a backup that failed to build', async () => {

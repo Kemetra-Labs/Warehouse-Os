@@ -115,7 +115,9 @@ export function createOutbox(options: OutboxOptions = {}): Outbox {
 
   return {
     async put(entry) {
-      await write({ ...entry, status: 'pending', error: null, createdAt: now() })
+      // A second try is not a new document: it keeps the time it was first put here.
+      const createdAt = (await get(entry.id))?.createdAt ?? now()
+      await write({ ...entry, status: 'pending', error: null, createdAt })
       notify()
     },
     markAcked,

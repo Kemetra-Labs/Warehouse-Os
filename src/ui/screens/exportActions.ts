@@ -1,10 +1,11 @@
 import { cairoToday } from '../../domain/dates'
 import type { BackupData } from '../../excel/backup'
+import { backupFileName } from '../../excel/bytes'
 import type { LedgerExportPlan } from '../../excel/ledgerPlan'
 import type { IssuePrintInput } from '../../excel/printIssue'
 import type { ReceiptPrintInput } from '../../excel/printReceipt'
 import type { MonthlyPrintInput, ReorderPrintInput } from '../../excel/printReports'
-import { saveXlsx } from './saveDownload'
+import { saveXlsx, saveXlsxTo } from './saveDownload'
 
 /**
  * Every export loads exceljs only when it runs (a dynamic import), so the library stays out of
@@ -38,4 +39,13 @@ export async function downloadLedgerRows(plan: LedgerExportPlan): Promise<void> 
 export async function downloadBackup(data: BackupData): Promise<void> {
   const { backupFile } = await import('../../excel/backup')
   saveXlsx(await backupFile(data, cairoToday()))
+}
+
+/** The same file, saved where the person chooses. False when they closed the question. */
+export function saveBackupTo(data: BackupData): Promise<boolean> {
+  const day = cairoToday()
+  return saveXlsxTo(backupFileName(day), async () => {
+    const { backupFile } = await import('../../excel/backup')
+    return backupFile(data, day)
+  })
 }
