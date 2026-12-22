@@ -4,7 +4,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReceiptDraft } from '../../../src/domain/receipt'
 import type { ScanSource } from '../../../src/scan/types'
 import { Receive } from '../../../src/ui/screens/Receive'
-import { buttonByText, click, flush, inputByLabel, submit, type } from '../../helpers/dom'
+import {
+  buttonByText,
+  click,
+  flush,
+  inputByLabel,
+  press,
+  readBarcode,
+  submit,
+  type,
+} from '../../helpers/dom'
 import { ean, fakeScanSource, qr } from '../../helpers/fakeScanSource'
 import { draftWith, goodLine, ITEM_A, ITEM_B, ITEM_D, ITEMS } from '../../helpers/receiptFixtures'
 import { newDraft } from '../../../src/domain/receipt'
@@ -868,5 +877,73 @@ describe('Receive: a focused task in steps', () => {
     await mount(draftWith([goodLine(1, ITEM_A, { expiry: '2020-01' })]))
     expect(saved()[0]?.querySelector('[data-testid="expired-chip"]')).not.toBeNull()
     expect(host.querySelector('[role="alert"]')).toBeNull()
+  })
+})
+
+describe('Receive: on a laptop', () => {
+  beforeEach(() => {
+    vi.stubGlobal('matchMedia', (q: string) => ({
+      matches: true,
+      media: q,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }))
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  const box = () => host.querySelector<HTMLInputElement>('[role="search"] input')
+  const search = (text: string) => {
+    type(box(), text)
+    submit(box()!.closest('form'))
+  }
+  const counted = () => field('اللي اتعدّ', pending()!)
+  const invoiced = () => field('الكمية في الفاتورة', pending()!)
+
+  it('Enter goes through the open line and back to the search', async () => {
+    await mount()
+    search('1')
+    expect(document.activeElement).toBe(counted())
+    press(counted(), 'Enter')
+    expect(document.activeElement).toBe(invoiced())
+    press(invoiced(), 'Enter')
+    press(document.activeElement, 'Enter')
+    press(document.activeElement, 'Enter')
+    expect(document.activeElement).toBe(box())
+  })
+
+  it('several matches leave the open line alone: the hand is in the sheet', async () => {
+    await mount()
+    search('1')
+    type(counted(), '7')
+    type(invoiced(), '7')
+    search('2')
+    expect(document.querySelector('[role="dialog"]')?.contains(document.activeElement)).toBe(true)
+    expect(counted()?.value).toBe('7')
+  })
+
+  it('a barcode read into the count puts it back, then counts one more', async () => {
+    await mount()
+    search('1')
+    readBarcode(GTIN_A)
+    expect(counted()?.value).toBe('2')
+    expect(document.activeElement).toBe(box())
+  })
+
+  it('a barcode of another item read into the invoice leaves both numbers alone', async () => {
+    await mount()
+    search('1')
+    type(counted(), '5')
+    act(() => invoiced()?.focus())
+    readBarcode('6001234567891')
+    expect(counted()?.value).toBe('5')
+    expect(pending()?.textContent).toContain('صنف تجريبي ألف')
+    expect(host.querySelector('[data-testid="notice"]')).not.toBeNull()
+  })
+
+  it('goes back to the search after a line is removed', async () => {
+    await mount()
+    search('1')
+    click(buttonByText(pending()!, 'امسح السطر'))
+    expect(document.activeElement).toBe(box())
   })
 })

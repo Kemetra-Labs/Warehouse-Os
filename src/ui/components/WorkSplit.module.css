@@ -1,0 +1,87 @@
+.split,
+.main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: var(--space-3);
+}
+
+/* The one primary, fixed in the thumb zone. A task is full-screen, with no bottom nav. */
+.side {
+  position: fixed;
+  inset-inline: var(--bar-inset);
+  inset-block-end: 0;
+  z-index: 5;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4) calc(var(--space-3) + env(safe-area-inset-bottom));
+  border-block-start: 1px solid var(--hair);
+  background: var(--ground);
+}
+
+.panel {
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+}
+
+.title {
+  margin: 0 0 var(--space-1);
+  font-size: var(--text-md);
+  font-weight: 800;
+}
+
+.rows {
+  display: grid;
+  margin: 0;
+}
+
+.rows > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding-block: var(--space-2);
+  border-block-start: 1px solid var(--hair);
+}
+
+.rows dt {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.rows dd {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: 800;
+}
+
+.rows [data-tone='short'] dt,
+.rows [data-tone='short'] dd {
+  color: var(--short-ink);
+}
+
+.rows [data-tone='attn'] dt,
+.rows [data-tone='attn'] dd {
+  color: var(--attn);
+}
+
+/* The width is DESK_QUERY in useWide.ts. */
+@media screen and (min-width: 1200px) {
+  .split[data-split] {
+    grid-template-columns: minmax(0, 1fr) 300px;
+    gap: var(--space-5);
+  }
+
+  .side {
+    position: sticky;
+    inset: var(--space-4) auto auto;
+    z-index: auto;
+    align-self: start;
+    gap: var(--space-3);
+    padding: 0;
+    border-block-start: 0;
+    background: transparent;
+  }
+}

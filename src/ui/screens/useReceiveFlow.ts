@@ -19,6 +19,9 @@ import type { SearchClass } from '../../domain/search'
 import type { Item, ReceiptLine } from '../../domain/types'
 import type { ScanCode, ScanFeedback } from '../../scan/types'
 
+/** What a search did: a scan's answers, or several items to choose from. */
+export type SearchFeedback = ScanFeedback | 'choose'
+
 export type ResolveTarget =
   { readonly kind: 'pending' } | { readonly kind: 'line'; readonly n: number }
 
@@ -52,7 +55,7 @@ export interface ReceiveFlow {
   /** The line whose GTIN is being linked to an item; null when no resolver is open. */
   readonly resolving: ResolveTarget | null
   onCode(code: ScanCode): ScanFeedback
-  onSearch(cls: SearchClass): void
+  onSearch(cls: SearchClass): SearchFeedback
   patchPending(patch: Partial<ReceiptLine>): void
   /** The counted field now holds a whole number (true) or text that is not one (false). */
   setCountedValid(valid: boolean): void
@@ -63,7 +66,7 @@ export interface ReceiveFlow {
   reopen(line: ReceiptLine): void
   review(): void
   startBatch(item: Item): void
-  pickChosen(item: Item): void
+  pickChosen(item: Item): ScanFeedback
   askResolve(target: ResolveTarget): void
   pickResolved(item: Item): void
   closeChoose(): void
@@ -176,13 +179,13 @@ export function useReceiveFlow(input: ReceiveFlowInput): ReceiveFlow {
     return 'known'
   }
 
-  const applyOutcome = (outcome: ScanOutcome): ScanFeedback => {
+  const applyOutcome = (outcome: ScanOutcome): SearchFeedback => {
     switch (outcome.kind) {
       case 'qr':
         return applyDeliveryNo(outcome.deliveryNo)
       case 'choose':
         setChooseItems(outcome.items)
-        return 'known'
+        return 'choose'
       case 'not-found':
         setNotice(`مفيش صنف بالرقم أو الاسم ده (${outcome.query})`)
         return 'unknown'
@@ -210,8 +213,11 @@ export function useReceiveFlow(input: ReceiveFlowInput): ReceiveFlow {
     notice,
     chooseItems,
     resolving,
-    onCode: (code) => applyOutcome(interpretScan(items, code)),
-    onSearch: (cls) => void applyOutcome(interpretClass(items, cls, 'typed')),
+    onCode(code) {
+      const got = applyOutcome(interpretScan(items, code))
+      return got === 'choose' ? 'known' : got
+    },
+    onSearch: (cls) => applyOutcome(interpretClass(items, cls, 'typed')),
     patchPending: (patch) => setPending((p) => (p ? { ...p, ...patch } : p)),
     setCountedValid,
     setInvoicedValid,
@@ -242,7 +248,14 @@ export function useReceiveFlow(input: ReceiveFlowInput): ReceiveFlow {
     },
     pickChosen(item) {
       setChooseItems(null)
-      applyHit({ kind: 'item', item, gtin: null, authorityCode: null, batchNo: null, expiry: null })
+      return applyHit({
+        kind: 'item',
+        item,
+        gtin: null,
+        authorityCode: null,
+        batchNo: null,
+        expiry: null,
+      })
     },
     askResolve: setResolving,
     pickResolved(item) {

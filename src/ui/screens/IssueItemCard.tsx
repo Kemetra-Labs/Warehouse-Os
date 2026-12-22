@@ -28,6 +28,12 @@ export interface IssueItemCardProps {
   readonly overdrawn: ReadonlySet<string>
   /** Just added or counted: outlined in count blue and brought into view. */
   readonly last: boolean
+  /** On a laptop: the item is a row of the table. */
+  readonly desk?: boolean
+  /** Enter in the quantity. */
+  readonly onQtyEnter?: () => void
+  /** A barcode was read into the quantity: it asks for its own item. */
+  readonly onBarcode?: (text: string) => void
   readonly actions: IssueItemActions
 }
 
@@ -119,13 +125,26 @@ function Substitutes({ code, name, draft, items, overdrawn, actions }: Substitut
   )
 }
 
+/** What the columns of the laptop's table are; each row says it again for a screen reader. */
+export function IssueTableHead() {
+  return (
+    <div className={`${styles.deskRow} ${styles.deskHead}`} aria-hidden="true">
+      <span>الصنف</span>
+      <span>المقاس</span>
+      <span>الرصيد</span>
+      <span>المطلوب</span>
+      <span>الحالة</span>
+    </div>
+  )
+}
+
 /**
  * One requested item as one line: name, size, page and balance, with −/+ beside them. Only an item
  * that needs a decision grows: short (with a substitute action), or beyond the balance (with a
  * reason action). Tapping the name shows the button that takes the item off the batch.
  */
 export function IssueItemCard(props: IssueItemCardProps) {
-  const { row, draft, items, balance, overdrawn, last, actions } = props
+  const { row, draft, items, balance, overdrawn, last, actions, desk = false } = props
   const code = row.itemCode
   const item = items.find((i) => i.code === code)
   const name = item ? itemLabel(item) : code
@@ -139,15 +158,26 @@ export function IssueItemCard(props: IssueItemCardProps) {
     if (last) ref.current?.scrollIntoView?.({ block: 'nearest' })
   }, [last, row.requestedQty])
 
+  const state = (
+    <StateLine
+      coverage={coverage}
+      row={row}
+      reason={reasonOf(direct)}
+      onSubstitute={() => actions.onSubstitute(code)}
+      onReason={() => actions.onReason(code)}
+    />
+  )
+
   return (
     <li
       ref={ref}
-      className={`${styles.card} ${last ? styles.last : ''}`}
+      className={`${styles.card} ${last ? styles.last : ''} ${desk ? styles.deskCard : ''}`}
       data-testid="issue-item"
+      data-code={code}
       data-state={coverage}
       aria-label={name}
     >
-      <div className={styles.head}>
+      <div className={desk ? styles.deskRow : styles.head}>
         <button
           type="button"
           className={styles.title}
@@ -158,27 +188,39 @@ export function IssueItemCard(props: IssueItemCardProps) {
           <span className={styles.meta}>
             {item ? (
               <>
-                <SizeBadge size={item.size} /> ص {item.page} ·{' '}
+                {desk ? null : <SizeBadge size={item.size} />} ص {item.page} ·{' '}
               </>
             ) : null}
-            <Bdi>{code}</Bdi> · <span className={styles.stock}>الرصيد {balance}</span>
+            <Bdi>{code}</Bdi>
+            {desk ? null : (
+              <>
+                {' '}
+                · <span className={styles.stock}>الرصيد {balance}</span>
+              </>
+            )}
           </span>
         </button>
+        {desk ? (
+          <>
+            <span>{item ? <SizeBadge size={item.size} /> : null}</span>
+            <span className={styles.balance}>
+              <span className={styles.sr}>الرصيد </span>
+              <Bdi>{balance}</Bdi>
+            </span>
+          </>
+        ) : null}
         <QtyStepper
           value={row.requestedQty}
           label={`الكمية المطلوبة من ${name}`}
           onCommit={(qty) => actions.onQty(code, qty)}
           onValidChange={(valid) => actions.onQtyValid(code, valid)}
           remove={remove}
+          onEnter={props.onQtyEnter}
+          onBarcode={props.onBarcode}
         />
+        {desk ? coverage === 'covered' ? <p className={styles.covered}>متغطي</p> : state : null}
       </div>
-      <StateLine
-        coverage={coverage}
-        row={row}
-        reason={reasonOf(direct)}
-        onSubstitute={() => actions.onSubstitute(code)}
-        onReason={() => actions.onReason(code)}
-      />
+      {desk ? null : state}
       <Substitutes
         code={code}
         name={name}

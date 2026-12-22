@@ -55,6 +55,8 @@ describe('parseQtyInput', () => {
     expect(parseQtyInput('')).toBe(0)
     expect(parseQtyInput('4.5')).toBeNull()
     expect(parseQtyInput('-1')).toBeNull()
+    expect(parseQtyInput('99999')).toBe(99_999)
+    expect(parseQtyInput('622123')).toBeNull() // the start of a barcode
     expect(parseQtyInput('abc')).toBeNull()
   })
 })
