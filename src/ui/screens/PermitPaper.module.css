@@ -80,6 +80,11 @@
     white-space: nowrap;
   }
 
+  /* A heading breaks between words only. */
+  .table th {
+    overflow-wrap: normal;
+  }
+
   .table thead {
     display: table-header-group;
   }
