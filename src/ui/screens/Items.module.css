@@ -26,11 +26,24 @@
 
 /* The filters are small count tiles: the label, then the number. The two that are states (نافد,
    تحتاج طلب) fill with their colour when there are some and go hollow at zero, like the home
-   tiles. The pressed one is ringed. */
+   tiles. The pressed one is ringed. They stay on one row, which scrolls sideways by itself on a
+   narrow phone, so the items start higher. */
 .chips {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+  display: flex;
   gap: var(--space-2);
+  margin-inline: calc(-1 * var(--space-4));
+  padding-inline: var(--space-4);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.chips > * {
+  flex: 1 0 auto;
+  min-inline-size: 76px;
+}
+
+.chip:focus-visible {
+  outline-offset: -3px;
 }
 
 .chip {
@@ -38,7 +51,7 @@
   justify-items: start;
   gap: 2px;
   min-block-size: var(--tap-min);
-  padding: var(--space-2) var(--space-3);
+  padding: var(--space-2);
   border: 0;
   border-radius: var(--radius-md);
   background: var(--panel);

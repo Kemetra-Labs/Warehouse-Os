@@ -1,0 +1,31 @@
+.bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding-inline-start: var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--panel-2);
+}
+
+.text {
+  min-inline-size: 0;
+  overflow: hidden;
+  color: var(--bone);
+  font-size: var(--text-read);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.undo {
+  flex: none;
+  min-block-size: 48px;
+  padding-inline: var(--space-4);
+  border: 0;
+  background: transparent;
+  color: var(--count-ink);
+  font-family: inherit;
+  font-size: var(--text-md);
+  font-weight: 800;
+  cursor: pointer;
+}

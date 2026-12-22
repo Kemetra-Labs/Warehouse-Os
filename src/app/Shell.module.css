@@ -112,6 +112,11 @@
   transition: transform var(--dur-press) linear;
 }
 
+/* Home already shows the two jobs as buttons. The gap stays, so the places never move. */
+.nav[data-home] .fab {
+  visibility: hidden;
+}
+
 .fab svg {
   inline-size: 28px;
   block-size: 28px;

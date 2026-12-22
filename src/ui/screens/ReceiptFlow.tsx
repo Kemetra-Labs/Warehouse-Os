@@ -7,6 +7,7 @@ import { getDeviceId } from '../../data/deviceId'
 import { cancelReceiptDoc, postReceipt, saveDraft } from '../../data/repos/receipts'
 import type { CancelAttempt } from '../../data/posting'
 import type { PostResult } from '../../data/posting'
+import { correctedReceipt } from '../../domain/correctedCopy'
 import { cairoToday } from '../../domain/dates'
 import type { ReceiptDraft } from '../../domain/receipt'
 import { isBlankDraft, splitOpenLine } from '../../domain/receiptEdit'
@@ -15,7 +16,7 @@ import { downloadReceiptPrint } from './exportActions'
 import { Receive } from './Receive'
 import { ReceiptReview, type SealInfo } from './ReceiptReview'
 import { useDraftAutosave, type AutosaveAdapter } from './useDraftAutosave'
-import { useReceiptLoad } from './useReceiptLoad'
+import { draftOf, useReceiptLoad } from './useReceiptLoad'
 import { ReceiptPaper } from './PermitPaper'
 import styles from './Receive.module.css'
 
@@ -101,6 +102,17 @@ function ReceiptEditor({ id, initial, sealed, isNew, onNew }: EditorProps) {
   }
 
   const posted = receipts.find((r) => r.id === id && r.status !== 'draft')
+  /** A new draft with what this cancelled receipt had, opened to be corrected. It copies the record, not
+      what this screen loaded: another device may have posted other lines under the same draft. */
+  const correct = (): void => {
+    if (!posted) return
+    const copyId = crypto.randomUUID()
+    const copy = correctedReceipt(draftOf(posted), cairoToday(), items)
+    // Queued locally at once, so the page it opens finds it even offline.
+    saveDraft(copyId, copy).catch(() => undefined)
+    void navigate(`/receive/${copyId}`)
+  }
+
   const print = (): Promise<void> => {
     const receipt = receipts.find((r) => r.id === id)
     if (!receipt) return Promise.reject(new Error(NOT_LOADED_PRINT))
@@ -123,6 +135,7 @@ function ReceiptEditor({ id, initial, sealed, isNew, onNew }: EditorProps) {
         onPrint={print}
         paper={posted ? <ReceiptPaper receipt={posted} items={items} /> : null}
         onFinish={() => void navigate('/')}
+        onCorrect={posted?.status === 'cancelled' ? correct : undefined}
         onExit={leave}
         onNew={onNew}
       />

@@ -97,3 +97,8 @@ export function CancelledNote({ noun, reason }: CancelledNoteProps) {
     </p>
   )
 }
+
+/** Under a cancelled document: carry on from what it had instead of typing it all again. */
+export function CorrectAction({ onCorrect }: { readonly onCorrect: () => void }) {
+  return <Button onClick={onCorrect}>اعمل نسخة مصححة</Button>
+}

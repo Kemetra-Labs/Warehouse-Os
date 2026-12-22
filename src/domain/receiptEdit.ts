@@ -60,6 +60,13 @@ export function removeLine(draft: ReceiptDraft, n: number): ReceiptDraft {
   return { ...draft, lines }
 }
 
+/** Puts a removed line back in its place (at the end, if the lines after it went too). */
+export function restoreLine(draft: ReceiptDraft, line: ReceiptLine): ReceiptDraft {
+  const at = line.n - 1
+  const lines = [...draft.lines.slice(0, at), line, ...draft.lines.slice(at)]
+  return { ...draft, lines: lines.map((l, i) => ({ ...l, n: i + 1 })) }
+}
+
 /** Points a line at an item. A price that was typed is kept; an empty one takes the item's. */
 export function resolveLine(line: ReceiptLine, item: Item): ReceiptLine {
   return {

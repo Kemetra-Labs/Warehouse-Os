@@ -17,18 +17,20 @@ import {
   parsePermit,
   removeRequested,
   removeSubstitute,
+  restoreRequested,
   setItemReason,
   setRequestedQty,
 } from '../../domain/issueEdit'
 import { availableOf, balanceOf, linesNeedingReason, type StockView } from '../../domain/issueStock'
 import type { Item } from '../../domain/types'
 import { Button } from '../components/Button'
-import { BATCH_NOUN, CancelAction, CancelledNote } from '../components/CancelAction'
+import { BATCH_NOUN, CancelAction, CancelledNote, CorrectAction } from '../components/CancelAction'
 import { itemLabel } from '../../domain/itemLabel'
 import { PrintButton } from '../components/PrintButton'
 import { ReasonSheet } from '../components/ReasonSheet'
 import { Seal } from '../components/Seal'
 import { TaskBar } from '../components/TaskBar'
+import { UndoBar } from '../components/UndoBar'
 import { postedHaptic } from '../haptics'
 import styles from './Issue.module.css'
 import { IssueAdd } from './IssueAdd'
@@ -71,6 +73,8 @@ export interface IssueProps {
   readonly onStep?: (step: View) => void
   /** Shown after posting: go home. */
   readonly onFinish?: () => void
+  /** Opens a new draft with what this cancelled batch had. Without it: no such button. */
+  readonly onCorrect?: () => void
   /** Shown after posting: start the next batch. */
   readonly onNewBatch?: () => void
 }
@@ -93,6 +97,12 @@ const NO_OVERDRAW: ReadonlySet<string> = new Set()
 function overdrawnItems(draft: IssueDraft, stock: StockView): Set<string> {
   const lines = linesNeedingReason(draft.issued, stock)
   return new Set(draft.issued.filter((l) => lines.has(l.n)).map((l) => l.itemCode))
+}
+
+interface Removed {
+  readonly code: string
+  readonly before: IssueDraft
+  readonly key: number
 }
 
 interface SealedViewProps {
@@ -127,7 +137,10 @@ function SealedView({ props, seal, totals, justPosted, onCancelled }: SealedView
         />
       </div>
       {seal.variant === 'cancelled' ? (
-        <CancelledNote noun={BATCH_NOUN} reason={seal.reason ?? null} />
+        <>
+          <CancelledNote noun={BATCH_NOUN} reason={seal.reason ?? null} />
+          {props.onCorrect ? <CorrectAction onCorrect={props.onCorrect} /> : null}
+        </>
       ) : null}
       <IssueRecord draft={draft} items={items} totals={totals} overdrawn={NO_OVERDRAW} />
       {printing && !next ? <PaperButton ready={props.paper !== null} /> : null}
@@ -177,6 +190,8 @@ export function Issue(props: IssueProps) {
   const [errors, setErrors] = useState<readonly string[]>([])
   const [substituteFor, setSubstituteFor] = useState<string | null>(null)
   const [reasonFor, setReasonFor] = useState<string | null>(null)
+  /** The item removed last and the batch before it, with "تراجع" for a few seconds. */
+  const [removed, setRemoved] = useState<Removed | null>(null)
   // Set once this screen cancels the batch: the editor keeps its own copy from a one-time load.
   const [cancelledNow, setCancelledNow] = useState<string | null>(null)
 
@@ -256,6 +271,7 @@ export function Issue(props: IssueProps) {
     onQtyValid: flow.setQtyValid,
     onRemove: (code) => {
       flow.setQtyValid(code, true)
+      setRemoved((last) => ({ code, before: draft, key: (last?.key ?? 0) + 1 }))
       edit(removeRequested(draft, code))
     },
     onSubstitute: setSubstituteFor,
@@ -297,6 +313,7 @@ export function Issue(props: IssueProps) {
   const subTarget = itemOf(substituteFor)
   const subShort = rows.find((c) => c.itemCode === substituteFor)?.shortQty ?? 0
   const reasonItem = itemOf(reasonFor)
+  const removedItem = itemOf(removed?.code ?? null)
   // Under the form while the details are open; docked in the task bar once they are closed.
   const add = <IssueAdd items={items} flow={flow} balanceOf={(code) => balanceOf(stock, code)} />
 
@@ -380,6 +397,17 @@ export function Issue(props: IssueProps) {
             </ul>
           )}
           <footer className={styles.footer}>
+            {removed ? (
+              <UndoBar
+                key={removed.key}
+                text={`اتمسح: ${removedItem ? itemLabel(removedItem) : removed.code}`}
+                onUndo={() => {
+                  setRemoved(null)
+                  edit(restoreRequested(draft, removed.before, removed.code, stock))
+                }}
+                onClose={() => setRemoved(null)}
+              />
+            ) : null}
             {badQty.length > 0 ? (
               <p className={styles.blocked} role="status">
                 كمّل الكمية: رقم صحيح، 1 أو أكتر.
@@ -391,6 +419,7 @@ export function Issue(props: IssueProps) {
               data-main
               disabled={!canReview}
               onClick={() => {
+                setRemoved(null)
                 if (closeDetails()) setView('review')
               }}
             >

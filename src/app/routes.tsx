@@ -20,6 +20,7 @@ const IssueFlow = lazy(() => import('../ui/screens/IssueFlow'))
 const Exports = lazy(() => import('../ui/screens/Exports'))
 // Lazy: the unsent screen pulls in the Excel exporter only when it is opened.
 const Unsent = lazy(() => import('../ui/screens/Unsent'))
+const Documents = lazy(() => import('../ui/screens/Documents'))
 // Lazy: the movements ledger, by its named export.
 const Movements = lazy(() =>
   import('../ui/screens/Movements').then((m) => ({ default: m.Movements })),
@@ -38,6 +39,7 @@ const CountStart = lazy(() => import('../ui/screens/count/CountStart'))
 const CountFlow = lazy(() => import('../ui/screens/count/CountFlow'))
 
 const LAZY_SCREENS = [
+  { path: 'documents', Screen: Documents },
   { path: 'reports/monthly', Screen: Monthly },
   { path: 'reports/reorder', Screen: Reorder },
   { path: 'reports/expiry', Screen: Expiry },

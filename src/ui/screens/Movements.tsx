@@ -15,6 +15,7 @@ import {
 } from '../../domain/movementsView'
 import { Bdi } from '../components/Bdi'
 import { Button } from '../components/Button'
+import { DocumentTabs } from './DocumentTabs'
 import styles from './Movements.module.css'
 import { Filters } from './movements/Filters'
 import { MovementCard, MovementTableRow } from './movements/rows'
@@ -211,7 +212,7 @@ export function MovementsView({
     >
       <header className={styles.head}>
         <h1 id="movements-title" className={styles.title}>
-          الحركات
+          حركات الأصناف
         </h1>
         {views.length > 0 ? (
           <p className={styles.count}>
@@ -219,6 +220,8 @@ export function MovementsView({
           </p>
         ) : null}
       </header>
+
+      <DocumentTabs current="movements" />
 
       {views.length > 0 ? (
         <>

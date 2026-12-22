@@ -14,7 +14,12 @@ import {
 import { isBlankDraft, lineDiff, patchLine, resolveLine } from '../../domain/receiptEdit'
 import type { Item } from '../../domain/types'
 import { Button } from '../components/Button'
-import { CancelAction, CancelledNote, RECEIPT_NOUN } from '../components/CancelAction'
+import {
+  CancelAction,
+  CancelledNote,
+  CorrectAction,
+  RECEIPT_NOUN,
+} from '../components/CancelAction'
 import { CountTable } from '../components/CountTable'
 import { ItemPickerSheet } from '../components/ItemPickerSheet'
 import { PrintButton } from '../components/PrintButton'
@@ -56,6 +61,8 @@ export interface ReceiptReviewProps {
   readonly paper?: ReactNode
   /** Shown after posting: leave the receipt for the home screen. */
   readonly onFinish?: () => void
+  /** Opens a new draft with what this cancelled receipt had. Without it: no such button. */
+  readonly onCorrect?: () => void
   /** Shown after posting: start another receipt. */
   readonly onNew?: () => void
   /** The ✕ of the task bar; defaults to `onFinish`. */
@@ -317,7 +324,10 @@ export function ReceiptReview(props: ReceiptReviewProps) {
       )}
 
       {sealInfo?.variant === 'cancelled' ? (
-        <CancelledNote noun={RECEIPT_NOUN} reason={sealInfo.reason ?? null} />
+        <>
+          <CancelledNote noun={RECEIPT_NOUN} reason={sealInfo.reason ?? null} />
+          {props.onCorrect ? <CorrectAction onCorrect={props.onCorrect} /> : null}
+        </>
       ) : null}
       {sealInfo && props.paper !== undefined && !justPosted ? (
         <PaperButton ready={props.paper !== null} />

@@ -41,6 +41,7 @@ export interface SeedItem {
   readonly gtins?: readonly string[]
   /** Defaults to one shared test category; give an item its own to keep substitutes apart. */
   readonly category?: string
+  readonly size?: string
 }
 
 function itemFields(item: SeedItem): Json {
@@ -51,7 +52,7 @@ function itemFields(item: SeedItem): Json {
     nameAr: { stringValue: item.nameAr },
     nameEn: { stringValue: '' },
     material: { stringValue: '' },
-    size: { stringValue: '' },
+    size: { stringValue: item.size ?? '' },
     unit: { stringValue: 'قطعة' },
     supplier: { stringValue: 'مورد اختبار' },
     gtins: { arrayValue: { values: (item.gtins ?? []).map((g) => ({ stringValue: g })) } },

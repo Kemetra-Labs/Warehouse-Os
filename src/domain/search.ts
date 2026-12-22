@@ -166,8 +166,11 @@ const foldSizes = (text: string): string =>
  * A typed word without its article: "الكعبرة" and "للكعبرة" both look for "كعبره". Short words
  * keep their letters, so "الم" does not become "م".
  */
+const withoutArticle = (word: string): string => word.replace(/^(وال|بال|لل|ال)(?=\S{3})/, '')
+
+/** The same, and in the singular the item names are written in. */
 function stem(word: string): string {
-  const bare = word.replace(/^(وال|بال|لل|ال)(?=\S{3})/, '')
+  const bare = withoutArticle(word)
   return SINGULARS[bare] ?? bare
 }
 
@@ -182,6 +185,9 @@ export function searchWords(query: string): string[] {
 
 /** An item's text as search reads it. */
 export const searchHay = (text: string): string => foldSizes(normalizeArabic(normalizeDigits(text)))
+
+/** One typed word, folded and without its article, for text that is not an item's name. */
+export const plainWord = (word: string): string => withoutArticle(searchHay(word))
 
 /** Search over the names and the size. Every word must match; all matches are returned. */
 export function searchItems<
@@ -285,4 +291,23 @@ export function suggestItems<
         : []
   const extra = near.filter((i) => !matched.includes(i))
   return [...matched, ...extra].slice(0, limit)
+}
+
+/** Items that share a name and differ by their size, in the order the names first came. */
+export interface NameGroup<T> {
+  readonly name: string
+  readonly items: readonly T[]
+}
+
+export function groupByName<T extends { readonly nameAr: string }>(
+  items: readonly T[],
+): NameGroup<T>[] {
+  const groups = new Map<string, T[]>()
+  for (const item of items) {
+    const name = item.nameAr.trim()
+    const known = groups.get(name)
+    if (known) known.push(item)
+    else groups.set(name, [item])
+  }
+  return [...groups].map(([name, members]) => ({ name, items: members }))
 }

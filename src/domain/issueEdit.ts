@@ -162,6 +162,38 @@ export function removeRequested(draft: IssueDraft, itemCode: string): IssueDraft
 }
 
 /**
+ * Puts back an item that was just removed, as it was in `before`: its place, quantity, substitutes
+ * and reason. Everything else in the batch stays as it is now, and stock another item took since
+ * is not taken from it. Returns the same draft when the item is on the batch again already.
+ */
+export function restoreRequested(
+  draft: IssueDraft,
+  before: IssueDraft,
+  itemCode: string,
+  stock: StockView,
+): IssueDraft {
+  const at = before.requested.findIndex((r) => r.itemCode === itemCode)
+  const request = before.requested[at]
+  if (!request || draft.requested.some((r) => r.itemCode === itemCode)) return draft
+  const requested = [...draft.requested.slice(0, at), request, ...draft.requested.slice(at)]
+  let issued = draft.issued
+  for (const line of before.issued) {
+    if (line.forItemCode !== itemCode) continue
+    const qty = takeQty(
+      availableOf(stock, line.itemCode, issued),
+      line.qty,
+      line.negativeReason !== null,
+    )
+    if (qty > 0) issued = [...issued, { ...line, qty }]
+  }
+  const reason = reasonOf(
+    before.issued.filter((l) => isDirect(l, itemCode)),
+    itemCode,
+  )
+  return refillDirect({ ...draft, requested, issued }, itemCode, stock, reason)
+}
+
+/**
  * Issues `qty` of a substitute for a requested item (FR-043). It is capped at what is still
  * missing and at what the substitute has free. Returns the same draft when nothing can be added.
  */

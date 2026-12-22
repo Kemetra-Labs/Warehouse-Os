@@ -207,7 +207,7 @@ The storekeeper holds a phone in one hand and a box in the other, often offline.
 - Arabic first and RTL. Logical properties only (enforced by test).
 - Almarai 400/700/800 only. Numerals are tabular, the 12 px floor is enforced by test, and the numerals are the loud part.
 - One reversed primary per screen, fixed in the thumb zone above the bottom navigation (at the bottom edge in a task mode).
-- Navigation (v2): bottom bar الرئيسية · الأصناف · الحركات · المزيد with a centre "+" (استلام / صرف); a right-side rail from 900 px up. Receiving and issuing are task modes: no nav, a ✕ that leaves with the draft saved, and a step indicator.
+- Navigation (v2): bottom bar الرئيسية · الأصناف · المستندات · المزيد with a centre "+" (استلام / صرف); a right-side rail from 900 px up. A sub-screen lights the place it was opened from and starts with a link back to it (`BackLink`). On home the "+" is hidden, since the two jobs are already there as buttons; its gap stays so the places never move. Receiving, issuing and counting are task modes sharing one `TaskBar`: no nav, a ✕ that leaves with the draft saved, and a step indicator.
 - State by form and hue: filled tile, hollow tile at zero, struck square, solid square, hollow ring, glyph badge.
 - Violet means posting: the seal, and the one button that makes it.
 - Flat panels. The bottom sheet is the only shadowed layer.
@@ -286,7 +286,7 @@ Single column, phone first, designed at 412 px. On wider screens the working col
 The shell has three parts:
 - A thin station bar on the ground, with one hairline under it. The store name and hospital sit at inline-start and the sync state at inline-end.
 - Content padded at 16 px.
-- A fixed bottom bar, `--nav-height` 68 px plus the safe area: الرئيسية، الأصناف، then a centre "+" (استلام / صرف), then الحركات، المزيد. From 900 px up it becomes a right-side rail. On `/receive` and `/issue` (task mode) it is hidden and `--nav-height` is 0.
+- A fixed bottom bar, `--nav-height` 68 px plus the safe area: الرئيسية، الأصناف، then a centre "+" (استلام / صرف), then المستندات، المزيد. المستندات lists every receipt, issue and count, and holds the item movements as its last chip. From 900 px up it becomes a right-side rail. On `/receive` and `/issue` (task mode) it is hidden and `--nav-height` is 0.
 
 Home on a phone follows the working day: notices and the open document, the three state tiles in a 3-column grid with a 10 px gap, the two actions, what needs attention (below zero, out, to reorder, then changed elsewhere), and the last documents. From 900 px up it is a desk: the tiles are a strip, what needs attention is a table (two thirds), and the open and last documents and the office jobs sit beside it. The two actions are then in the rail only.
 

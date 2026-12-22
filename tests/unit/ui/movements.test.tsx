@@ -139,7 +139,7 @@ const totals = (): string[] => [...host.querySelectorAll('dl dd')].map((d) => d.
 describe('Movements (phone)', () => {
   it('lists every movement newest first, with type word, item, code, signed qty, date, document and price', () => {
     render()
-    expect(host.querySelector('h1')?.textContent).toBe('الحركات')
+    expect(host.querySelector('h1')?.textContent).toBe('حركات الأصناف')
     expect(ids()).toEqual(['adj', 'rev-b1-L1', 'b1-L1', 'r1-L1'])
     const issue = rows()[2]?.textContent ?? ''
     expect(issue).toContain('صرف')

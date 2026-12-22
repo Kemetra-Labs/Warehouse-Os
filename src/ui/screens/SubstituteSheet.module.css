@@ -74,12 +74,19 @@
   font-weight: 400;
 }
 
-.same {
-  color: var(--ok-ink);
+/* Cheaper, equal or nearly so: nothing to stop at. */
+.near {
+  color: var(--muted);
 }
 
 .off {
   color: var(--short-ink);
+}
+
+.sameSize {
+  color: var(--ok-ink);
+  font-size: var(--text-sm);
+  white-space: nowrap;
 }
 
 .empty {

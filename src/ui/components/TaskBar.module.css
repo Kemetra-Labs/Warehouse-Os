@@ -58,6 +58,7 @@
   margin: 0;
   color: var(--bone);
   font-size: var(--text-lg);
+  outline: none;
   font-weight: 800;
   line-height: 1.4;
 }

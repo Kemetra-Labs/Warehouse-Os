@@ -516,6 +516,21 @@ describe('Receive: line rules', () => {
     expect(latest.lines).toHaveLength(0)
   })
 
+  it('what is being typed in a line stays in it when another is removed and put back', async () => {
+    await mount(draftWith([goodLine(1, ITEM_A), goodLine(2, ITEM_D)]))
+    const second = () => saved().find((el) => el.textContent.includes(ITEM_D.code))!
+    const first = () => saved().find((el) => el.textContent.includes(ITEM_A.code))!
+    click(openLine(second()))
+    type(field('الكمية في الفاتورة', second()), '1x')
+    click(openLine(first()))
+    click(buttonByText(first(), 'حذف'))
+    expect(saved()).toHaveLength(1)
+    expect(field('الكمية في الفاتورة', second())?.value).toBe('1x')
+    click(buttonByText(host.querySelector('[data-testid="undo"]')!, 'تراجع'))
+    expect(latest.lines.map((l) => l.itemCode)).toEqual([ITEM_A.code, ITEM_D.code])
+    expect(field('الكمية في الفاتورة', second())?.value).toBe('1x')
+  })
+
   it('a saved line can be edited and removed', async () => {
     await mount(draftWith([goodLine(1, ITEM_A), goodLine(2, ITEM_D)]))
     const first = saved().at(-1)! // newest on top: line 1 is at the bottom

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { countOf } from '../../domain/arabicCount'
-import { patchLine, removeLine, isBlankDraft } from '../../domain/receiptEdit'
+import { isBlankDraft, patchLine, removeLine, restoreLine } from '../../domain/receiptEdit'
+import { itemLabel } from '../../domain/itemLabel'
 import type { ExistingReceipt, ReceiptDraft } from '../../domain/receipt'
 import type { Item, ReceiptLine } from '../../domain/types'
 import { Scanner } from '../../scan/Scanner'
@@ -10,10 +11,12 @@ import { FieldValidityProvider } from '../components/FieldValidity'
 import { ItemPickerSheet } from '../components/ItemPickerSheet'
 import { SearchBox } from '../components/SearchBox'
 import { TaskBar } from '../components/TaskBar'
+import { UndoBar } from '../components/UndoBar'
 import { LineCard } from './LineCard'
 import styles from './Receive.module.css'
 import { headerStarted, ReceiveHeader, ReceiveHeaderStep } from './ReceiveHeader'
 import { RECEIVE_STEPS, receiveTitle } from './receive/steps'
+import { useLineKeys } from './receive/useLineKeys'
 import { useReceiveFlow } from './useReceiveFlow'
 
 export interface ReceiveProps {
@@ -36,6 +39,18 @@ export interface ReceiveProps {
   /** The ✕: leave the task (the draft is autosaved). */
   readonly onExit?: () => void
 }
+
+interface Removed {
+  readonly line: ReceiptLine
+  /** The open line at that moment: the offer ends when another is opened, or the same goods could
+      be counted twice. */
+  readonly pendingKey: number
+  /** The row's own key, given back to it; null for the open line. */
+  readonly rowKey: number | null
+  readonly key: number
+}
+
+const itemNameOf = (item: Item | null): string => (item ? itemLabel(item) : 'السطر')
 
 /** Lines and pieces in hand, the open line included: exactly what the review will show. */
 function reviewLabel(draft: ReceiptDraft, pending: ReceiptLine | null): string {
@@ -77,10 +92,27 @@ export function Receive(props: ReceiveProps) {
     else invalidFields.current.delete(id)
     if (invalidFields.current.size === 0) setBadFields(false)
   }, [])
+  /** The line removed last, with "تراجع" beside it for a few seconds. */
+  const [removed, setRemoved] = useState<Removed | null>(null)
+  const lineKeys = useLineKeys(draft.lines.length)
   const byCode = useMemo(() => new Map(items.map((i) => [i.code, i])), [items])
   const itemOf = (line: ReceiptLine): Item | null =>
     line.itemCode === null ? null : (byCode.get(line.itemCode) ?? null)
   const { pending } = flow
+  const offerUndo = (line: ReceiptLine, rowKey: number | null): void =>
+    setRemoved((last) => ({
+      line,
+      rowKey,
+      pendingKey: flow.pendingKey,
+      key: (last?.key ?? 0) + 1,
+    }))
+  const undo = ({ line, rowKey }: Removed): void => {
+    setRemoved(null)
+    if (rowKey === null) return flow.reopen(line)
+    lineKeys.restore(line.n, rowKey)
+    onChange(restoreLine(draft, line))
+  }
+  const offered = removed?.pendingKey === flow.pendingKey ? removed : null
   // A new open line comes into view under the docked bar: its count is what the hand needs next,
   // wherever the list was scrolled to.
   const openLine = useRef<HTMLDivElement>(null)
@@ -207,7 +239,10 @@ export function Receive(props: ReceiveProps) {
                 onCountedValidChange={flow.setCountedValid}
                 onInvoicedValidChange={flow.setInvoicedValid}
                 onPickItem={() => flow.askResolve({ kind: 'pending' })}
-                onDiscard={flow.discardPending}
+                onDiscard={() => {
+                  offerUndo(pending, null)
+                  flow.discardPending()
+                }}
               />
             </div>
           ) : null}
@@ -219,14 +254,17 @@ export function Receive(props: ReceiveProps) {
 
           {newestFirst.map((line) => (
             <LineCard
-              key={line.n}
+              key={lineKeys.keyOf(line.n)}
               mode="saved"
               line={line}
               item={itemOf(line)}
               businessDate={draft.businessDate}
               onChange={(patch) => onChange(patchLine(draft, line.n, patch))}
               onPickItem={() => flow.askResolve({ kind: 'line', n: line.n })}
-              onRemove={() => onChange(removeLine(draft, line.n))}
+              onRemove={() => {
+                offerUndo(line, lineKeys.remove(line.n))
+                onChange(removeLine(draft, line.n))
+              }}
               onAddBatch={() => {
                 const item = itemOf(line)
                 if (item) flow.startBatch(item)
@@ -244,6 +282,14 @@ export function Receive(props: ReceiveProps) {
         </div>
 
         <footer className={styles.footer}>
+          {offered ? (
+            <UndoBar
+              key={offered.key}
+              text={`اتمسح: ${itemNameOf(itemOf(offered.line))}`}
+              onUndo={() => undo(offered)}
+              onClose={() => setRemoved(null)}
+            />
+          ) : null}
           <Button
             variant="primary"
             size="main"

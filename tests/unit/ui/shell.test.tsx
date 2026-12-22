@@ -2,7 +2,7 @@ import { act, type ReactElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { isTaskPath, NAV_ITEMS, QUICK_ACTIONS } from '../../../src/app/nav'
+import { backOf, isTaskPath, NAV_ITEMS, placeOf, QUICK_ACTIONS } from '../../../src/app/nav'
 import { RouteSkeleton } from '../../../src/app/RouteSkeleton'
 import { Shell } from '../../../src/app/Shell'
 import { click } from '../../helpers/dom'
@@ -50,11 +50,11 @@ const fab = (): HTMLButtonElement | null =>
   host.querySelector('button[aria-label="عملية جديدة: استلام أو صرف"]')
 
 describe('nav', () => {
-  it('has four places: home, items, movements, more', () => {
+  it('has four places: home, items, documents, more', () => {
     expect(NAV_ITEMS.map((i) => [i.label, i.to])).toEqual([
       ['الرئيسية', '/'],
       ['الأصناف', '/items'],
-      ['الحركات', '/movements'],
+      ['المستندات', '/documents'],
       ['المزيد', '/more'],
     ])
     expect(QUICK_ACTIONS.map((a) => a.to)).toEqual(['/receive', '/issue'])
@@ -70,6 +70,29 @@ describe('nav', () => {
   })
 })
 
+describe('where a sub-screen belongs', () => {
+  it('lights the place it was opened from', () => {
+    const places = {
+      '/': '/',
+      '/items/SCR-01/adjust': '/items',
+      '/documents': '/documents',
+      '/movements': '/documents',
+      '/exports': '/more',
+      '/unsent': '/more',
+      '/count': '/more',
+      '/reports/monthly': '/more',
+    }
+    for (const [path, place] of Object.entries(places)) expect(placeOf(path), path).toBe(place)
+  })
+
+  it('goes back to it, unless the screen is a place or has its own way back', () => {
+    expect(backOf('/exports')?.to).toBe('/more')
+    expect(backOf('/items/SCR-01/edit')?.to).toBe('/items/SCR-01')
+    for (const p of ['/', '/items', '/documents', '/more', '/reports/monthly', '/count/c1'])
+      expect(backOf(p), p).toBeNull()
+  })
+})
+
 describe('Shell', () => {
   it('shows the bottom bar: two places, the +, two places', () => {
     render(app('/'))
@@ -78,7 +101,7 @@ describe('Shell', () => {
       'الرئيسية',
       'الأصناف',
       'عملية جديدة: استلام أو صرف',
-      'الحركات',
+      'المستندات',
       'المزيد',
     ])
     const active = nav()?.querySelector('a[aria-current="page"]')

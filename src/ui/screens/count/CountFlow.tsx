@@ -21,7 +21,7 @@ import { checkCount, type CountAnswer } from '../../../domain/countCheck'
 import { cairoToday } from '../../../domain/dates'
 import { BottomSheet } from '../../components/BottomSheet'
 import { Button } from '../../components/Button'
-import { Glyph } from '../../components/Glyph'
+import { TaskBar } from '../../components/TaskBar'
 import { useDraftAutosave, type AutosaveAdapter } from '../useDraftAutosave'
 import styles from './Count.module.css'
 import { CountEntry } from './CountEntry'
@@ -29,6 +29,8 @@ import { CountRecord } from './CountRecord'
 import { CountReview } from './CountReview'
 import { HeldCounts } from './HeldCounts'
 import { scopeRows } from './scope'
+
+const STEPS = ['العدّ', 'المراجعة']
 
 const COUNT_AUTOSAVE: AutosaveAdapter<CountSave> = {
   save: saveCountDraft,
@@ -171,18 +173,17 @@ function CountEditor({ id, stored, scope }: EditorProps) {
 
   return (
     <section data-column="work" className={styles.screen} aria-labelledby="count-title">
-      <header className={styles.bar}>
-        <div>
-          <span className={styles.kicker}>{scopeLabel(draft.scope)}</span>
-          <h1 id="count-title" ref={title} tabIndex={-1} className={styles.title}>
-            {review ? 'مراجعة الجرد' : 'الجرد'}
-          </h1>
-        </div>
-        <button type="button" className={styles.exit} onClick={() => void navigate('/count')}>
-          <Glyph kind="cross" />
-          <span>خروج</span>
-        </button>
-      </header>
+      <TaskBar
+        titleId="count-title"
+        title={review ? 'مراجعة الجرد' : 'الجرد'}
+        titleRef={title}
+        sub={scopeLabel(draft.scope)}
+        steps={STEPS}
+        stepsLabel="خطوات الجرد"
+        step={review ? 1 : 0}
+        saved={draft.lines.length > 0}
+        onExit={() => void navigate('/count')}
+      />
       {review ? (
         <CountReview
           checked={checked}
