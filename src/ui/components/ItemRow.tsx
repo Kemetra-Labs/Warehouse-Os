@@ -3,6 +3,7 @@ import type { ItemRow as LedgerRow } from '../../data/deriveLedger'
 import { STATUS_LABELS } from '../../domain/types'
 import { Bdi } from './Bdi'
 import { ItemName } from './ItemName'
+import { ItemThumb } from './ItemThumb'
 import { Num } from './Num'
 import styles from './ItemRow.module.css'
 
@@ -78,6 +79,7 @@ export function ItemRow({ row, onOpen }: ItemRowProps) {
         <span className={styles.dot} aria-hidden="true" />
       ) : null}
       <ItemMark mark={markOf(row)} />
+      <ItemThumb code={item.code} keepPlace />
       <span className={styles.main}>
         <span className={styles.name}>
           <ItemName item={item} />

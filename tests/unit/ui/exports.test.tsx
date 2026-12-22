@@ -18,6 +18,7 @@ import { issueDoc, item, mov, receiptDoc, ts } from '../../helpers/exportFixture
 const mocks = vi.hoisted(() => ({
   data: {} as Record<string, unknown>,
   unsent: [] as { id: string }[],
+  photos: { photos: new Map(), confirmed: true, denied: false },
   downloadLedgerRows: vi.fn(),
   downloadBackup: vi.fn(),
   saveBackupTo: vi.fn(),
@@ -28,6 +29,7 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock('../../../src/data/DataProvider', () => ({ useData: () => mocks.data }))
+vi.mock('../../../src/data/PhotosProvider', () => ({ usePhotos: () => mocks.photos }))
 vi.mock('../../../src/data/useOutboxEntries', () => ({
   useOutboxEntries: () => ({ entries: mocks.unsent }),
 }))
@@ -49,6 +51,7 @@ let root: Root
 beforeEach(() => {
   localStorage.clear()
   mocks.unsent = []
+  mocks.photos = { photos: new Map(), confirmed: true, denied: false }
   host = document.createElement('div')
   document.body.append(host)
   root = createRoot(host)
@@ -203,6 +206,23 @@ describe('ExportLedger', () => {
 })
 
 describe('ExportBackup', () => {
+  it('does not count as a backup while the photos are still arriving, but does without any', async () => {
+    setData()
+    mocks.photos = { photos: new Map(), confirmed: false, denied: false }
+    await mount(<ExportBackup />)
+    click(buttonByText(host, 'نزّل نسخة احتياطية'))
+    await flush()
+    await flush()
+    expect(mocks.downloadBackup).toHaveBeenCalledOnce()
+    expect(mocks.markBackupDone).not.toHaveBeenCalled()
+    mocks.photos = { photos: new Map(), confirmed: false, denied: true }
+    await mount(<ExportBackup key="old rules" />)
+    click(buttonByText(host, 'نزّل نسخة احتياطية'))
+    await flush()
+    await flush()
+    expect(mocks.markBackupDone).toHaveBeenCalledOnce()
+  })
+
   it('says there is no backup yet, then downloads and records the time', async () => {
     setData()
     await mount(<ExportBackup />)

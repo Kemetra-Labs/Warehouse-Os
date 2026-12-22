@@ -1,0 +1,108 @@
+.box {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+}
+
+/* The whole item, never cropped: a long plate is told by its ends. */
+.photo {
+  display: grid;
+  place-items: center;
+  block-size: 200px;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: #ffffff;
+  cursor: zoom-in;
+}
+
+.photo img {
+  inline-size: 100%;
+  block-size: 200px;
+  object-fit: contain;
+}
+
+.picks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.pick {
+  position: relative;
+  display: grid;
+  flex: 1 1 140px;
+  place-items: center;
+  min-block-size: var(--tap-min);
+  padding-inline: var(--space-3);
+  border: 2px solid var(--control-line);
+  border-radius: var(--radius-md);
+  color: var(--bone);
+  font-size: var(--text-md);
+  font-weight: 800;
+  text-align: center;
+  cursor: pointer;
+}
+
+.pick[data-disabled] {
+  border-style: dashed;
+  border-color: var(--hair);
+  color: var(--muted);
+  cursor: default;
+}
+
+.pick:focus-within {
+  outline: 3px solid var(--count);
+  outline-offset: 2px;
+}
+
+/* The label is the button; the field itself is only there for the keyboard. */
+.pick input {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.sheet {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+}
+
+.large {
+  inline-size: 100%;
+  max-block-size: 60dvh;
+  border-radius: var(--radius-md);
+  background: #ffffff;
+  object-fit: contain;
+}
+
+.confirm {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.confirm p,
+.note,
+.error {
+  margin: 0;
+  font-size: var(--text-md);
+}
+
+.note {
+  color: var(--muted);
+}
+
+.error {
+  color: var(--short-ink);
+  font-weight: 800;
+}
+
+@media print {
+  .picks {
+    display: none;
+  }
+}

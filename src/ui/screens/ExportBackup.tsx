@@ -3,6 +3,7 @@ import { toMillis } from '../../data/convert'
 import { useData } from '../../data/DataProvider'
 import { useOutboxEntries } from '../../data/useOutboxEntries'
 import { markBackupDone } from '../../data/repos/settings'
+import { usePhotos } from '../../data/PhotosProvider'
 import { backupReminder } from '../../domain/backupReminder'
 import { cairoToday } from '../../domain/dates'
 import { formatDay } from '../../domain/fieldInput'
@@ -35,11 +36,15 @@ export function ExportBackup({ primary = false }: ExportBackupProps) {
     outbox,
     serverConfirmed,
   } = useData()
+  const { photos, confirmed: photosConfirmed, denied: noPhotos } = usePhotos()
   const { entries: unsent } = useOutboxEntries(outbox)
   // Read from this device alone, the file may miss what another one posted; and a document still
   // waiting here could be refused. Such a file must not quiet the reminder.
   const complete =
-    serverConfirmed && unsent.every((e) => e.status === 'reviewed') && navigator.onLine
+    serverConfirmed &&
+    (photosConfirmed || noPhotos) &&
+    unsent.every((e) => e.status === 'reviewed') &&
+    navigator.onLine
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [done, setDone] = useState<string | null>(null)
@@ -50,7 +55,14 @@ export function ExportBackup({ primary = false }: ExportBackupProps) {
   const lastMs = toMillis(settings.lastBackupAt)
 
   const run = (toPlace: boolean): void => {
-    const data = { items, movements, receipts, issueBatches, counts, stored }
+    const data = {
+      items,
+      movements,
+      receipts,
+      issueBatches,
+      counts,
+      stored: { ...stored, photos: [...photos.values()] },
+    }
     setBusy(true)
     setError(null)
     setDone(null)
@@ -78,8 +90,8 @@ export function ExportBackup({ primary = false }: ExportBackupProps) {
         نسخة احتياطية
       </h2>
       <p className={styles.note}>
-        ملف إكسيل فيه كل الأصناف والحركات والمستندات بكل بياناتها. لازم يتحفظ في مكان تاني غير
-        الجهاز: فلاشة أو جوجل درايف.
+        ملف إكسيل فيه كل الأصناف والحركات والمستندات بكل بياناتها، وصور الأصناف بحجمها الصغير. لازم
+        يتحفظ في مكان تاني غير الجهاز: فلاشة أو جوجل درايف.
       </p>
       <p className={reminder.due ? styles.warning : styles.note} data-testid="backup-status">
         {last}

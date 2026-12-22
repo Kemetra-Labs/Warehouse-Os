@@ -5,6 +5,7 @@ import { Bdi } from '../components/Bdi'
 import { Button } from '../components/Button'
 import { itemLabel } from '../../domain/itemLabel'
 import { ItemName, SizeBadge } from '../components/ItemName'
+import { ItemThumb } from '../components/ItemThumb'
 import { QtyStepper } from '../components/QtyStepper'
 import styles from './IssueItemCard.module.css'
 import { directLines, reasonOf, substitutesOf, sumQty } from './issueRows'
@@ -168,6 +169,31 @@ export function IssueItemCard(props: IssueItemCardProps) {
     />
   )
 
+  const title = (
+    <button
+      type="button"
+      className={styles.title}
+      aria-expanded={open}
+      onClick={() => setOpen(!open)}
+    >
+      <span className={styles.name}>{item ? item.nameAr : code}</span>
+      <span className={styles.meta}>
+        {item ? (
+          <>
+            {desk ? null : <SizeBadge size={item.size} />} ص {item.page} ·{' '}
+          </>
+        ) : null}
+        <Bdi>{code}</Bdi>
+        {desk ? null : (
+          <>
+            {' '}
+            · <span className={styles.stock}>الرصيد {balance}</span>
+          </>
+        )}
+      </span>
+    </button>
+  )
+
   return (
     <li
       ref={ref}
@@ -178,28 +204,14 @@ export function IssueItemCard(props: IssueItemCardProps) {
       aria-label={name}
     >
       <div className={desk ? styles.deskRow : styles.head}>
-        <button
-          type="button"
-          className={styles.title}
-          aria-expanded={open}
-          onClick={() => setOpen(!open)}
-        >
-          <span className={styles.name}>{item ? item.nameAr : code}</span>
-          <span className={styles.meta}>
-            {item ? (
-              <>
-                {desk ? null : <SizeBadge size={item.size} />} ص {item.page} ·{' '}
-              </>
-            ) : null}
-            <Bdi>{code}</Bdi>
-            {desk ? null : (
-              <>
-                {' '}
-                · <span className={styles.stock}>الرصيد {balance}</span>
-              </>
-            )}
-          </span>
-        </button>
+        {desk ? (
+          <div className={styles.deskItem}>
+            <ItemThumb code={code} size="sm" keepPlace />
+            {title}
+          </div>
+        ) : (
+          title
+        )}
         {desk ? (
           <>
             <span>{item ? <SizeBadge size={item.size} /> : null}</span>

@@ -1,6 +1,7 @@
 import { BrowserRouter } from 'react-router'
 import { isOwner } from '../data/auth'
 import { DataProvider, useData } from '../data/DataProvider'
+import { PhotosProvider } from '../data/PhotosProvider'
 import { missingFirebaseConfig } from '../data/firebase'
 import { AccessDenied } from '../ui/screens/AccessDenied'
 import { ConfigError } from '../ui/screens/ConfigError'
@@ -29,7 +30,9 @@ function AuthGate() {
   if (!isOwner(state.user)) return <AccessDenied onSignOut={signOut} />
   return (
     <DataProvider>
-      <DataGate />
+      <PhotosProvider>
+        <DataGate />
+      </PhotosProvider>
     </DataProvider>
   )
 }

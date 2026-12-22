@@ -1,9 +1,10 @@
 import { useMemo } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import type { ItemRow as LedgerRow } from '../../data/deriveLedger'
+import { usePhotos } from '../../data/PhotosProvider'
 import { useLedger } from '../../data/useLedger'
 import {
-  categoriesOf,
+  categorySummaries,
   filterCounts,
   filterItems,
   nextSort,
@@ -13,6 +14,7 @@ import {
   type ItemListFilter,
   type ListQuery,
 } from '../../domain/items'
+import { CategoryTiles } from '../components/CategoryTiles'
 import { ItemRow } from '../components/ItemRow'
 import { SearchBox } from '../components/SearchBox'
 import styles from './Items.module.css'
@@ -24,6 +26,7 @@ const FILTERS: readonly { readonly id: ItemListFilter; readonly label: string }[
   { id: 'reorder', label: 'تحتاج طلب' },
   { id: 'out', label: 'نافد' },
   { id: 'pending', label: 'تسويات معلّقة' },
+  { id: 'nophoto', label: 'من غير صورة' },
   { id: 'inactive', label: 'موقوفة' },
 ]
 
@@ -43,15 +46,42 @@ export interface ItemsViewProps {
 }
 
 /**
- * The items list: search, the status filters, a category, then one row per item (US4). On a
+ * The items list: search, the status filters, the categories, then one row per item (US4). On a
  * laptop the rows are a table whose headings sort.
  */
-export function ItemsView({ rows, query, onQueryChange, onOpen }: ItemsViewProps) {
+export function ItemsView({
+  rows: ledgerRows,
+  query: asked,
+  onQueryChange,
+  onOpen,
+}: ItemsViewProps) {
   const wide = useWide()
+  const { photos, loaded } = usePhotos()
+  // Which items lack a photo is not known until the photos are: the list is whole until then.
+  const query: ListQuery = useMemo(
+    () => (asked.filter === 'nophoto' && !loaded ? { ...asked, filter: 'all' } : asked),
+    [asked, loaded],
+  )
+  const rows = useMemo(
+    () =>
+      loaded ? ledgerRows.map((r) => ({ ...r, hasPhoto: photos.has(r.item.code) })) : ledgerRows,
+    [ledgerRows, photos, loaded],
+  )
+  const filters = loaded ? FILTERS : FILTERS.filter((f) => f.id !== 'nophoto')
   const sort = wide ? (query.sort ?? null) : null
   const shown = useMemo(() => sortRows(filterItems(rows, query), sort), [rows, query, sort])
   const counts = useMemo(() => filterCounts(rows), [rows])
-  const categories = useMemo(() => categoriesOf(rows.map((r) => r.item)), [rows])
+  const categories = useMemo(
+    () => categorySummaries(rows, query.filter !== 'inactive'),
+    [rows, query.filter],
+  )
+
+  // On a phone the items start under the tiles: once a category is chosen, only its tile stays, and
+  // while searching without one the results come first.
+  const tiles =
+    wide || query.category === null
+      ? categories
+      : categories.filter((c) => c.name === query.category)
 
   return (
     <section className={styles.screen} aria-labelledby="items-title">
@@ -79,7 +109,7 @@ export function ItemsView({ rows, query, onQueryChange, onOpen }: ItemsViewProps
       </div>
 
       <div className={styles.chips} role="group" aria-label="فلتر الأصناف">
-        {FILTERS.map((f) => (
+        {filters.map((f) => (
           <button
             key={f.id}
             type="button"
@@ -94,20 +124,24 @@ export function ItemsView({ rows, query, onQueryChange, onOpen }: ItemsViewProps
         ))}
       </div>
 
-      <label className={styles.category}>
-        <span>الفئة</span>
-        <select
-          value={query.category ?? ''}
-          onChange={(e) => onQueryChange({ ...query, category: e.target.value || null })}
-        >
-          <option value="">كل الفئات</option>
-          {categories.map((c) => (
-            <option key={c} value={c}>
-              {c}
-            </option>
-          ))}
-        </select>
-      </label>
+      {categories.length > 0 && (query.text.trim() === '' || query.category !== null) ? (
+        <div className={styles.categories}>
+          <div className={styles.categoriesHead}>
+            <h2>الفئات</h2>
+            {query.category === null ? null : (
+              <button type="button" onClick={() => onQueryChange({ ...query, category: null })}>
+                كل الفئات
+              </button>
+            )}
+            <Link to="/items/categories">نظّم الفئات</Link>
+          </div>
+          <CategoryTiles
+            categories={tiles}
+            chosen={query.category}
+            onChoose={(category) => onQueryChange({ ...query, category })}
+          />
+        </div>
+      ) : null}
 
       {rows.length === 0 ? (
         <p className={styles.note}>

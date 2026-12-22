@@ -5,6 +5,7 @@ import { formatMoney } from '../../domain/money'
 import { Bdi } from '../components/Bdi'
 import { ItemMark, markOf } from '../components/ItemRow'
 import { ItemName } from '../components/ItemName'
+import { ItemThumb } from '../components/ItemThumb'
 import styles from './ItemsTable.module.css'
 
 interface Column {
@@ -87,10 +88,13 @@ export function ItemsTable({ rows, caption, onOpen, sort, onSort, short }: Items
               <Bdi>{r.item.code}</Bdi>
             </td>
             <td>
-              <Link to={`/items/${r.item.code}`} className={styles.name}>
-                {short ? <ItemName item={r.item} /> : r.item.nameAr}
-              </Link>
-              {r.changedSinceSeen ? <span className={styles.changed}>اتغيّر</span> : null}
+              <span className={styles.item}>
+                <ItemThumb code={r.item.code} size="sm" keepPlace />
+                <Link to={`/items/${r.item.code}`} className={styles.name}>
+                  {short ? <ItemName item={r.item} /> : r.item.nameAr}
+                </Link>
+                {r.changedSinceSeen ? <span className={styles.changed}>اتغيّر</span> : null}
+              </span>
             </td>
             {short ? null : (
               <td className={styles.code}>

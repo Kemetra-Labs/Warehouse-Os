@@ -8,6 +8,7 @@ import { Bdi } from '../components/Bdi'
 import { Button } from '../components/Button'
 import { FieldValidityProvider, useValidityScope } from '../components/FieldValidity'
 import { ItemName, SizeBadge } from '../components/ItemName'
+import { ItemThumb } from '../components/ItemThumb'
 import { QtyBox, QtyStepper } from '../components/QtyStepper'
 import { ExpiredChip, ExpiredReason, LineFields } from './LineFields'
 import styles from './LineCard.module.css'
@@ -172,26 +173,29 @@ export function LineTableHead() {
 function DeskCells({ line, item, businessDate }: LineCardProps) {
   return (
     <>
-      <span>
-        <span className={styles.name}>
-          {item ? (
-            item.nameAr
-          ) : (
-            <>
-              باركود <Bdi>{line.scannedGtin ?? '؟'}</Bdi> مش معروف
-            </>
-          )}
+      <span className={styles.deskItem}>
+        {item ? <ItemThumb code={item.code} size="sm" keepPlace /> : null}
+        <span>
+          <span className={styles.name}>
+            {item ? (
+              item.nameAr
+            ) : (
+              <>
+                باركود <Bdi>{line.scannedGtin ?? '؟'}</Bdi> مش معروف
+              </>
+            )}
+          </span>
+          <span className={styles.code}>
+            {item ? (
+              <>
+                ص {item.page} · <Bdi>{item.code}</Bdi>
+              </>
+            ) : (
+              'اختار الصنف'
+            )}
+          </span>
+          {isExpired(line, businessDate) ? <ExpiredChip /> : null}
         </span>
-        <span className={styles.code}>
-          {item ? (
-            <>
-              ص {item.page} · <Bdi>{item.code}</Bdi>
-            </>
-          ) : (
-            'اختار الصنف'
-          )}
-        </span>
-        {isExpired(line, businessDate) ? <ExpiredChip /> : null}
       </span>
       <span>{item ? <SizeBadge size={item.size} /> : null}</span>
       <span>

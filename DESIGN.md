@@ -382,6 +382,10 @@ There are no side stripes and no gradients (gradients are banned by test).
 
 Two items often share a name and differ only by size, so the size is a solid bone label with ground text beside the name wherever an item is listed, picked or reviewed, and it follows the name on paper. Search matches it. A bare number means the page first, then the size. In plain text (a sheet's title, the paper, Excel) use `itemLabel`, whose direction marks keep "4.5 × 9" from reading backwards.
 
+### Item photo (`ItemThumb`)
+
+A small square beside the name wherever items are listed or searched, decorative (empty alt), on white. An item without one keeps a hollow square so rows stay in line; a store with no photos shows none. The card shows the whole photo, never cropped. Items are browsed by category tiles (`CategoryTiles`), each with the photo of its first item that has one.
+
 ### State tile (signature)
 
 Home's three tiles are نافد (short red), تحتاج طلب (attention amber) and تسويات معلّقة (count blue).

@@ -7,6 +7,7 @@ import {
   settingsSchema,
   type DraftDoc,
 } from '../domain/types'
+import { smallPhotoSchema, type SmallPhoto } from '../domain/photos'
 import { DATA_FORMAT, DATA_SHEET } from './backup'
 import { cellAt, lastRow, textOf } from './cells'
 
@@ -45,6 +46,8 @@ export interface BackupRead {
   readonly items: readonly BackupItem[]
   readonly entries: readonly BackupEntry[]
   readonly drafts: readonly BackupDraft[]
+  /** Empty for a backup made before items had photos. */
+  readonly photos: readonly SmallPhoto[]
   /** Null for a backup made before settings were kept. */
   readonly settings: BackupSettings | null
   /** Everything wrong with the file, in Arabic. A backup with any error is not restored. */
@@ -99,14 +102,16 @@ const describe = (type: string, id: string): string =>
       ? `الصنف ${id}`
       : type === 'entry'
         ? `المستند ${id}`
-        : `المسودة ${id}`
+        : type === 'photo'
+          ? `صورة الصنف ${id}`
+          : `المسودة ${id}`
 
 /**
  * Reads the backup's data sheet. Every document is checked against the same schemas the app
  * reads with; a file with any error is reported, never half restored.
  */
 export function readBackup(bytes: ArrayBuffer): BackupRead {
-  const empty = { items: [], entries: [], drafts: [], settings: null }
+  const empty = { items: [], entries: [], drafts: [], photos: [], settings: null }
   let book: XLSX.WorkBook
   try {
     book = XLSX.read(bytes, { type: 'array' })
@@ -128,6 +133,7 @@ export function readBackup(bytes: ArrayBuffer): BackupRead {
   const items: BackupItem[] = []
   const entries: BackupEntry[] = []
   const drafts: BackupDraft[] = []
+  const photos: SmallPhoto[] = []
   let settings: BackupSettings | null = null
   const errors: string[] = []
   for (const { type, id, json } of joinParts(parts).values()) {
@@ -151,6 +157,10 @@ export function readBackup(bytes: ArrayBuffer): BackupRead {
       const parsed = draftSchema.safeParse(value)
       if (parsed.success) drafts.push({ ...parsed.data, id })
       else errors.push(`${describe(type, id)}: البيانات مش سليمة.`)
+    } else if (type === 'photo') {
+      const parsed = smallPhotoSchema.safeParse(value)
+      if (parsed.success && parsed.data.itemCode === id) photos.push(parsed.data)
+      else errors.push(`${describe(type, id)}: البيانات مش سليمة.`)
     } else if (type === 'settings') {
       const parsed = backupSettingsSchema.safeParse(value)
       if (parsed.success) settings = parsed.data
@@ -165,5 +175,5 @@ export function readBackup(bytes: ArrayBuffer): BackupRead {
       errors.push(`إلغاء ${e.id}: المستند اللي بيلغيه مش موجود في النسخة.`)
     }
   }
-  return { items, entries, drafts, settings, errors }
+  return { items, entries, drafts, photos, settings, errors }
 }

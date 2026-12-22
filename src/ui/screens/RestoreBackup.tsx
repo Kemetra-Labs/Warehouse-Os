@@ -58,6 +58,7 @@ export function RestoreBackup({ makeStore = createRestoreStore }: RestoreBackupP
         items: read.items,
         entries: read.entries,
         drafts: read.drafts,
+        photos: read.photos,
         settings: read.settings,
         ctx: { uid },
       })
@@ -78,6 +79,7 @@ export function RestoreBackup({ makeStore = createRestoreStore }: RestoreBackupP
         items: read.items,
         entries: read.entries,
         drafts: read.drafts,
+        photos: read.photos,
         settings: read.settings,
         ctx: { uid },
         onProgress: (p) => setStage({ kind: 'writing', done: p.doneOps, total: p.totalOps }),
@@ -146,12 +148,23 @@ export function RestoreBackup({ makeStore = createRestoreStore }: RestoreBackupP
             <li>
               مستندات هتتضاف: <b>{ready.summary.entriesToWrite}</b>
             </li>
+            {ready.summary.photosToWrite > 0 ? (
+              <li>
+                صور هتتضاف: <b>{ready.summary.photosToWrite}</b> (الحجم الصغير)
+              </li>
+            ) : null}
             {ready.summary.settings ? <li>الإعدادات وسجل اللصق في الإكسيل هيرجعوا.</li> : null}
           </ul>
           {ready.read.settings === null ? (
             <p className={styles.warning} role="alert">
               النسخة دي قديمة ومفيهاش سجل السطور اللي اتلصقت في الإكسيل. بعد الاستعادة، السطور دي
               هتظهر تاني في التصدير. راجعها قبل ما تلصق عشان ما تتكررش.
+            </p>
+          ) : null}
+          {ready.summary.photosRefused > 0 ? (
+            <p className={styles.warning} role="alert">
+              في النسخة {ready.summary.photosRefused} صورة مش هترجع دلوقتي، لأن قواعد السيرفر قديمة.
+              انشر نسخة البرنامج الجديدة واعمل الاستعادة تاني، ومفيش حاجة هتتكرر.
             </p>
           ) : null}
           <div className={styles.actions}>
@@ -172,7 +185,8 @@ export function RestoreBackup({ makeStore = createRestoreStore }: RestoreBackupP
       ) : null}
       {stage.kind === 'done' ? (
         <p className={styles.done} role="status" data-testid="restore-done">
-          اتستعاد {stage.summary.itemsToWrite} صنف و{stage.summary.movementsToWrite} حركة.
+          اتستعاد {stage.summary.itemsToWrite} صنف و{stage.summary.movementsToWrite} حركة
+          {stage.summary.photosToWrite > 0 ? ` و${stage.summary.photosToWrite} صورة` : ''}.
         </p>
       ) : null}
     </section>

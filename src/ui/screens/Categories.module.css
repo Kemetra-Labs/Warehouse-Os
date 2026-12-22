@@ -1,0 +1,97 @@
+.screen {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  /* Room for the fixed bar under the last item. */
+  padding-block-end: 150px;
+}
+
+.title {
+  margin: 0;
+  font-size: var(--text-xl);
+  font-weight: 800;
+}
+
+.note {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.field {
+  display: grid;
+  gap: var(--space-1);
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+
+.field select,
+.field input {
+  inline-size: 100%;
+  min-block-size: var(--tap-min);
+  padding-inline: var(--space-3);
+  border: 1px solid var(--control-line);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+  color: var(--bone);
+  font-family: inherit;
+  font-size: var(--text-md);
+}
+
+.list {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-block-size: var(--tap-min);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+  cursor: pointer;
+}
+
+.row small {
+  display: block;
+  color: var(--muted);
+  font-size: var(--text-read);
+}
+
+/* Where to, and the one primary, in the thumb zone. */
+.bar {
+  position: fixed;
+  inset-inline: var(--bar-inset);
+  inset-block-end: calc(var(--nav-height) + env(safe-area-inset-bottom));
+  z-index: 5;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  background: var(--ground);
+}
+
+.bar p {
+  grid-column: 1 / -1;
+}
+
+.error,
+.done {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 800;
+}
+
+.error {
+  color: var(--short-ink);
+}
+
+.done {
+  color: var(--ok-ink);
+}

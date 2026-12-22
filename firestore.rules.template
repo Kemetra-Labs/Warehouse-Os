@@ -9,6 +9,7 @@ rules_version = '2';
 //                    refused, so nothing is ever applied twice.
 //   drafts/{id}      editable until an entry with the same id exists.
 //   settings/app     app settings.
+//   photos/{code}      an item's small photo (always on the device); photoFiles/{code} its large one.
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -62,6 +63,29 @@ service cloud.firestore {
       allow update: if isOwner() && validItem(request.resource.data)
         && request.resource.data.code == resource.data.code;
       allow delete: if false;
+    }
+
+    // ---------- photos/{code} and photoFiles/{code} ----------
+    // A JPEG as a data URL. Kept out of the item, so an item stays small and an app that does not
+    // know photos still reads it.
+    function validPhoto(d, code, field, limit) {
+      return d.keys().hasOnly(['itemCode', field, 'version', 'updatedAt'])
+        && d.itemCode == code
+        && d.get('version', null) is string && d.version.size() <= 40
+        && d.get(field, null) is string
+        && d[field].size() <= limit
+        && d[field][0:23] == 'data:image/jpeg;base64,'
+        && d.updatedAt == request.time;
+    }
+
+    match /photos/{code} {
+      allow read, delete: if isOwner();
+      allow create, update: if isOwner() && validPhoto(request.resource.data, code, 'small', 40000);
+    }
+
+    match /photoFiles/{code} {
+      allow read, delete: if isOwner();
+      allow create, update: if isOwner() && validPhoto(request.resource.data, code, 'large', 400000);
     }
 
     // ---------- document bodies (a draft, or the frozen copy inside an entry) ----------

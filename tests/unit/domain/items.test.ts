@@ -389,7 +389,14 @@ describe('filtering the item list', () => {
   })
 
   it('counts each filter over all rows', () => {
-    expect(filterCounts(rows)).toEqual({ all: 3, reorder: 1, out: 1, pending: 1, inactive: 1 })
+    expect(filterCounts(rows)).toEqual({
+      all: 3,
+      reorder: 1,
+      out: 1,
+      pending: 1,
+      nophoto: 0,
+      inactive: 1,
+    })
   })
 
   it('lists every category once, sorted', () => {

@@ -52,6 +52,16 @@ export function updateItem(
   )
 }
 
+/** Puts items in a category, nothing else about them. All of them or, if refused, none. */
+export function setCategory(codes: readonly string[], category: string): Promise<void> {
+  const { db } = getFirebase()
+  const batch = writeBatch(db)
+  for (const code of codes) {
+    batch.update(doc(db, 'items', code), { category, updatedAt: serverTimestamp() })
+  }
+  return watchWrite(batch.commit())
+}
+
 /** Firestore allows 500 writes per batch; the import writer stays under it the same way. */
 const AUTHORITY_BATCH_SIZE = 450
 

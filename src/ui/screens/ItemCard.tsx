@@ -11,6 +11,7 @@ import { formatMoney } from '../../domain/money'
 import { receivedBatches, type ReceivedBatch } from '../../domain/reports'
 import { STATUS_LABELS, UNSPECIFIED_BATCH_LABEL } from '../../domain/types'
 import { Bdi } from '../components/Bdi'
+import { ItemPhoto } from './ItemPhoto'
 import { ItemHistory } from './ItemHistory'
 import styles from './ItemCard.module.css'
 
@@ -143,6 +144,8 @@ export function ItemCardView({ row, batches, history, today }: ItemCardViewProps
             {item.active ? '' : ' · موقوف'}
           </p>
         </header>
+
+        <ItemPhoto code={item.code} name={item.nameAr} />
 
         <section className={`${styles.balance} ${styles[tone]}`} aria-label="الرصيد والحالة">
           <div>

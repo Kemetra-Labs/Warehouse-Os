@@ -9,12 +9,18 @@ import { ItemsView } from '../../../src/ui/screens/Items'
 import { buttonByText, click, type } from '../../helpers/dom'
 import { item } from '../../helpers/receiptFixtures'
 
+const photos = vi.hoisted(() => ({
+  value: { photos: new Map<string, unknown>(), loaded: false },
+}))
+vi.mock('../../../src/data/PhotosProvider', () => ({ usePhotos: () => photos.value }))
+
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
 let host: HTMLDivElement
 let root: Root
 
 beforeEach(() => {
+  photos.value = { photos: new Map(), loaded: false }
   host = document.createElement('div')
   document.body.append(host)
   root = createRoot(host)
@@ -114,19 +120,29 @@ describe('ItemsView', () => {
     expect(buttonByText(host, 'الكل')?.getAttribute('data-tone')).toBeNull()
   })
 
-  it('filters by category, and the category list has each category once', () => {
+  it('shows each category once, with its items and shortages, and narrows to it', () => {
     render(<Harness onOpen={() => undefined} />)
-    const select = host.querySelector('select')
-    expect([...(select?.options ?? [])].map((o) => o.textContent)).toEqual([
-      'كل الفئات',
-      'شرائح',
-      'مسامير',
-    ])
-    act(() => {
-      if (select) select.value = 'شرائح'
-      select?.dispatchEvent(new Event('change', { bubbles: true }))
-    })
+    const tiles = [...host.querySelectorAll('[aria-label="الفئات"] button')]
+    expect(tiles.map((t) => t.textContent)).toEqual(['مسامير2 صنف · 1 ناقص', 'شرائح2 صنف · 2 ناقص'])
+    click(tiles[1] ?? null)
     expect(shown()).toEqual(['PLT-01', 'PLT-02'])
+    expect(tiles[1]?.getAttribute('aria-pressed')).toBe('true')
+    expect(host.querySelectorAll('[aria-label="الفئات"] button')).toHaveLength(1)
+    click(buttonByText(host, 'كل الفئات'))
+    expect(shown()).toHaveLength(4)
+  })
+
+  it('offers the items without a photo only once the photos are known', () => {
+    render(<Harness onOpen={() => undefined} />)
+    expect(buttonByText(host, 'من غير صورة')).toBeNull()
+    photos.value = {
+      loaded: true,
+      photos: new Map([['SCR-01', { itemCode: 'SCR-01', small: 'data:image/jpeg;base64,x' }]]),
+    }
+    render(<Harness key="known" onOpen={() => undefined} />)
+    expect(host.querySelectorAll('ul img[data-photo="SCR-01"]')).toHaveLength(1)
+    click(buttonByText(host, 'من غير صورة'))
+    expect(shown()).toEqual(['SCR-02', 'PLT-01', 'PLT-02'])
   })
 
   it('searches as the user types, by name, page or code', () => {

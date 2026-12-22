@@ -280,7 +280,7 @@ export function categoriesOf(items: readonly Pick<Item, 'category'>[]): string[]
 
 // ---------- the item list ----------
 
-export type ItemListFilter = 'all' | 'reorder' | 'out' | 'pending' | 'inactive'
+export type ItemListFilter = 'all' | 'reorder' | 'out' | 'pending' | 'nophoto' | 'inactive'
 
 export interface ListQuery {
   readonly filter: ItemListFilter
@@ -370,6 +370,8 @@ export interface ListRow {
   readonly item: Item
   readonly status: string
   readonly pendingSettlement: boolean
+  /** Absent when photos have not been heard of yet. */
+  readonly hasPhoto?: boolean
 }
 
 function matchesFilter(row: ListRow, filter: ItemListFilter): boolean {
@@ -378,6 +380,7 @@ function matchesFilter(row: ListRow, filter: ItemListFilter): boolean {
   if (filter === 'reorder') return row.status === STATUS_LABELS.REORDER
   if (filter === 'out') return row.status === STATUS_LABELS.OUT
   if (filter === 'pending') return row.pendingSettlement
+  if (filter === 'nophoto') return row.hasPhoto === false
   return true
 }
 
@@ -420,6 +423,33 @@ export function filterCounts(rows: readonly ListRow[]): FilterCounts {
     reorder: count('reorder'),
     out: count('out'),
     pending: count('pending'),
+    nophoto: count('nophoto'),
     inactive: count('inactive'),
   }
+}
+
+// ---------- categories ----------
+
+export interface CategorySummary {
+  readonly name: string
+  /** Its items that are active (or stopped, when those are listed). */
+  readonly count: number
+  /** Those out of stock, below zero or to be ordered. */
+  readonly needs: number
+  /** Its items by page: the first with a photo stands for it. */
+  readonly codes: readonly string[]
+}
+
+/** The categories of the active items (or of the stopped ones), in the page order of the paper file. */
+export function categorySummaries(rows: readonly SortableRow[], active = true): CategorySummary[] {
+  const groups = new Map<string, SortableRow[]>()
+  for (const r of [...rows].filter((x) => x.item.active === active).sort(COMPARE.page)) {
+    groups.set(r.item.category, [...(groups.get(r.item.category) ?? []), r])
+  }
+  return [...groups].map(([name, list]) => ({
+    name,
+    count: list.length,
+    needs: list.filter((r) => urgency(r) < 3).length,
+    codes: list.map((r) => r.item.code),
+  }))
 }
