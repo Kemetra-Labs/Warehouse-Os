@@ -22,6 +22,11 @@
   background: var(--ground);
 }
 
+/* The header's sheet lives inside the dock: without this the fixed footer covers its save button. */
+.dock:has([role='dialog']) {
+  z-index: 50;
+}
+
 .counting:has(.list :focus) .dock {
   position: static;
 }

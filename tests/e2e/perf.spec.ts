@@ -2,7 +2,13 @@ import { spawn, type ChildProcess } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { expect, test, type BrowserContext, type Locator, type Page } from '@playwright/test'
-import { ensureOwnerAccount, seedItems, signInAsOwner } from './emulatorApi'
+import {
+  EMULATORS,
+  ensureOwnerAccount,
+  NEEDS_EMULATORS,
+  seedItems,
+  signInAsOwner,
+} from './emulatorApi'
 
 /**
  * Offline cold start (T094): after the app is installed, opening it with no network must show
@@ -10,9 +16,9 @@ import { ensureOwnerAccount, seedItems, signInAsOwner } from './emulatorApi'
  *
  * How it is measured
  *  - It runs against the PRODUCTION build served by `vite preview` (port 4173), not the dev
- *    server: the dev server has no service worker and does not bundle. Run `npm run build`
- *    first; without `dist/index.html` the test is skipped (so `npm run test:e2e` still passes
- *    on a clean checkout). The spec starts and stops `vite preview` itself.
+ *    server: the dev server has no service worker and does not bundle. That is `dist`
+ *    (`npm run build`), or `dist-e2e` with the emulators (`npm run test:e2e:full` builds it);
+ *    without it the test is skipped (so `npm run test:e2e` still passes on a clean checkout). The spec starts and stops `vite preview` itself.
  *  - "Installed" means the service worker has installed, activated and taken control of the
  *    page: load once online, wait for `navigator.serviceWorker.ready`, reload until
  *    `navigator.serviceWorker.controller` is set (the worker is registered with
@@ -31,8 +37,8 @@ import { ensureOwnerAccount, seedItems, signInAsOwner } from './emulatorApi'
  *
  * Two tests, one per way the app starts:
  *  1. Signed out: the sign-in screen. Needs no emulator, so it runs anywhere.
- *  2. Signed in (E2E_EMULATORS=1): sign in against the Auth emulator on the preview origin
- *     (the production build carries the emulator config from .env.local), let the home screen
+ *  2. Signed in (with the emulators): sign in against the Auth emulator on the preview origin
+ *     (the production build carries the emulator config from .env.e2e), let the home screen
  *     fill from Firestore so its IndexedDB cache has data, then cold start offline and time it
  *     to the home screen with its stock tally. This is the start the storekeeper really has, and
  *     the slower one: Firebase Auth and the Firestore cache both open before the tally shows.
@@ -42,7 +48,7 @@ const ORIGIN = `http://localhost:${PORT}`
 const BUDGET_MS = 2_000
 const CPU_SLOWDOWN = 4
 const RUNS = 3
-const DIST = resolve(import.meta.dirname, '..', '..', 'dist')
+const DIST = resolve(import.meta.dirname, '..', '..', EMULATORS ? 'dist-e2e' : 'dist')
 
 let server: ChildProcess | null = null
 
@@ -160,6 +166,8 @@ test.describe('offline cold start, production build', () => {
         '--port',
         String(PORT),
         '--strictPort',
+        '--outDir',
+        DIST,
       ],
       { stdio: 'ignore' },
     )
@@ -187,10 +195,7 @@ test.describe('offline cold start, production build', () => {
     page,
     request,
   }) => {
-    test.skip(
-      process.env.E2E_EMULATORS !== '1',
-      'needs the Firebase emulators (see receive.spec.ts)',
-    )
+    test.skip(!EMULATORS, NEEDS_EMULATORS)
     test.setTimeout(180_000)
     await ensureOwnerAccount(request, 'test-owner')
     await seedItems(
