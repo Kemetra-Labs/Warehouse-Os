@@ -1,8 +1,10 @@
 import { useEffect, useRef, type MouseEvent } from 'react'
+import { usePhotos } from '../../data/PhotosProvider'
 import type { NameGroup } from '../../domain/search'
 import type { Item } from '../../domain/types'
 import { Bdi } from './Bdi'
 import { ItemName, SizeBadge } from './ItemName'
+import { ItemThumb } from './ItemThumb'
 import styles from './SuggestionList.module.css'
 
 export const NO_MATCH = 'مفيش صنف بالرقم أو الاسم ده'
@@ -42,6 +44,10 @@ export function SuggestionList(props: SuggestionListProps) {
   useEffect(() => {
     active.current?.scrollIntoView?.({ block: 'nearest' })
   }, [activeIndex])
+  const { photos } = usePhotos()
+  /** Sizes of one name look alike: the first photo among them stands for all. */
+  const coverOf = (items: readonly Item[]): string =>
+    items.find((i) => photos.has(i.code))?.code ?? ''
   if (groups.length === 0) return <p className={styles.empty}>{NO_MATCH}</p>
 
   const order = groups.flatMap((g) => g.items)
@@ -70,18 +76,24 @@ export function SuggestionList(props: SuggestionListProps) {
           const [only] = group.items
           return only && group.items.length === 1 ? (
             <li key={only.code} className={styles.option} {...option(only)}>
-              <span className={styles.name}>
-                <ItemName item={only} />
-              </span>
-              <span className={styles.meta}>
-                ص <Bdi>{only.page}</Bdi> · <Bdi>{only.code}</Bdi>
-                {balance(only)}
+              <ItemThumb code={only.code} size="sm" />
+              <span className={styles.text}>
+                <span className={styles.name}>
+                  <ItemName item={only} />
+                </span>
+                <span className={styles.meta}>
+                  ص <Bdi>{only.page}</Bdi> · <Bdi>{only.code}</Bdi>
+                  {balance(only)}
+                </span>
               </span>
             </li>
           ) : (
             <li key={group.name} role="presentation" className={styles.group}>
-              <span id={`${id}-${group.items[0]?.code}`} className={styles.name}>
-                {group.name}
+              <span className={styles.heading}>
+                <ItemThumb code={coverOf(group.items)} size="sm" />
+                <span id={`${id}-${group.items[0]?.code}`} className={styles.name}>
+                  {group.name}
+                </span>
               </span>
               <ul
                 role="group"

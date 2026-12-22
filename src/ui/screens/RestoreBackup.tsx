@@ -58,6 +58,7 @@ export function RestoreBackup({ makeStore = createRestoreStore }: RestoreBackupP
         items: read.items,
         entries: read.entries,
         drafts: read.drafts,
+        photos: read.photos,
         settings: read.settings,
         ctx: { uid },
       })
@@ -78,6 +79,7 @@ export function RestoreBackup({ makeStore = createRestoreStore }: RestoreBackupP
         items: read.items,
         entries: read.entries,
         drafts: read.drafts,
+        photos: read.photos,
         settings: read.settings,
         ctx: { uid },
         onProgress: (p) => setStage({ kind: 'writing', done: p.doneOps, total: p.totalOps }),
@@ -146,6 +148,11 @@ export function RestoreBackup({ makeStore = createRestoreStore }: RestoreBackupP
             <li>
               مستندات هتتضاف: <b>{ready.summary.entriesToWrite}</b>
             </li>
+            {ready.summary.photosToWrite > 0 ? (
+              <li>
+                صور هتتضاف: <b>{ready.summary.photosToWrite}</b> (الحجم الصغير)
+              </li>
+            ) : null}
             {ready.summary.settings ? <li>الإعدادات وسجل اللصق في الإكسيل هيرجعوا.</li> : null}
           </ul>
           {ready.read.settings === null ? (

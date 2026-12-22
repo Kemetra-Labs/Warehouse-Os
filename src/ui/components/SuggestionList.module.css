@@ -12,8 +12,9 @@
 }
 
 .option {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
   min-block-size: 48px;
   padding: var(--space-2) var(--space-4);
   border-radius: var(--radius-md);
@@ -33,6 +34,12 @@
   background: var(--panel-2);
   outline: 2px solid var(--count);
   outline-offset: -2px;
+}
+
+.text {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  flex: 1;
 }
 
 .name {
@@ -67,6 +74,12 @@
   background: var(--panel);
   color: var(--bone);
   font-size: var(--text-md);
+}
+
+.heading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
 }
 
 .sizes {

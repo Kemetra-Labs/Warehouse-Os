@@ -111,6 +111,26 @@ describe('planRestore', () => {
     ])
   })
 
+  it('puts back the photo of an item that has none, last, and only where photos are taken', () => {
+    const photo = (itemCode: string) => ({ itemCode, small: 'data:image/jpeg;base64,x' })
+    const plan = (photoCodes: ReadonlySet<string> | null) =>
+      planRestore({
+        items: [item('SCR-01'), item('SCR-02')],
+        entries: [],
+        drafts: [],
+        photos: [photo('SCR-01'), photo('SCR-02'), photo('GONE-01')],
+        settings: null,
+        existing: { ...NONE, photoCodes },
+        ctx,
+      })
+    const some = plan(new Set(['SCR-02']))
+    expect(some.photosToWrite).toBe(1)
+    expect(some.batches.at(-1)).toEqual([
+      expect.objectContaining({ collection: 'photos', id: 'SCR-01', stamp: 'updatedAt' }),
+    ])
+    expect(plan(null).photosToWrite).toBe(0)
+  })
+
   it('keeps when an entry was first posted, authored by the restorer, as the rules allow', () => {
     const plan = planRestore({
       items: [],

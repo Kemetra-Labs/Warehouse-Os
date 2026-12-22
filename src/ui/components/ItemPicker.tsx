@@ -3,6 +3,7 @@ import { suggestItems } from '../../domain/search'
 import type { Item } from '../../domain/types'
 import { Bdi } from './Bdi'
 import { ItemName } from './ItemName'
+import { ItemThumb } from './ItemThumb'
 import styles from './ItemPicker.module.css'
 
 export interface ItemPickerProps {
@@ -36,6 +37,7 @@ export function ItemPicker({ items, candidates = [], onPick }: ItemPickerProps) 
         {shown.map((item) => (
           <li key={item.code}>
             <button type="button" className={styles.row} onClick={() => onPick(item)}>
+              <ItemThumb code={item.code} size="sm" keepPlace />
               <span className={styles.name}>
                 <ItemName item={item} />
               </span>

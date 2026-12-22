@@ -8,6 +8,8 @@
 | `entries/{id}` | One immutable entry per posted document, its movements inside | Create-only |
 | `drafts/{id}` | Receipt and issue drafts | Editable until an entry with the same id exists |
 | `settings/app` | App settings | Schema-checked |
+| `photos/{code}` | An item's small photo (320 px) | Owner only, JPEG, size-limited |
+| `photoFiles/{code}` | Its large photo (1200 px) | The same |
 
 Entry kinds: `receipt`, `issue`, `manual` (return or adjustment), `cancel`, `import`.
 
@@ -68,6 +70,19 @@ comes back, pending entries are checked and sent again.
 movement, `ret-{issue movement}-{returned so far}-{quantity}`, whose `source.id` is the batch. The
 same return from two offline devices is one document; two different ones are both kept, and the
 batch says when more came back than went out. Each goes in at the issue's price. Cancelling the batch reverses its returns too. A return lowers the item's demand.
+
+## Item photos and categories
+
+- **Photos live in Firestore**, as JPEG data URLs, because Firebase Storage needs a paid plan. They
+  are shrunk on the device (`src/data/shrinkPhoto.ts`), which also drops the camera's location data.
+- The small photos have a listener of their own (`PhotosProvider`), so every list shows them offline.
+  The large one is read when the card opens; offline, the small one stands in.
+- Nothing waits for photos: with rules deployed before they existed, reading them is refused and the
+  app works without them. Deploy the rules before adding the first one.
+- A backup holds the small photos only. An app older than photos refuses a backup that has them.
+- **A category is only the name its items share** (`items.category`). `/items/categories` moves items
+  between names, which also makes, renames and merges categories. A category under an open stock
+  count is left alone, since the count finds its items by that name.
 
 ## Stock count
 

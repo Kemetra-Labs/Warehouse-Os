@@ -106,22 +106,38 @@
   color: var(--bone);
 }
 
-.category {
+.categories {
   display: grid;
-  gap: var(--space-1);
-  color: var(--muted);
-  font-size: var(--text-xs);
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
 }
 
-.category select {
-  min-block-size: var(--tap-min);
-  padding-inline: var(--space-3);
-  border: 1px solid var(--control-line);
-  border-radius: var(--radius-md);
-  background: var(--panel);
-  color: var(--bone);
-  font-family: inherit;
+.categoriesHead {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.categoriesHead h2 {
+  flex: 1;
+  margin: 0;
   font-size: var(--text-md);
+  font-weight: 800;
+}
+
+.categoriesHead a,
+.categoriesHead button {
+  display: inline-grid;
+  place-items: center;
+  min-block-size: var(--tap-min);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--count-ink);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: 800;
+  cursor: pointer;
 }
 
 .note {
@@ -167,38 +183,8 @@
   transform: scale(0.97);
 }
 
-/* A laptop: the search, the filters and the category on two short lines, then the table. */
+/* A laptop: the filters are one short line. */
 @media (min-width: 900px) {
-  .screen {
-    grid-template-columns: minmax(0, 1fr) 260px;
-  }
-
-  .screen > * {
-    grid-column: 1 / -1;
-  }
-
-  .screen > .search {
-    grid-column: 1;
-  }
-
-  .screen > .category {
-    grid-row: 2;
-    grid-column: 2;
-    align-self: start;
-  }
-
-  .category span {
-    position: absolute;
-    inline-size: 1px;
-    block-size: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
-
-  .category select {
-    min-block-size: 52px;
-  }
-
   .chips {
     display: flex;
     flex-wrap: wrap;

@@ -1,0 +1,86 @@
+import { expect, test, type Page } from '@playwright/test'
+import {
+  EMULATORS,
+  ensureOwnerAccount,
+  NEEDS_EMULATORS,
+  seedItems,
+  signInAsOwner,
+} from './emulatorApi'
+
+/**
+ * A photo from the device to every list, kept offline; and moving an item between categories.
+ *
+ * Needs the Firebase emulators: `npm run test:e2e:full`.
+ */
+const OWNER_UID = 'test-owner'
+const RUN = Date.now()
+const PAGE = 20_000 + (Math.floor(RUN / 1000) % 8_000)
+const letter = (i: number): string =>
+  String.fromCharCode(65 + (Math.floor(RUN / 1000 / 26 ** i) % 26))
+const CODE = `F${letter(1)}${letter(0)}-01`
+const OTHER = `F${letter(1)}${letter(0)}-02`
+const CATEGORY = `فئة صور ${RUN}`
+
+/** A real picture, larger than what is kept, drawn in the page. */
+async function picture(page: Page): Promise<Buffer> {
+  const url = await page.evaluate(() => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 3000
+    canvas.height = 2000
+    const ctx = canvas.getContext('2d')!
+    for (let i = 0; i < 400; i += 1) {
+      ctx.fillStyle = `hsl(${i * 37} 60% 50%)`
+      ctx.fillRect((i * 97) % 3000, (i * 61) % 2000, 240, 160)
+    }
+    return canvas.toDataURL('image/png')
+  })
+  return Buffer.from(url.split(',')[1]!, 'base64')
+}
+
+test('a photo is added on the card, shows in the lists, and stays offline', async ({
+  page,
+  request,
+}) => {
+  test.skip(!EMULATORS, NEEDS_EMULATORS)
+  test.setTimeout(90_000)
+  await ensureOwnerAccount(request, OWNER_UID)
+  await seedItems(request, [
+    { code: CODE, page: PAGE, nameAr: 'شريحة بصورة', priceMinor: 500, category: CATEGORY },
+    { code: OTHER, page: PAGE + 1, nameAr: 'شريحة تانية', priceMinor: 500, category: CATEGORY },
+  ])
+  await signInAsOwner(page, OWNER_UID)
+  await page.getByRole('link', { name: 'الأصناف', exact: true }).click()
+  const tile = page.getByRole('group', { name: 'الفئات' }).getByRole('button', { name: CATEGORY })
+  await tile.click()
+  const rows = page.getByRole('list', { name: 'الأصناف', exact: true }).getByRole('button')
+  await expect(rows).toHaveCount(2)
+  await rows.filter({ hasText: CODE }).click()
+
+  await page
+    .getByLabel('اختار من الصور')
+    .setInputFiles({ name: 'plate.png', mimeType: 'image/png', buffer: await picture(page) })
+  const photo = page.getByTestId('item-photo')
+  await expect(photo).toBeVisible()
+  await expect
+    .poll(() => photo.evaluate((img: HTMLImageElement) => [img.naturalWidth, img.naturalHeight]))
+    .toEqual([1200, 800])
+
+  await page.goBack()
+  await expect(rows.filter({ hasText: CODE }).locator('img')).toBeVisible()
+  await expect(tile.locator('img')).toBeVisible()
+  await expect(page.getByText('متزامن')).toBeVisible()
+
+  await page.context().setOffline(true)
+  await page.getByRole('button', { name: /^من غير صورة/ }).click()
+  await expect(rows).toHaveCount(1)
+  await expect(rows).toContainText(OTHER)
+  await page.context().setOffline(false)
+
+  await page.getByRole('link', { name: 'نظّم الفئات' }).click()
+  await page.getByRole('combobox', { name: 'الفئة', exact: true }).selectOption(CATEGORY)
+  await page.getByRole('checkbox', { name: new RegExp(OTHER) }).check()
+  await page.getByLabel('انقل لفئة').fill(`${CATEGORY} ب`)
+  await page.getByRole('button', { name: 'انقل 1 صنف' }).click()
+  await expect(page.getByText('اتنقل 1 صنف')).toBeVisible()
+  await expect(page.getByRole('checkbox', { name: new RegExp(OTHER) })).toHaveCount(0)
+})

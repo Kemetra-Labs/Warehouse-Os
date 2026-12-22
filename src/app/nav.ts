@@ -37,7 +37,8 @@ const MORE = { to: '/more', label: 'المزيد' }
  */
 export function backOf(pathname: string): { readonly to: string; readonly label: string } | null {
   if (/^\/(exports|import|settings|unsent|count)\/?$/.test(pathname)) return MORE
-  if (pathname === '/items/new') return { to: '/items', label: 'الأصناف' }
+  if (pathname === '/items/new' || pathname === '/items/categories')
+    return { to: '/items', label: 'الأصناف' }
   const edit = /^(\/items\/[^/]+)\/edit$/.exec(pathname)
   return edit?.[1] ? { to: edit[1], label: 'كارت الصنف' } : null
 }

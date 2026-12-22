@@ -6,6 +6,7 @@ import { Adjust } from '../ui/screens/Adjust'
 import { Home } from '../ui/screens/Home'
 import { ItemCard } from '../ui/screens/ItemCard'
 import { ItemEdit } from '../ui/screens/ItemEdit'
+import { Categories } from '../ui/screens/Categories'
 import { Items } from '../ui/screens/Items'
 import { More } from '../ui/screens/More'
 import { Settings } from '../ui/screens/Settings'
@@ -70,6 +71,7 @@ export function AppRoutes({ loading = false, stale = false }: AppRoutesProps) {
         {/* Not lazy: the items, the card and the form must open offline without a new chunk. */}
         <Route path="items" element={<Items />} />
         <Route path="items/new" element={<ItemEdit />} />
+        <Route path="items/categories" element={<Categories />} />
         <Route path="items/:code" element={<ItemCard />} />
         <Route path="items/:code/edit" element={<ItemEdit />} />
         <Route path="items/:code/adjust" element={<Adjust />} />

@@ -126,6 +126,20 @@ describe('readBackup', () => {
     expect(restored).toEqual(original)
   })
 
+  it('reads back the small photos, and refuses one that is not a photo', async () => {
+    const photo = { itemCode: 'SCR-01', small: `data:image/jpeg;base64,${'A'.repeat(35_000)}` }
+    const withPhotos = (photos: (typeof photo)[]) => ({
+      ...FULL,
+      stored: { ...FULL.stored, photos },
+    })
+    const back = await read(withPhotos([photo]))
+    expect(back.errors).toEqual([])
+    expect(back.photos).toEqual([photo])
+    expect((await read()).photos).toEqual([])
+    const bad = await read(withPhotos([{ ...photo, small: 'https://example.test/x.jpg' }]))
+    expect(bad.errors).toEqual(['صورة الصنف SCR-01: البيانات مش سليمة.'])
+  })
+
   it('reads back a stock count, open or posted', async () => {
     const lines = [
       {
