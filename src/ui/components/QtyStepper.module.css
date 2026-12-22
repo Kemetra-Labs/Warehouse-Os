@@ -1,15 +1,15 @@
 .stepper {
   display: grid;
-  grid-template-columns: 56px minmax(0, 1fr) 56px;
+  grid-template-columns: var(--tap-min) minmax(44px, 1fr) var(--tap-min);
   align-items: center;
-  gap: var(--space-2);
+  gap: 2px;
 }
 
 .step {
   display: grid;
   place-items: center;
-  inline-size: 56px;
-  block-size: 56px;
+  inline-size: var(--tap-min);
+  block-size: calc(var(--tap-min) + var(--space-1));
   padding: 0;
   border: 0;
   border-radius: var(--radius-sm);
@@ -30,54 +30,45 @@
   cursor: default;
 }
 
-.step svg {
-  inline-size: 24px;
-  block-size: 24px;
+.bin {
+  inline-size: 20px;
+  block-size: 20px;
   fill: none;
-  stroke: currentColor;
-  stroke-width: 2.6;
+  stroke: var(--short-ink);
+  stroke-width: 1.6;
   stroke-linecap: round;
-}
-
-.center {
-  display: grid;
-  justify-items: center;
-  min-inline-size: 0;
+  stroke-linejoin: round;
 }
 
 .field {
   display: block;
-  inline-size: 100%;
+  min-inline-size: 0;
 }
 
-/* The numeral is the loud part: a large blue count, still an input you can type into. */
+/* The numeral is the loud part: a blue count, still an input you can type into. */
 .input {
   inline-size: 100%;
-  min-block-size: 56px;
+  min-block-size: calc(var(--tap-min) + var(--space-1));
   padding: 0;
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
-  color: var(--count);
+  color: var(--count-ink);
   font-family: inherit;
-  font-size: 40px;
+  font-size: 24px;
   font-weight: 800;
   line-height: 1;
   text-align: center;
 }
 
-.input:focus-visible {
+.input:focus-visible,
+.boxInput:focus-visible {
   outline-offset: -2px;
 }
 
-.input[aria-invalid='true'] {
+.input[aria-invalid='true'],
+.boxInput[aria-invalid='true'] {
   color: var(--short-ink);
-}
-
-.caption {
-  color: var(--muted);
-  font-size: var(--text-xs);
-  text-align: center;
 }
 
 .sr {
@@ -89,38 +80,38 @@
   white-space: nowrap;
 }
 
+.box {
+  display: grid;
+  align-content: start;
+  min-inline-size: 0;
+}
+
+.boxLabel {
+  color: var(--muted);
+  font-size: var(--text-read);
+}
+
+.boxInput {
+  inline-size: 100%;
+  min-block-size: calc(var(--tap-min) + var(--space-1));
+  padding: 0;
+  border: 1px solid var(--control-line);
+  border-radius: var(--radius-sm);
+  background: var(--panel-2);
+  color: var(--bone);
+  font-family: inherit;
+  font-size: 24px;
+  font-weight: 800;
+  text-align: center;
+}
+
+.boxInput::placeholder {
+  color: var(--attn);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .step:active:not(:disabled) {
     transform: none;
     opacity: 0.82;
   }
-}
-
-/* The invoiced quantity inside the caption: an underlined number you can tap and type. */
-.inline {
-  display: inline-block;
-}
-
-.inlineInput {
-  inline-size: 3.2em;
-  min-block-size: var(--tap-min);
-  padding: 0;
-  border: 0;
-  border-block-end: 2px solid var(--control-line);
-  border-radius: 0;
-  background: transparent;
-  color: var(--bone);
-  font-family: inherit;
-  font-size: var(--text-md);
-  font-weight: 800;
-  text-align: center;
-}
-
-.inlineInput::placeholder {
-  color: var(--attn);
-}
-
-.inlineInput[aria-invalid='true'] {
-  border-block-end-color: var(--short);
-  color: var(--short-ink);
 }

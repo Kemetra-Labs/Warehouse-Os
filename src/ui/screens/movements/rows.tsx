@@ -4,6 +4,7 @@ import { formatDay } from '../../../domain/fieldInput'
 import { formatMoney } from '../../../domain/money'
 import type { MovementView } from '../../../domain/movementsView'
 import { Bdi } from '../../components/Bdi'
+import { SizeBadge } from '../../components/ItemName'
 import styles from '../Movements.module.css'
 import { TypeMark } from './TypeMark'
 
@@ -65,7 +66,9 @@ export function MovementCard({ view: v, position, size, measureRow }: CardProps)
       >
         <span className={styles.cardTop}>
           <TypeMark type={v.type} />
-          <span className={styles.name}>{v.itemName}</span>
+          <span className={styles.name}>
+            {v.itemName} <SizeBadge size={v.itemSize} />
+          </span>
           <span className={styles.qty} aria-label={`الكمية ${signed(v.effect)}`}>
             <Bdi>{signed(v.effect)}</Bdi>
           </span>
@@ -112,7 +115,7 @@ export function MovementTableRow({ view: v, rowIndex, measureRow, onOpen }: Tabl
       </td>
       <td>
         <Link to={v.link} className={styles.rowLink}>
-          {v.itemName}
+          {v.itemName} <SizeBadge size={v.itemSize} />
         </Link>
         <span className={styles.code}>
           <Bdi>{v.itemCode}</Bdi>

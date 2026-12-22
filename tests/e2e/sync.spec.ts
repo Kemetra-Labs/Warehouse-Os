@@ -30,6 +30,7 @@ import {
   receiveOneLine,
   startIssue,
   startReceipt,
+  toReview,
   warmLazyScreens,
 } from './flows'
 
@@ -147,17 +148,17 @@ test.describe('two devices, offline and back', () => {
     await startReceipt(phone.page, 'SYNC-2')
     const card = await openLineByPage(phone.page, 301, 'صنف مزامنة استلام')
     await fillLine(card, { batchNo: 'S1', expiry: '03/2031', invoiced: 6, counted: 6 })
-    await phone.page.getByRole('button', { name: /راجع واعتمد/ }).click()
+    await toReview(phone.page).click()
     await laptop.page.getByRole('link', { name: /إذن SYNC-2 · 1 سطور/ }).click(SYNC)
     await expect(laptop.page.getByTestId('saved-line')).toHaveCount(1)
 
     // Offline, the laptop counts 5 of 5. The phone posts its 6, and that is the one that counts.
     await laptop.context.setOffline(true)
     const line = laptop.page.getByTestId('saved-line')
-    await line.getByRole('button', { name: 'تعديل', exact: true }).click()
+    await line.getByRole('button').first().click()
     await field(line, 'الكمية في الفاتورة').fill('5')
     await field(line, 'اللي اتعدّ').fill('5')
-    await laptop.page.getByRole('button', { name: /راجع واعتمد/ }).click()
+    await toReview(laptop.page).click()
     await approveReceipt(laptop.page)
     await approveReceipt(phone.page)
     const held = await waitForEntry(request, 'receipt.deliveryNo', 'SYNC-2')

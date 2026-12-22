@@ -16,6 +16,7 @@ import { Receive } from './Receive'
 import { ReceiptReview, type SealInfo } from './ReceiptReview'
 import { useDraftAutosave, type AutosaveAdapter } from './useDraftAutosave'
 import { useReceiptLoad } from './useReceiptLoad'
+import { ReceiptPaper } from './PermitPaper'
 import styles from './Receive.module.css'
 
 const NOT_LOADED: CancelAttempt = {
@@ -99,6 +100,7 @@ function ReceiptEditor({ id, initial, sealed, isNew, onNew }: EditorProps) {
     })
   }
 
+  const posted = receipts.find((r) => r.id === id && r.status !== 'draft')
   const print = (): Promise<void> => {
     const receipt = receipts.find((r) => r.id === id)
     if (!receipt) return Promise.reject(new Error(NOT_LOADED_PRINT))
@@ -119,6 +121,7 @@ function ReceiptEditor({ id, initial, sealed, isNew, onNew }: EditorProps) {
         onPost={post}
         onCancel={cancel}
         onPrint={print}
+        paper={posted ? <ReceiptPaper receipt={posted} items={items} /> : null}
         onFinish={() => void navigate('/')}
         onExit={leave}
         onNew={onNew}

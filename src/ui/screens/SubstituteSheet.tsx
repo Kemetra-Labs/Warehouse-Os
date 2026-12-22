@@ -10,6 +10,8 @@ import type { Item } from '../../domain/types'
 import { Bdi } from '../components/Bdi'
 import { BottomSheet } from '../components/BottomSheet'
 import { Button } from '../components/Button'
+import { itemLabel } from '../../domain/itemLabel'
+import { ItemName } from '../components/ItemName'
 import styles from './SubstituteSheet.module.css'
 
 export interface SubstituteSheetProps {
@@ -51,7 +53,9 @@ function Options({ candidates, chosenCode, onChoose }: ListProps) {
                 onChange={() => onChoose(c.item.code)}
               />
               <span className={styles.body}>
-                <span className={styles.name}>{c.item.nameAr}</span>
+                <span className={styles.name}>
+                  <ItemName item={c.item} />
+                </span>
                 <span className={styles.meta}>
                   ص {c.item.page} · <Bdi>{c.item.code}</Bdi> · الرصيد {c.balance} ·{' '}
                   {formatMoney(c.item.priceMinor)} ج
@@ -127,7 +131,7 @@ function SheetBody(props: SubstituteSheetProps & { readonly requested: Item }) {
 /** FR-042: substitutes of the same category by nearest price, or "كل الفئات", or a negative issue. */
 export function SubstituteSheet(props: SubstituteSheetProps) {
   const { open, requested, shortQty, onClose } = props
-  const title = requested ? `بديل لـ ${shortQty} ${requested.nameAr}` : 'بديل'
+  const title = requested ? `بديل لـ ${shortQty} ${itemLabel(requested)}` : 'بديل'
   return (
     <BottomSheet open={open} title={title} onClose={onClose}>
       {requested ? <SheetBody {...props} requested={requested} /> : null}

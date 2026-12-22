@@ -21,6 +21,7 @@ import {
   installFakeDetector,
   scan,
   startReceipt,
+  toReview,
 } from './flows'
 
 /**
@@ -69,6 +70,7 @@ test.describe('receive an order', () => {
     await scan(page, KNOWN_GTIN)
     await expect(field(card, 'اللي اتعدّ')).toHaveValue('2')
     await fillLine(card, { batchNo: 'B-100', expiry: '03/2031', invoiced: 2, counted: 2 })
+    await card.getByRole('button', { name: /^السعر/ }).click()
     await field(card, 'السعر').fill('13')
     await expect(card.locator('[data-changed="true"]')).toContainText('12.50')
 
@@ -82,7 +84,7 @@ test.describe('receive an order', () => {
     await scan(page, UNKNOWN_GTIN)
     await expect(card).toContainText('مش معروف')
     await expect(page.getByTestId('saved-line')).toHaveCount(2)
-    const review = page.getByRole('button', { name: /راجع واعتمد/ })
+    const review = toReview(page)
     await review.click()
     await expect(page.getByTestId('notice')).toContainText('اختار الصنف')
     await card.getByRole('button', { name: 'اختار الصنف' }).click()

@@ -1,16 +1,8 @@
 import ExcelJS from 'exceljs'
-import { HOSPITAL_NAME, STORE_NAME } from '../app/nav'
-import { toMillis } from '../data/convert'
-import { cairoToday } from '../domain/dates'
-import { formatDay } from '../domain/fieldInput'
+import { STORE_NAME } from '../app/nav'
+import { HEADER_LINES } from './paper'
 import { FONT, PAGE_SETUP } from './sheetSetup'
 
-/** The official header block (contracts/excel-exports.md §1), rows 1-3. */
-export const HEADER_LINES: readonly string[] = [
-  'وزارة الصحة والسكان',
-  'مديرية الشئون الصحية بالقليوبية',
-  HOSPITAL_NAME,
-]
 export const STORE_TITLE = STORE_NAME
 
 /** Row numbers every print file shares. */
@@ -209,27 +201,4 @@ export function addSignatureBlocks(
     sheet.getRow(startRow + 1 + j).height = 26
   })
   return startRow + 1 + SIGN_LINES.length
-}
-
-export class PrintError extends Error {}
-
-interface StatusSource {
-  readonly status: 'draft' | 'posted' | 'cancelled'
-  readonly businessDate: string
-  readonly postedAt: unknown
-  readonly cancelledAt: unknown
-  readonly cancelReason: string | null
-}
-
-const dayOf = (at: unknown, fallback: string): string => {
-  const ms = toMillis(at)
-  return ms > 0 ? cairoToday(new Date(ms)) : fallback
-}
-
-/** `معتمد 12/10/2026`, or `ملغي 13/10/2026 — السبب`. A draft has no print. */
-export function statusLine(doc: StatusSource): string {
-  if (doc.status === 'draft') throw new PrintError('المسودة ما بتتطبعش. اعتمد المستند الأول.')
-  if (doc.status === 'posted') return `معتمد ${formatDay(dayOf(doc.postedAt, doc.businessDate))}`
-  const reason = doc.cancelReason?.trim() ? ` — ${doc.cancelReason.trim()}` : ''
-  return `ملغي ${formatDay(dayOf(doc.cancelledAt, doc.businessDate))}${reason}`
 }

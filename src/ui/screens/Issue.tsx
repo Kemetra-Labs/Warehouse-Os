@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import type { CancelAttempt, IssuePostResult } from '../../data/posting'
+import { countOf } from '../../domain/arabicCount'
 import { formatDay } from '../../domain/fieldInput'
 import {
   coverage,
@@ -23,16 +24,18 @@ import { availableOf, balanceOf, linesNeedingReason, type StockView } from '../.
 import type { Item } from '../../domain/types'
 import { Button } from '../components/Button'
 import { BATCH_NOUN, CancelAction, CancelledNote } from '../components/CancelAction'
+import { itemLabel } from '../../domain/itemLabel'
 import { PrintButton } from '../components/PrintButton'
 import { ReasonSheet } from '../components/ReasonSheet'
 import { Seal } from '../components/Seal'
+import { TaskBar } from '../components/TaskBar'
 import { postedHaptic } from '../haptics'
 import styles from './Issue.module.css'
 import { IssueAdd } from './IssueAdd'
-import { IssueHeader } from './IssueHeader'
+import { IssueHeader, IssueHeaderChip } from './IssueHeader'
 import { IssueItemCard, type IssueItemActions } from './IssueItemCard'
 import { IssueRecord, IssueReview } from './IssueReview'
-import { IssueTopBar } from './IssueTopBar'
+import { PaperButton } from './PermitPaper'
 import { SubstituteSheet } from './SubstituteSheet'
 import type { IssueSeal, SealedBatch } from './useIssueLoad'
 import { useIssueRequest } from './useIssueRequest'
@@ -51,8 +54,10 @@ export interface IssueProps {
   readonly onPost: (draft: IssueDraft) => Promise<IssuePostResult>
   /** Cancels the posted batch. Without it a posted batch has no cancel action. */
   readonly onCancel?: (reason: string) => Promise<CancelAttempt>
-  /** Downloads the A4 print file of the posted (or cancelled) batch. */
+  /** Downloads the posted (or cancelled) batch as an Excel file. */
   readonly onPrint?: () => Promise<void>
+  /** The posted batch as it prints, or null while it is still loading. Without it: no printing. */
+  readonly paper?: ReactNode
   /** The ✕ of the task bar: leave the batch (a draft stays saved). */
   readonly onExit?: () => void
   /** Permits an earlier posted batch already served: a warning, never a block. */
@@ -79,6 +84,7 @@ const NEGATIVE_PRESETS = ['حالة مستعجلة', 'الرصيد على الو
 const POST_FAILED = 'ما قدرناش نعتمد الدفعة. جرّب تاني.'
 const CANCEL_PRESETS = ['اتصرفت للمندوب الغلط', 'الدفعة اتكررت', 'الأصناف أو الكميات غلط'] as const
 const CANCEL_SUMMARY = 'هيتعمل عكس لكل صنف في الدفعة والأرصدة هترجع. الحركات الأصلية هتفضل ظاهرة.'
+const STEPS = ['المندوب', 'الأصناف', 'المراجعة', 'الاعتماد'] as const
 const NO_OVERDRAW: ReadonlySet<string> = new Set()
 
 /** The item codes that have at least one line beyond the balance. */
@@ -99,10 +105,13 @@ interface SealedViewProps {
 function SealedView({ props, seal, totals, justPosted, onCancelled }: SealedViewProps) {
   const { draft, items } = props
   const canCancel = props.onCancel !== undefined && seal.variant === 'posted'
+  const printing = props.paper !== undefined
+  /** Posted a moment ago: printing is the next step, so it takes the thumb zone. */
+  const next = justPosted && seal.variant === 'posted'
   return (
     <>
       <div className={styles.sealRow}>
-        {justPosted && seal.variant === 'posted' ? (
+        {next ? (
           <p className={styles.done} role="status">
             الدفعة اتعتمدت. لو النت مش موجود هتتبعت أول ما يرجع.
           </p>
@@ -119,7 +128,8 @@ function SealedView({ props, seal, totals, justPosted, onCancelled }: SealedView
         <CancelledNote noun={BATCH_NOUN} reason={seal.reason ?? null} />
       ) : null}
       <IssueRecord draft={draft} items={items} totals={totals} overdrawn={NO_OVERDRAW} />
-      {props.onPrint ? <PrintButton run={props.onPrint} label="اطبع إذن الصرف" /> : null}
+      {printing && !next ? <PaperButton ready={props.paper !== null} /> : null}
+      {props.onPrint ? <PrintButton run={props.onPrint} label="نزّل ملف إكسيل" /> : null}
       {canCancel && props.onCancel ? (
         <CancelAction
           noun={BATCH_NOUN}
@@ -129,16 +139,18 @@ function SealedView({ props, seal, totals, justPosted, onCancelled }: SealedView
           onCancelled={onCancelled}
         />
       ) : null}
-      {justPosted && (props.onNewBatch || props.onFinish) ? (
+      {justPosted ? (
         <footer className={styles.footer}>
-          {props.onNewBatch ? (
-            <Button variant="primary" size="main" data-main onClick={props.onNewBatch}>
-              دفعة جديدة
-            </Button>
+          {printing && next ? (
+            <PaperButton ready={props.paper !== null} variant="primary" size="main" />
           ) : null}
-          {props.onFinish ? <Button onClick={props.onFinish}>رجوع للرئيسية</Button> : null}
+          <div className={styles.after}>
+            {props.onNewBatch ? <Button onClick={props.onNewBatch}>دفعة جديدة</Button> : null}
+            {props.onFinish ? <Button onClick={props.onFinish}>الرئيسية</Button> : null}
+          </div>
         </footer>
       ) : null}
+      {props.paper}
     </>
   )
 }
@@ -185,14 +197,20 @@ export function Issue(props: IssueProps) {
       ? { variant: 'cancelled', day: today, reason: cancelledNow }
       : (sealed?.seal ?? (phase.kind === 'done' ? { variant: 'posted', day: today } : null))
 
+  const title = `صرف · دفعة ${draft.number}`
+
   if (seal) {
     const totals = sealed?.totals ?? (phase.kind === 'done' ? phase.totals : null)
     return (
       <section data-column="work" className={styles.screen} aria-labelledby="issue-title">
-        <IssueTopBar
-          number={draft.number}
+        <TaskBar
+          titleId="issue-title"
+          title={title}
+          sub={draft.rep.trim()}
+          steps={STEPS}
+          stepsLabel="خطوات الصرف"
           step={sealed === null ? 3 : null}
-          savedAsDraft={false}
+          saved={false}
           onExit={props.onExit}
         />
         {props.duplicateNumber ? <DuplicateWarning number={draft.number} /> : null}
@@ -276,15 +294,29 @@ export function Issue(props: IssueProps) {
   const subTarget = itemOf(substituteFor)
   const subShort = rows.find((c) => c.itemCode === substituteFor)?.shortQty ?? 0
   const reasonItem = itemOf(reasonFor)
+  // Under the form while the details are open; docked in the task bar once they are closed.
+  const add = <IssueAdd items={items} flow={flow} balanceOf={(code) => balanceOf(stock, code)} />
 
   return (
     <section data-column="work" className={styles.screen} aria-labelledby="issue-title">
-      <IssueTopBar
-        number={draft.number}
+      <TaskBar
+        titleId="issue-title"
+        title={title}
+        sub={
+          view === 'review' ? (
+            draft.rep.trim()
+          ) : detailsOpen ? null : (
+            <IssueHeaderChip draft={draft} onEdit={() => setDetailsOpen(true)} />
+          )
+        }
+        steps={STEPS}
+        stepsLabel="خطوات الصرف"
         step={view === 'review' ? 2 : detailsOpen ? 0 : 1}
-        savedAsDraft={!isBlankIssueDraft(draft)}
+        saved={!isBlankIssueDraft(draft)}
         onExit={props.onExit ? exit : undefined}
-      />
+      >
+        {view === 'items' && !detailsOpen ? add : null}
+      </TaskBar>
       {props.duplicateNumber ? <DuplicateWarning number={draft.number} /> : null}
 
       {(props.servedBefore ?? []).length > 0 ? (
@@ -310,21 +342,23 @@ export function Issue(props: IssueProps) {
         />
       ) : (
         <>
-          <IssueHeader
-            draft={draft}
-            onChange={edit}
-            expanded={detailsOpen}
-            onExpandedChange={setDetailsOpen}
-            permitText={permitText}
-            onPermitText={setPermitText}
-            onDone={closeDetails}
-            reps={props.reps}
-          />
-          <h2 className={styles.step}>الأصناف</h2>
-          <IssueAdd items={items} flow={flow} balanceOf={(code) => balanceOf(stock, code)} />
+          {detailsOpen ? (
+            <>
+              <IssueHeader
+                draft={draft}
+                onChange={edit}
+                permitText={permitText}
+                onPermitText={setPermitText}
+                onDone={closeDetails}
+                reps={props.reps}
+              />
+              <h2 className={styles.step}>الأصناف</h2>
+              {add}
+            </>
+          ) : null}
           {rows.length === 0 ? (
             <p className={styles.note}>
-              ابحث عن صنف بالصفحة أو الكود أو الاسم. كل صنف بيتضاف بقطعة، وزوّد الكمية من الأزرار.
+              ابحث عن صنف بالمقاس أو الصفحة أو الاسم. كل صنف بيتضاف بقطعة، وزوّد الكمية من الأزرار.
             </p>
           ) : (
             <ul className={styles.list} aria-label="الأصناف المطلوبة">
@@ -358,7 +392,9 @@ export function Issue(props: IssueProps) {
               }}
             >
               راجع
-              {rows.length > 0 ? <span className={styles.count}> · {rows.length} صنف</span> : null}
+              {rows.length > 0 ? (
+                <span className={styles.count}> · {countOf(rows.length, 'item')}</span>
+              ) : null}
             </Button>
           </footer>
         </>
@@ -385,7 +421,7 @@ export function Issue(props: IssueProps) {
         title="سبب الصرف بالسالب"
         summary={
           reasonItem
-            ? `${reasonItem.nameAr} · الرصيد ${balanceOf(stock, reasonFor ?? '')} · الصنف هيظهر في تسويات معلّقة`
+            ? `${itemLabel(reasonItem)} · الرصيد ${balanceOf(stock, reasonFor ?? '')} · الصنف هيظهر في تسويات معلّقة`
             : undefined
         }
         presets={NEGATIVE_PRESETS}

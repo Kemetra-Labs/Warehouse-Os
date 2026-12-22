@@ -10,6 +10,7 @@ import { normalizeDigits } from '../../domain/search'
 import { Bdi } from '../components/Bdi'
 import { BottomSheet } from '../components/BottomSheet'
 import { Button } from '../components/Button'
+import { TaskBarChip } from '../components/TaskBar'
 import styles from './ReceiveHeader.module.css'
 
 export interface ReceiveHeaderProps {
@@ -36,13 +37,14 @@ interface SummaryItem {
  */
 function summaryOf(draft: ReceiptDraft): SummaryItem[] {
   const invoice = [draft.invoiceNo, formatDay(draft.invoiceDate ?? '')].filter((p) => p !== '')
+  // The delivery number is the task bar's title; here it shows only while it is missing.
   const all: SummaryItem[] = [
     { label: 'الشركة', value: draft.supplier.trim(), required: true },
-    { label: 'إذن', value: draft.deliveryNo, required: true },
+    { label: 'إذن', value: '', required: draft.deliveryNo.trim() === '' },
     { label: 'فاتورة', value: invoice.join(' · '), required: true },
     { label: 'طلب إمداد', value: draft.supplyRequestNo ?? '', required: false },
     { label: 'أمر توريد', value: draft.supplyOrderNo ?? '', required: false },
-    { label: 'تاريخ الاستلام', value: formatDay(draft.businessDate), required: true },
+    { label: 'يوم', value: formatDay(draft.businessDate), required: true },
   ]
   return all.filter((c) => c.required || c.value !== '')
 }
@@ -227,31 +229,26 @@ export function ReceiveHeaderStep(props: ReceiveHeaderProps & { readonly onStart
   )
 }
 
-/** During counting: the header as one compact chip; tapping it edits the fields in a sheet. */
+/** During counting: the header as one line in the task bar; tapping it edits the fields in a sheet. */
 export function ReceiveHeader(props: ReceiveHeaderProps) {
   const [open, setOpen] = useState(false)
   return (
     <>
-      <button type="button" className={styles.chip} onClick={() => setOpen(true)}>
-        <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
-          <path d="M2.5 13.5l.7-3L10.8 3a1.5 1.5 0 012.1 2.1L5.5 12.8l-3 .7zM9.5 4.3l2.2 2.2" />
-        </svg>
-        <span className={styles.chipText}>
-          <span className={styles.hidden}>بيانات الإذن: </span>
-          {summaryOf(props.draft).map((item, i) => {
-            const empty = item.value === ''
-            return (
-              <Fragment key={item.label}>
-                {i > 0 ? ' · ' : null}
-                <span className={empty ? styles.missing : undefined}>
-                  {item.label === 'الشركة' && !empty ? null : `${item.label} `}
-                  <b>{empty ? '—' : <Bdi>{item.value}</Bdi>}</b>
-                </span>
-              </Fragment>
-            )
-          })}
-        </span>
-      </button>
+      <TaskBarChip onClick={() => setOpen(true)}>
+        <span className={styles.hidden}>بيانات الإذن: </span>
+        {summaryOf(props.draft).map((item, i) => {
+          const empty = item.value === ''
+          return (
+            <Fragment key={item.label}>
+              {i > 0 ? ' · ' : null}
+              <span className={empty ? styles.missing : undefined}>
+                {item.label === 'الشركة' && !empty ? null : `${item.label} `}
+                <b>{empty ? '—' : <Bdi>{item.value}</Bdi>}</b>
+              </span>
+            </Fragment>
+          )
+        })}
+      </TaskBarChip>
       <BottomSheet open={open} title="بيانات الإذن" onClose={() => setOpen(false)}>
         <HeaderForm {...props} submitLabel="حفظ" onDone={() => setOpen(false)} />
       </BottomSheet>

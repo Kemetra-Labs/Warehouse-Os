@@ -1,4 +1,4 @@
-/* Step 1 as one panel: a short form while open, a single summary line once closed. */
+/* Step 1 as one panel; once closed it is a line in the task bar. */
 .box {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -6,13 +6,6 @@
   padding: var(--space-3) var(--space-4);
   border-radius: var(--radius-md);
   background: var(--panel);
-}
-
-.head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
 }
 
 .title {
@@ -66,26 +59,6 @@
   font-weight: 800;
 }
 
-.summary {
-  display: grid;
-  gap: var(--space-2);
-}
-
-.line {
-  margin: 0;
-  color: var(--muted);
-  font-size: var(--text-sm);
-}
-
-.line b {
-  color: var(--bone);
-  font-weight: 800;
-}
-
-.meta {
-  color: var(--muted);
-}
-
 /* A field the paper always has, still empty: amber with a dashed underline, not colour alone. */
 .missing {
   color: var(--attn);
@@ -116,14 +89,6 @@
   font-weight: 800;
 }
 
-/* A chip in the summary is read, not edited: smaller, with no ✕. */
-.still {
-  min-block-size: 0;
-  padding-block: var(--space-1);
-  padding-inline-end: var(--space-3);
-  font-size: var(--text-sm);
-}
-
 .remove {
   display: grid;
   place-items: center;
@@ -144,4 +109,13 @@
 
 .box button {
   min-block-size: calc(var(--tap-min) + var(--space-1));
+}
+
+.sr {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }

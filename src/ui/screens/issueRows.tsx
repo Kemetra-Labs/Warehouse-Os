@@ -2,6 +2,8 @@ import { coverage, type CoverageRow, type IssueDraft } from '../../domain/issue'
 import type { IssuedLine, Item } from '../../domain/types'
 import { Bdi } from '../components/Bdi'
 import type { CountRow } from '../components/CountTable'
+import { itemLabel } from '../../domain/itemLabel'
+import { ItemName } from '../components/ItemName'
 import type { DotState } from '../components/StatusDot'
 import styles from './IssueRows.module.css'
 
@@ -65,7 +67,7 @@ function requestRow(row: CoverageRow, input: IssueRowsInput): CountRow {
   const flagged = overdrawn.has(row.itemCode) || reasonOf(direct) !== ''
   return {
     key: `r-${row.itemCode}`,
-    name: item ? item.nameAr : row.itemCode,
+    name: item ? <ItemName item={item} /> : row.itemCode,
     sub: (
       <>
         <span className={styles.sub}>
@@ -89,11 +91,11 @@ function substituteRows(row: CoverageRow, input: IssueRowsInput): CountRow[] {
     const item = items.find((i) => i.code === itemCode)
     return {
       key: `s-${row.itemCode}-${itemCode}`,
-      name: item ? item.nameAr : itemCode,
+      name: item ? <ItemName item={item} /> : itemCode,
       sub: (
         <>
           <span className={`${styles.sub} ${styles.marker}`}>
-            بديل عن {sumQty(lines)} {target ? target.nameAr : row.itemCode}
+            بديل عن {sumQty(lines)} {target ? itemLabel(target) : row.itemCode}
           </span>
           <ReasonNote lines={lines} overdrawn={overdrawn.has(itemCode)} />
         </>

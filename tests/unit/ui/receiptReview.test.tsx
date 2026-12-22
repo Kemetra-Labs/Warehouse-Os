@@ -360,6 +360,7 @@ describe('ReceiptReview: after posting', () => {
           onBack={onBack}
           onPost={() => Promise.resolve(okResult())}
           onPrint={onPrint}
+          paper={<p>الورقة</p>}
           onNew={onNew}
           onFinish={onFinish}
         />,
@@ -369,12 +370,17 @@ describe('ReceiptReview: after posting', () => {
     await flush()
     const done = host.querySelector('[data-testid="posted"]')!
     expect(done.textContent).toContain('الإذن اتعتمد')
-    click(buttonByText(done, 'اطبع إذن الاستلام'))
+    const print = vi.spyOn(window, 'print').mockImplementation(() => undefined)
+    click(buttonByText(host, 'اطبع الإذن'))
+    expect(print).toHaveBeenCalledOnce()
+    expect(onPrint).not.toHaveBeenCalled()
+    print.mockRestore()
+    click(buttonByText(host, 'نزّل ملف إكسيل'))
     await flush()
     expect(onPrint).toHaveBeenCalledOnce()
     click(buttonByText(host, 'استلام جديد'))
     expect(onNew).toHaveBeenCalledOnce()
-    click(buttonByText(done, 'الرئيسية'))
+    click(buttonByText(host, 'الرئيسية'))
     expect(onFinish).toHaveBeenCalledOnce()
     expect(post()).toBeNull()
   })

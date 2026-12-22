@@ -15,6 +15,11 @@ export interface ScannerProps {
   readonly onUnavailable?: () => void
   /** Fill the parent's height (the docked camera of the counting step) instead of a fixed strip. */
   readonly fill?: boolean
+  /**
+   * The camera is a small strip for now: a tap enlarges it instead of pausing. A paused strip
+   * still resumes first.
+   */
+  readonly onEnlarge?: () => void
 }
 
 type Status = 'starting' | 'ready' | 'unavailable'
@@ -32,7 +37,11 @@ const LABELS: Readonly<Record<ScanFeedback, string>> = {
 }
 
 /** The button's name says what a tap does now. */
-const ACTION_LABELS = { scanning: 'إيقاف المسح مؤقتًا', paused: 'كمّل المسح' } as const
+const ACTION_LABELS = {
+  scanning: 'إيقاف المسح مؤقتًا',
+  paused: 'كمّل المسح',
+  strip: 'كبّر الكاميرا',
+} as const
 
 const defaultSource = createCameraSource()
 
@@ -52,6 +61,7 @@ export function Scanner({
   source = defaultSource,
   onUnavailable,
   fill = false,
+  onEnlarge,
 }: ScannerProps) {
   const videoRef = useRef<HTMLVideoElement>(null)
   const onCodeRef = useRef(onCode)
@@ -155,13 +165,14 @@ export function Scanner({
   }
 
   if (status === 'unavailable') return null
+  const strip = onEnlarge !== undefined && !paused
   return (
     <div className={`${styles.root} ${fill ? styles.fill : ''}`} data-paused={paused}>
       <button
         type="button"
         className={styles.view}
-        aria-label={paused ? ACTION_LABELS.paused : ACTION_LABELS.scanning}
-        onClick={toggle}
+        aria-label={ACTION_LABELS[paused ? 'paused' : strip ? 'strip' : 'scanning']}
+        onClick={strip ? onEnlarge : toggle}
       >
         <video ref={videoRef} className={styles.video} muted playsInline />
         <span className={styles.frame} aria-hidden="true" />
@@ -178,7 +189,11 @@ export function Scanner({
           </span>
         ) : null}
         <span className={styles.hint}>
-          {paused ? 'المسح واقف. المس الشاشة عشان تكمّل' : 'وجّه الكاميرا على باركود العلبة'}
+          {paused
+            ? 'المسح واقف. المس الشاشة عشان تكمّل'
+            : strip
+              ? 'المس عشان تكبّر الكاميرا'
+              : 'وجّه الكاميرا على باركود العلبة'}
         </span>
       </button>
       {torch === 'none' ? null : (

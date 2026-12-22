@@ -1,0 +1,256 @@
+import { useState, type ReactNode } from 'react'
+import { STORE_NAME } from '../../app/nav'
+import type { MovementDoc } from '../../data/deriveLedger'
+import { cairoToday } from '../../domain/dates'
+import { formatDay, formatExpiry } from '../../domain/fieldInput'
+import { postedTotals } from '../../domain/issue'
+import { itemLabel } from '../../domain/itemLabel'
+import { formatMoney } from '../../domain/money'
+import { lineValueMinor, receiptTotalMinor } from '../../domain/receipt'
+import type { IssueBatch, Item, Receipt } from '../../domain/types'
+import {
+  HEADER_LINES,
+  ISSUE_COLUMNS,
+  ISSUE_SIGNATURES,
+  issuePrices,
+  RECEIPT_COLUMNS,
+  RECEIPT_SIGNATURES,
+  statusLine,
+} from '../../excel/paper'
+import { Bdi } from '../components/Bdi'
+import { Button, type ButtonProps } from '../components/Button'
+import styles from './PermitPaper.module.css'
+
+type ItemInfo = Pick<Item, 'code' | 'nameAr' | 'size' | 'page'>
+
+interface PaperProps {
+  readonly title: string
+  readonly cancelled: boolean
+  readonly wide?: boolean
+  /** The lines above the table: who, when, which numbers. */
+  readonly info: readonly string[]
+  readonly columns: readonly string[]
+  readonly signatures: readonly string[]
+  readonly children: ReactNode
+}
+
+/**
+ * An official document as the browser prints it: the same heading, columns, totals and signatures
+ * as its Excel file. It is never shown on screen; printing shows it in place of the screen.
+ */
+function Paper({ title, cancelled, wide, info, columns, signatures, children }: PaperProps) {
+  return (
+    <div
+      className={`${styles.paper} ${wide ? styles.wide : styles.tall}`}
+      data-report
+      data-testid="permit-paper"
+      aria-hidden="true"
+    >
+      <div className={styles.official}>
+        {[...HEADER_LINES, STORE_NAME].map((line) => (
+          <p key={line}>{line}</p>
+        ))}
+      </div>
+      <p className={styles.title}>{cancelled ? `ملغي — ${title}` : title}</p>
+      <div className={styles.info}>
+        {info.map((line) => (
+          <p key={line}>{line}</p>
+        ))}
+      </div>
+      <table className={styles.table}>
+        <thead>
+          <tr>
+            {columns.map((c) => (
+              <th key={c} scope="col">
+                {c}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        {children}
+      </table>
+      <div className={styles.signatures}>
+        {signatures.map((s) => (
+          <p key={s}>
+            <b>{s}</b>
+            <span>الاسم:</span>
+            <span>التوقيع:</span>
+            <span>التاريخ:</span>
+          </p>
+        ))}
+      </div>
+      <p className={styles.stamp}>طُبع بتاريخ {formatDay(cairoToday())}</p>
+    </div>
+  )
+}
+
+export interface IssuePaperProps {
+  readonly batch: IssueBatch & { readonly id: string }
+  readonly items: readonly ItemInfo[]
+  readonly movements: readonly MovementDoc[]
+}
+
+/** True once every price the paper needs is loaded. */
+export const issuePaperReady = (p: Pick<IssuePaperProps, 'batch' | 'movements'>): boolean =>
+  p.batch.status !== 'draft' && issuePrices(p.batch, p.movements) !== null
+
+/** إذن صرف on paper. Nothing until its movements, which hold the prices, are loaded. */
+export function IssuePaper({ batch, items, movements }: IssuePaperProps) {
+  const prices = issuePrices(batch, movements)
+  if (batch.status === 'draft' || prices === null) return null
+  const byCode = new Map(items.map((i) => [i.code, i]))
+  const nameOf = (code: string): string => {
+    const item = byCode.get(code)
+    return item ? itemLabel(item) : code
+  }
+  const totals = postedTotals(batch)
+  return (
+    <Paper
+      title={`إذن صرف — دفعة ${batch.number}`}
+      cancelled={batch.status === 'cancelled'}
+      info={[
+        `المندوب: ${batch.rep}`,
+        `التاريخ: ${formatDay(batch.businessDate)}`,
+        `الحالة: ${statusLine(batch)}`,
+        `أرقام الأذون: ${batch.permits.join('، ')}`,
+      ]}
+      columns={ISSUE_COLUMNS}
+      signatures={ISSUE_SIGNATURES}
+    >
+      <tbody>
+        {batch.issued.map((line) => {
+          const price = prices.get(line.n) ?? 0
+          return (
+            <tr key={line.n}>
+              <td>{line.n}</td>
+              <td>{byCode.get(line.itemCode)?.page}</td>
+              <td>
+                <Bdi>{line.itemCode}</Bdi>
+              </td>
+              <td className={styles.text}>{nameOf(line.itemCode)}</td>
+              <td>{line.qty}</td>
+              <td>{formatMoney(price)}</td>
+              <td>{formatMoney(line.qty * price)}</td>
+              <td className={styles.text}>
+                {line.forItemCode === null ? '' : nameOf(line.forItemCode)}
+              </td>
+            </tr>
+          )
+        })}
+      </tbody>
+      <tbody className={styles.totals}>
+        {[
+          ['قيمة المطلوب', totals.requestedMinor] as const,
+          ['قيمة المصروف', totals.issuedMinor] as const,
+          ['الفرق', totals.differenceMinor] as const,
+        ].map(([label, minor]) => (
+          <tr key={label}>
+            <th colSpan={6} scope="row">
+              {label}
+            </th>
+            <td colSpan={2}>
+              <Bdi>{formatMoney(minor)}</Bdi>
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </Paper>
+  )
+}
+
+export interface ReceiptPaperProps {
+  readonly receipt: Receipt
+  readonly items: readonly ItemInfo[]
+}
+
+/** إذن استلام on paper: counted quantity times the receipt's own prices. */
+export function ReceiptPaper({ receipt, items }: ReceiptPaperProps) {
+  if (receipt.status === 'draft') return null
+  const byCode = new Map(items.map((i) => [i.code, i]))
+  return (
+    <Paper
+      wide
+      title="إذن استلام"
+      cancelled={receipt.status === 'cancelled'}
+      info={[
+        `الشركة: ${receipt.supplier}`,
+        `رقم إذن التسليم: ${receipt.deliveryNo}`,
+        `رقم الفاتورة: ${receipt.invoiceNo}`,
+        `التاريخ: ${formatDay(receipt.businessDate)}`,
+        `الحالة: ${statusLine(receipt)}`,
+      ]}
+      columns={RECEIPT_COLUMNS}
+      signatures={RECEIPT_SIGNATURES}
+    >
+      <tbody>
+        {receipt.lines.map((line) => {
+          const item = line.itemCode === null ? undefined : byCode.get(line.itemCode)
+          return (
+            <tr key={line.n}>
+              <td>{line.n}</td>
+              <td>{item?.page}</td>
+              <td>
+                <Bdi>{line.itemCode}</Bdi>
+              </td>
+              <td className={styles.text}>{item ? itemLabel(item) : ''}</td>
+              <td>
+                <Bdi>{line.batchNo}</Bdi>
+              </td>
+              <td>
+                <Bdi>{formatExpiry(line.expiry)}</Bdi>
+              </td>
+              <td>{line.invoicedQty}</td>
+              <td>{line.countedQty}</td>
+              <td>{formatMoney(line.priceMinor)}</td>
+              <td>{formatMoney(lineValueMinor(line))}</td>
+              <td className={styles.text}>{line.diffReason}</td>
+            </tr>
+          )
+        })}
+      </tbody>
+      <tbody className={styles.totals}>
+        <tr>
+          <th colSpan={7} scope="row">
+            الإجمالي
+          </th>
+          <td>{receipt.lines.reduce((sum, l) => sum + l.countedQty, 0)}</td>
+          <td />
+          <td>{formatMoney(receiptTotalMinor(receipt.lines))}</td>
+          <td />
+        </tr>
+      </tbody>
+    </Paper>
+  )
+}
+
+export const PAPER_NOT_READY = 'المستند لسه بيتحمّل. استنى لحظة وجرّب تاني.'
+
+export interface PaperButtonProps extends Pick<ButtonProps, 'variant' | 'size'> {
+  /** The paper is on the page; until then a tap says to wait instead of printing the screen. */
+  readonly ready: boolean
+}
+
+/** "اطبع الإذن": opens the browser's own print window on the document's paper, like the reports. */
+export function PaperButton({ ready, variant, size }: PaperButtonProps) {
+  const [early, setEarly] = useState(false)
+  return (
+    <>
+      {early && !ready ? (
+        <p className={styles.early} role="alert">
+          {PAPER_NOT_READY}
+        </p>
+      ) : null}
+      <Button
+        variant={variant}
+        size={size}
+        data-main={size === 'main' ? true : undefined}
+        onClick={() => {
+          setEarly(!ready)
+          if (ready) window.print()
+        }}
+      >
+        اطبع الإذن
+      </Button>
+    </>
+  )
+}

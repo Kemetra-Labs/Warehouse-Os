@@ -1,5 +1,6 @@
 import type { Item } from '../../domain/types'
 import { Bdi } from './Bdi'
+import { ItemName } from './ItemName'
 import styles from './SuggestionList.module.css'
 
 export const NO_MATCH = 'مفيش صنف بالرقم أو الاسم ده'
@@ -33,7 +34,9 @@ export function SuggestionList({ id, items, activeIndex, onPick, balanceOf }: Su
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => onPick(item)}
         >
-          <span className={styles.name}>{item.nameAr}</span>
+          <span className={styles.name}>
+            <ItemName item={item} />
+          </span>
           <span className={styles.meta}>
             ص <Bdi>{item.page}</Bdi> · <Bdi>{item.code}</Bdi>
             {balanceOf ? (

@@ -37,15 +37,21 @@ export const scan = (page: Page, rawValue: string, format = 'ean_13'): Promise<n
     [rawValue, format],
   )
 
+/** The step a task is on, as its bar marks it. */
+export const currentStep = (page: Page): Locator => page.locator('[aria-current="step"]')
+
+/** The button that goes from counting to the review; it says what is missing until it can. */
+export const toReview = (page: Page): Locator => page.getByTestId('to-review')
+
 /** From home: a new receipt, its header, and on to counting. */
 export async function startReceipt(page: Page, deliveryNo: string): Promise<void> {
   await page.getByRole('link', { name: 'استلام طلبية جديدة' }).click()
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('بيانات الإذن')
+  await expect(currentStep(page)).toHaveText('البيانات')
   await page.getByLabel('الشركة').fill('شركة اختبار')
   await page.getByLabel('رقم الإذن').fill(deliveryNo)
   await page.getByLabel('رقم الفاتورة').fill('INV-7')
   await page.getByRole('button', { name: 'ابدأ العدّ' }).click()
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('العدّ')
+  await expect(currentStep(page)).toHaveText('العدّ')
 }
 
 export interface LineValues {
@@ -103,14 +109,14 @@ export async function receiveOneLine(page: Page, step: ReceiptStep): Promise<voi
     counted: step.qty,
   })
   // No add step: the ready line joins the receipt when review opens.
-  await page.getByRole('button', { name: /راجع واعتمد/ }).click()
+  await toReview(page).click()
   await approveReceipt(page)
 }
 
 /** Step 1 of issuing: the representative and two permits, then the step folds to its summary. */
 export async function fillBatchHeader(page: Page, rep: string): Promise<void> {
   const details = page.getByTestId('batch-details')
-  const edit = details.getByRole('button', { name: 'تعديل', exact: true })
+  const edit = details.getByRole('button', { name: /^تعديل/ })
   if ((await edit.count()) > 0) await edit.click()
   await details.getByLabel('اسم المندوب').fill(rep)
   const permit = details.getByLabel(/رقم إذن المريض/)
@@ -162,9 +168,9 @@ export async function approveIssue(page: Page): Promise<void> {
   await expect(postedSeal(page)).toBeVisible()
 }
 
-/** The home button of a posted document's done notice (a receipt and an issue word it apart). */
+/** The home button under a document that was just posted. */
 export async function backHome(page: Page): Promise<void> {
-  await page.getByRole('button', { name: /^(رجوع للرئيسية|الرئيسية)$/ }).click()
+  await page.getByRole('button', { name: 'الرئيسية', exact: true }).click()
   await expect(page.getByRole('link', { name: 'استلام طلبية جديدة' })).toBeVisible()
 }
 

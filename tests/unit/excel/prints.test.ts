@@ -2,16 +2,10 @@
 import ExcelJS from 'exceljs'
 import { describe, expect, it } from 'vitest'
 import { safeFileName } from '../../../src/excel/bytes'
-import {
-  buildIssuePrint,
-  ISSUE_COLUMNS,
-  issuePrintFile,
-  issuePrintFileName,
-} from '../../../src/excel/printIssue'
-import { PrintError } from '../../../src/excel/printLayout'
+import { buildIssuePrint, issuePrintFile, issuePrintFileName } from '../../../src/excel/printIssue'
+import { ISSUE_COLUMNS, PrintError, RECEIPT_COLUMNS } from '../../../src/excel/paper'
 import {
   buildReceiptPrint,
-  RECEIPT_COLUMNS,
   receiptPrintFile,
   receiptPrintFileName,
 } from '../../../src/excel/printReceipt'

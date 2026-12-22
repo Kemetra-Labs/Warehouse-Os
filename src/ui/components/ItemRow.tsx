@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { ItemRow as LedgerRow } from '../../data/deriveLedger'
 import { STATUS_LABELS } from '../../domain/types'
 import { Bdi } from './Bdi'
+import { ItemName } from './ItemName'
 import { Num } from './Num'
 import styles from './ItemRow.module.css'
 
@@ -78,7 +79,9 @@ export function ItemRow({ row, onOpen }: ItemRowProps) {
       ) : null}
       <ItemMark mark={markOf(row)} />
       <span className={styles.main}>
-        <span className={styles.name}>{item.nameAr}</span>
+        <span className={styles.name}>
+          <ItemName item={item} />
+        </span>
         <span className={styles.meta}>
           ص <Bdi>{item.page}</Bdi> · <Bdi>{item.code}</Bdi> ·{' '}
           {pendingSettlement ? <span className={styles.flag}>تسوية معلّقة</span> : status}

@@ -3,6 +3,7 @@ import { interpretClass } from '../../domain/receiveScan'
 import { classify } from '../../domain/search'
 import type { Item } from '../../domain/types'
 import { Bdi } from './Bdi'
+import { ItemName } from './ItemName'
 import styles from './ItemPicker.module.css'
 
 export interface ItemPickerProps {
@@ -42,7 +43,9 @@ export function ItemPicker({ items, candidates = [], onPick }: ItemPickerProps) 
         {shown.map((item) => (
           <li key={item.code}>
             <button type="button" className={styles.row} onClick={() => onPick(item)}>
-              <span className={styles.name}>{item.nameAr}</span>
+              <span className={styles.name}>
+                <ItemName item={item} />
+              </span>
               <span className={styles.meta}>
                 ص {item.page} · <Bdi>{item.code}</Bdi>
               </span>

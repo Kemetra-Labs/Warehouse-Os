@@ -1,0 +1,22 @@
+/* Reversed (bone with ground text), so the size is read before the rest of the line. */
+.size {
+  display: inline-block;
+  max-inline-size: 100%;
+  padding-inline: 7px;
+  border-radius: 6px;
+  background: var(--bone);
+  color: var(--ground);
+  font-size: var(--text-read);
+  font-weight: 800;
+  line-height: 1.5;
+  vertical-align: baseline;
+}
+
+/* Browsers leave backgrounds off the paper: an outline keeps the size readable. */
+@media print {
+  .size {
+    background: transparent;
+    box-shadow: inset 0 0 0 1px var(--bone);
+    color: var(--bone);
+  }
+}

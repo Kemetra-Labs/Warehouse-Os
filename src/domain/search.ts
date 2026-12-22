@@ -183,14 +183,18 @@ export function searchWords(query: string): string[] {
 /** An item's text as search reads it. */
 export const searchHay = (text: string): string => foldSizes(normalizeArabic(normalizeDigits(text)))
 
-/** Name search over nameAr + nameEn. Every word must match; all matches are returned. */
+/** Search over the names and the size. Every word must match; all matches are returned. */
 export function searchItems<
-  T extends { readonly nameAr: string; readonly nameEn?: string | undefined },
+  T extends {
+    readonly nameAr: string
+    readonly nameEn?: string | undefined
+    readonly size?: string | undefined
+  },
 >(items: readonly T[], query: string): T[] {
   const words = searchWords(query)
   if (words.length === 0) return []
   return items.filter((item) => {
-    const hay = searchHay(`${item.nameAr} ${item.nameEn ?? ''}`)
+    const hay = searchHay(`${item.nameAr} ${item.nameEn ?? ''} ${item.size ?? ''}`)
     return words.every((w) => hay.includes(w))
   })
 }
@@ -216,6 +220,7 @@ export function resolve<
   T extends Identifiable & {
     readonly nameAr: string
     readonly nameEn?: string | undefined
+    readonly size?: string | undefined
     readonly page?: number | undefined
   },
 >(items: readonly T[], cls: SearchClass): T[] {
@@ -233,19 +238,24 @@ export function resolve<
   }
 }
 
+/** The numbers a size is made of: "4.5 × 12" gives 4.5 and 12. */
+const sizeNumbers = (size: string | undefined): readonly string[] =>
+  searchHay(size ?? '').match(/\d+(\.\d+)?/g) ?? []
+
 /** The longest list of suggestions shown under the search box. */
 export const SUGGESTION_LIMIT = 6
 
 /**
  * Items to suggest while the user types, with the same matching as Enter (`classify` +
  * `resolve`). A text that reads as a name or a code also matches a part of an item code
- * ("nal-0", "nal1"), so a half-typed code still finds its items; exact matches come first.
- * Empty input gives none.
+ * ("nal-0", "nal1"), so a half-typed code still finds its items; a bare number is a page first,
+ * then a size. Exact matches come first. Empty input gives none.
  */
 export function suggestItems<
   T extends Identifiable & {
     readonly nameAr: string
     readonly nameEn?: string | undefined
+    readonly size?: string | undefined
     readonly page?: number | undefined
   },
 >(items: readonly T[], text: string, limit: number = SUGGESTION_LIMIT): T[] {
@@ -255,10 +265,12 @@ export function suggestItems<
   const matched = resolve(items, cls)
   // "nal1" and "nal 1" are looked for the way codes are written: "nal-1".
   const needle = query.toLowerCase().replace(/^([a-z]{3})\s?(?=\d)/, '$1-')
-  const byPartialCode =
+  const near =
     cls.kind === 'name' || cls.kind === 'code'
       ? items.filter((i) => i.code.toLowerCase().includes(needle))
-      : []
-  const extra = byPartialCode.filter((i) => !matched.includes(i))
+      : cls.kind === 'page'
+        ? items.filter((i) => sizeNumbers(i.size).includes(String(cls.page)))
+        : []
+  const extra = near.filter((i) => !matched.includes(i))
   return [...matched, ...extra].slice(0, limit)
 }

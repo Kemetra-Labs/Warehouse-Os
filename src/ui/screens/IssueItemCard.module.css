@@ -1,12 +1,13 @@
-/* One requested item: a panel with its stepper; the card just added is outlined in count blue. */
+/* One requested item on one line; the one just added is outlined in count blue. */
 .card {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-3);
-  padding: var(--space-3) var(--space-4);
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-md);
   background: var(--panel);
-  scroll-margin-block: var(--space-7) calc(var(--tap-main) + var(--space-6));
+  /* Clear of the docked bar above and the fixed button below. */
+  scroll-margin-block: 200px calc(var(--tap-main) + var(--space-6));
 }
 
 .last {
@@ -19,25 +20,34 @@
 
 .head {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) 140px;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-2);
 }
 
 .title {
   display: grid;
+  gap: 2px;
   min-inline-size: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--bone);
+  font-family: inherit;
+  text-align: start;
+  cursor: pointer;
 }
 
 .name {
   font-size: var(--text-md);
   font-weight: 800;
+  line-height: 1.35;
 }
 
 .meta {
   color: var(--muted);
-  font-size: var(--text-xs);
-  font-weight: 700;
+  font-size: var(--text-read);
+  font-weight: 400;
 }
 
 .state {
@@ -54,10 +64,6 @@
   margin: 0;
   font-size: var(--text-sm);
   font-weight: 800;
-}
-
-.covered {
-  color: var(--ok-ink);
 }
 
 .short {
@@ -104,7 +110,11 @@
   gap: var(--space-2);
 }
 
-/* Every button on the card is a 48 px target; the stepper's own steps are 56 px. */
+/* Every button on the card is a 48 px target. */
 .card button {
   min-block-size: calc(var(--tap-min) + var(--space-1));
+}
+
+.stock {
+  white-space: nowrap;
 }

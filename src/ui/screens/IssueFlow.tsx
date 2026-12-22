@@ -18,6 +18,7 @@ import { Issue } from './Issue'
 import { recentNames } from '../../domain/recentNames'
 import { useDraftAutosave, type AutosaveAdapter } from './useDraftAutosave'
 import { useIssueLoad, type SealedBatch } from './useIssueLoad'
+import { IssuePaper, issuePaperReady } from './PermitPaper'
 import styles from './Issue.module.css'
 
 const NOT_LOADED: CancelAttempt = {
@@ -86,6 +87,7 @@ function IssueEditor({ id, initial, sealed, isNew }: EditorProps) {
     )
   }
 
+  const posted = issueBatches.find((b) => b.id === id && b.status !== 'draft')
   const print = (): Promise<void> => {
     const batch = issueBatches.find((b) => b.id === id)
     if (!batch) return Promise.reject(new Error(NOT_LOADED_PRINT))
@@ -111,6 +113,11 @@ function IssueEditor({ id, initial, sealed, isNew }: EditorProps) {
       onPost={post}
       onCancel={cancel}
       onPrint={print}
+      paper={
+        posted && issuePaperReady({ batch: posted, movements }) ? (
+          <IssuePaper batch={posted} items={items} movements={movements} />
+        ) : null
+      }
       onExit={leave}
       onFinish={() => void navigate('/')}
       onNewBatch={() => void navigate('/issue', { state: { fresh: Date.now() } })}

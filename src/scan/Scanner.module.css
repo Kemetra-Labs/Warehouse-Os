@@ -43,7 +43,7 @@
   inset: 0;
   margin: auto;
   inline-size: min(210px, 70%);
-  block-size: 96px;
+  block-size: min(96px, 78%);
   border-radius: var(--radius-sm);
   box-shadow:
     0 0 0 2px var(--bone),

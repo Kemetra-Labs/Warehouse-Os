@@ -266,6 +266,7 @@ A deep teal ground with bone text and four saturated state fills. Each state has
 - **Station** (800, 17 px, line-height 1.3): the store name in the station bar and typed text in the search box and item picker. It is a literal value, matching the approved comp, and has no token yet.
 - **Body** (400, 15 px `--text-md`, 1.5): the default, with `tabular-nums` set on `body`.
 - **Body small** (13 px `--text-sm`, the most used size): header summaries, tile labels, the sync label, count-table cells.
+- **Read** (14 px `--text-read`): the details under an item's name while working (page, code, balance).
 - **Label** (700, 12 px `--text-xs`): column heads, meta lines, nav labels, chips, hints. **12 px is the floor** (tested). The seal draws its 12-unit text at 104 px, so it renders at 12.5 px.
 
 Line height is 1.5 for running text (Arabic diacritics) and 1 for the big numerals.
@@ -291,7 +292,7 @@ Home on a phone follows the working day: notices and the open document, the thre
 
 From 900 px up the items are a table with sortable headings and 42 px rows. A page of fields keeps a 640 px column (`data-column="form"`) and a job with a list keeps 860 px (`data-column="work"`), its fixed bar with it. A bottom sheet becomes a centred 560 px dialog. Every sheet has a ✕ and closes on back.
 
-Reports (`/reports/*`) are a list on a phone, a ruled table on a laptop, and the same table on A4 with the official heading and signatures; "اطبع" opens the browser's print window. An item ID card is white paper in every palette.
+Reports (`/reports/*`) are a list on a phone, a ruled table on a laptop, and the same table on A4 with the official heading and signatures; "اطبع" opens the browser's print window. A posted issue or receipt prints the same way (`PermitPaper`), portrait for the issue and landscape for the receipt; prices, codes and numbers never break over two lines. An item ID card is white paper in every palette.
 
 The spacing scale is 4, 8, 12, 16, 24, 32, 48 (`--space-1` to `--space-7`). The 10 px gap between tiles and actions is a literal from the comp. Tap targets are at least 44 px (`--tap-min`), and the main action is 64 px (`--tap-main`). Grids use `minmax(0, 1fr)`, and form controls carry `min-inline-size: 0; max-inline-size: 100%`, so nothing scrolls sideways (`tests/e2e/layout.spec.ts`).
 
@@ -367,8 +368,15 @@ There are no side stripes and no gradients (gradients are banned by test).
 
 ### Lines being counted (receive and issue)
 
-- **Receive:** the camera stays fixed at the top; the running list sits below it, newest first. The line being counted is a panel with a 2 px count-blue edge, chips for what the barcode gave, and the stepper. A ready line joins on its own; one that is not ready stays out and names what it still needs. Batch and expiry are optional; an expired batch is a calm amber chip.
-- **Issue (v2):** there is no open line. A picked item goes on the batch at once with one piece; its big stepper sets the rest, and picking it again adds one. Each item shows covered, short N (with بديل), or beyond the balance (with a reason). Issues carry no batch.
+- **Task bar (`TaskBar`):** one bar for every task mode: ✕, the document's name as the page heading, one tappable line of its details, "اتحفظت", and the steps. The search box is docked in the bar, so it stays in reach however long the list is.
+- **Receive:** the search box is first, with an 88 px camera strip under it that still scans; a tap enlarges it and "صغّر" shrinks it back. The running list sits below, newest first. The line being counted is a panel with a 2 px count-blue edge, chips for what the barcode gave, and the compact stepper. A ready line joins on its own; for one that is not ready, the main button says what it still needs and jumps to that field. Batch and expiry are optional; an expired batch is a calm amber chip.
+- **Issue (v2):** there is no open line. A picked item goes on the batch at once with one piece; its compact stepper sets the rest, and picking it again adds one. A covered item is one quiet line (name, size, page, code, balance, stepper); only an item that is short or beyond the balance takes more room, with "هات بديل" or the reason. Issues carry no batch.
+
+- **After posting:** "اطبع الإذن" is the primary, then a new document and home. The Excel file is a secondary button in the page.
+
+### Item size (`SizeBadge`)
+
+Two items often share a name and differ only by size, so the size is a solid bone label with ground text beside the name wherever an item is listed, picked or reviewed, and it follows the name on paper. Search matches it. A bare number means the page first, then the size.
 
 ### State tile (signature)
 
@@ -401,10 +409,10 @@ Home's three tiles are نافد (short red), تحتاج طلب (attention amber)
 - **Counts:** 22 px 800 bone. A count that disagrees turns short-ink, and its row is outlined 2 px red and badged with a cross.
 - **Sub-lines:** 12 px muted. A short count says "ناقص N" in amber.
 
-### Stepper (`QtyStepper` / `InlineQty`)
+### Stepper (`QtyStepper` / `QtyBox`)
 
-- **Stepper:** 56 px raised-panel steps either side of a 40 px count-blue numeral that is still an input. A disabled step goes hollow (2 px hair ring).
-- **InlineQty:** the invoiced quantity inside a caption. It is an underline field (2 px `control-line` under, no radius) with an amber placeholder, and turns red when invalid.
+- **Stepper:** 44 px raised-panel steps either side of a count-blue numeral that is still an input. A disabled step goes hollow (2 px hair ring). Where one piece is the least, the minus becomes a bin that removes the item.
+- **QtyBox:** the invoiced quantity in a bordered box beside the counted one, with an amber "؟" until it is written, and red when invalid.
 
 ### Inputs / Fields
 
