@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { OutboxEntry } from '../../../src/data/outbox'
-import { ENTRY_KIND } from '../../../src/data/post'
+import { CONFLICT_MESSAGE, ENTRY_KIND } from '../../../src/data/post'
 import { describeUnsent, sortUnsent } from '../../../src/data/unsent'
 import { issueEntry, receiptEntry } from '../../../src/domain/entry'
 import { toPostBatch as toIssueBatch } from '../../../src/domain/issue'
@@ -76,14 +76,23 @@ describe('describeUnsent', () => {
   })
 })
 
+describe('a conflict', () => {
+  it('is told apart from an ordinary refusal', () => {
+    expect(describeUnsent(row({ error: `denied: ${CONFLICT_MESSAGE}` })).conflict).toBe(true)
+    expect(describeUnsent(row({})).conflict).toBe(false)
+    expect(describeUnsent(row({ error: null })).conflict).toBe(false)
+  })
+})
+
 describe('sortUnsent', () => {
-  it('puts failed first, then oldest first', () => {
+  it('puts failed first, then waiting, then reviewed, each oldest first', () => {
     const views = [
+      describeUnsent(row({ id: 'seen', status: 'reviewed', createdAt: 0 })),
       describeUnsent(row({ id: 'p-new', status: 'pending', createdAt: 9 })),
       describeUnsent(row({ id: 'f-new', status: 'failed', createdAt: 8 })),
       describeUnsent(row({ id: 'p-old', status: 'pending', createdAt: 1 })),
       describeUnsent(row({ id: 'f-old', status: 'failed', createdAt: 2 })),
     ]
-    expect(sortUnsent(views).map((v) => v.id)).toEqual(['f-old', 'f-new', 'p-old', 'p-new'])
+    expect(sortUnsent(views).map((v) => v.id)).toEqual(['f-old', 'f-new', 'p-old', 'p-new', 'seen'])
   })
 })
