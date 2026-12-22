@@ -57,7 +57,9 @@ describe('More', () => {
     expect(links()).toEqual([
       ['/reports/monthly', 'كشف الحركة الشهري'],
       ['/reports/reorder', 'كشف الطلبات'],
+      ['/reports/shortages', 'العجز والبدائل'],
       ['/reports/expiry', 'الصلاحيات'],
+      ['/reports/batch', 'تتبّع تشغيلة'],
       ['/reports/cards', 'كروت تعريف الأصناف'],
       ['/count', 'الجرد'],
       ['/exports', 'التصدير والطباعة'],

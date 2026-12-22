@@ -58,6 +58,14 @@ comes back, pending entries are checked and sent again.
   ended are counted on screen, since a printed copy would lack them.
 - **Reorder list.** Demand is what was asked for: a substitute's pieces count for the item that was
   missing. Suggested = max(reorder point, monthly demand × cover) − balance.
+- **Shortages and substitutes** (`src/domain/shortages.ts`). A posted batch is always covered, so a
+  missing piece shows as a substitute in its place or an issue below zero with a written reason (two
+  offline devices that share the last piece write none). The price difference uses the prices of
+  that day, before any return.
+- **Batch trace** (`src/domain/batchTrace.ts`), for a recall. Issues carry no batch, so it lists
+  where the batch came from (cancelled receipts too), the most that can be left, and every issue it
+  could have left with, even one below zero before the receipt was recorded. Where the journal
+  cannot know (a negative balance, pieces without a number, a write-off), it says so, on paper too.
 - **Item statement** (`src/domain/itemStatement.ts`). One item's movements over a period with a
   running balance, for print. Movements before the period are its opening balance.
 - **Expiry.** Batches past their date, or within 90 or 180 days, of items with a balance.
