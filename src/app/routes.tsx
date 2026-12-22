@@ -31,6 +31,8 @@ const Movements = lazy(() =>
 const Monthly = lazy(() => import('../ui/screens/reports/Monthly'))
 const Reorder = lazy(() => import('../ui/screens/reports/Reorder'))
 const Expiry = lazy(() => import('../ui/screens/reports/Expiry'))
+const Shortages = lazy(() => import('../ui/screens/reports/Shortages'))
+const TraceBatch = lazy(() => import('../ui/screens/reports/TraceBatch'))
 const ItemStatement = lazy(() => import('../ui/screens/reports/ItemStatement'))
 const ItemCards = lazy(() => import('../ui/screens/reports/ItemCards'))
 
@@ -44,6 +46,8 @@ const LAZY_SCREENS = [
   { path: 'reports/monthly', Screen: Monthly },
   { path: 'reports/reorder', Screen: Reorder },
   { path: 'reports/expiry', Screen: Expiry },
+  { path: 'reports/shortages', Screen: Shortages },
+  { path: 'reports/batch', Screen: TraceBatch },
   { path: 'reports/item/:code', Screen: ItemStatement },
   { path: 'reports/cards', Screen: ItemCards },
   { path: 'reports/count-sheet', Screen: CountSheet },

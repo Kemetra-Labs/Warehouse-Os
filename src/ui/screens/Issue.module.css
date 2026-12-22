@@ -50,6 +50,33 @@
   font-weight: 800;
 }
 
+/* The laptop's table: one panel with hairlines between the rows. */
+.table,
+.rows {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1px;
+}
+
+.table {
+  overflow: clip;
+  border-radius: var(--radius-md);
+  background: var(--hair);
+}
+
+.rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The next step is in the panel there, so nothing is fixed over the last row. */
+@media screen and (min-width: 1200px) {
+  .screen[data-column='desk'] {
+    padding-block-end: var(--space-4);
+  }
+}
+
 /* The one primary, fixed in the thumb zone. Issuing is a full-screen task with no bottom nav. */
 .footer {
   position: fixed;

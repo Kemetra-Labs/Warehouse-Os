@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode, type Ref, type RefObject } from 'react'
+import { useDesk } from '../screens/movements/useWide'
 import { Glyph } from './Glyph'
 import styles from './TaskBar.module.css'
 
@@ -68,8 +69,10 @@ function useReleased(bar: RefObject<HTMLElement | null>): boolean {
  */
 export function TaskBar(props: TaskBarProps) {
   const { titleId, title, titleRef, sub, steps, stepsLabel, step, saved, onExit, children } = props
+  const desk = useDesk()
   const bar = useRef<HTMLElement>(null)
-  const released = useReleased(bar)
+  // A laptop has no keyboard to come up over the field, so there the bar never lets go.
+  const released = useReleased(bar) && !desk
   return (
     <header ref={bar} className={styles.bar} data-released={released || undefined}>
       <div className={styles.row}>

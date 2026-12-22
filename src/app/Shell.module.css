@@ -3,12 +3,10 @@
   padding-block-end: calc(var(--nav-height) + env(safe-area-inset-bottom));
 }
 
-/* A receipt or an issue in progress: no navigation, so the bars that sat above it drop to the
-   bottom edge and the column is free of the rail. */
+/* A task in progress on a phone: no navigation, so the bars that sat above it drop to the bottom
+   edge. The rail of a wide screen takes no room from the task, so there it stays. */
 .shell[data-task] {
   --nav-height: 0px;
-  --rail-width: 0px;
-  --bar-inset: max(0px, calc((100% - var(--column)) / 2));
 }
 
 /* The station bar: store name, hospital, sync state. Thin, on the ground, one hairline under it. */

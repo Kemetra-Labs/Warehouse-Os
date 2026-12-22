@@ -59,7 +59,8 @@ export function formatExpiry(stored: string | null): string {
 export function parseQtyInput(text: string): number | null {
   const s = normalizeDigits(text).trim()
   if (s === '') return 0
-  return /^\d+$/.test(s) ? Number(s) : null
+  // No count has six digits: that is a barcode a handheld reader typed into the wrong field.
+  return /^\d{1,5}$/.test(s) ? Number(s) : null
 }
 
 /**

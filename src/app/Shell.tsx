@@ -4,6 +4,7 @@ import { useSyncState } from '../data/sync'
 import { BackLink } from '../ui/components/BackLink'
 import { BottomSheet } from '../ui/components/BottomSheet'
 import { SyncPill } from '../ui/components/SyncPill'
+import { useWide } from '../ui/screens/movements/useWide'
 import {
   backOf,
   HOSPITAL_NAME,
@@ -81,8 +82,8 @@ function LoadingScreen({ online }: { readonly online: boolean }) {
 
 /**
  * Station bar (store, hospital, sync state), routed content, and the navigation: a bottom bar
- * with a centre + on a phone, a side rail with the two jobs in it on a wide screen. A receipt or
- * an issue in progress hides the navigation and gets the whole screen.
+ * with a centre + on a phone, a side rail with the two jobs in it on a wide screen. A task in
+ * progress hides the navigation on a phone; on a wide screen the rail keeps its places.
  */
 export function Shell({ loading = false, stale = false }: ShellProps) {
   const sync = useSyncState()
@@ -91,6 +92,7 @@ export function Shell({ loading = false, stale = false }: ShellProps) {
   const { pathname } = useLocation()
   const [sheetOpen, setSheetOpen] = useState(false)
   const task = isTaskPath(pathname)
+  const wide = useWide()
   const place = placeOf(pathname)
   const back = backOf(pathname)
   const [start, end] = [NAV_ITEMS.slice(0, 2), NAV_ITEMS.slice(2)]
@@ -140,7 +142,7 @@ export function Shell({ loading = false, stale = false }: ShellProps) {
           </ScreenBoundary>
         )}
       </main>
-      {task ? null : (
+      {task && !wide ? null : (
         <nav
           className={styles.nav}
           aria-label="التنقل الرئيسي"
@@ -164,14 +166,17 @@ export function Shell({ loading = false, stale = false }: ShellProps) {
           {end.map((item) => (
             <Tab key={item.to} item={item} active={item.to === place} />
           ))}
-          <div className={styles.railActions} role="group" aria-label="عملية جديدة">
-            {QUICK_ACTIONS.map((a) => (
-              <Link key={a.to} to={a.to} className={styles.railAction}>
-                <NavGlyph icon={a.icon} />
-                {a.label}
-              </Link>
-            ))}
-          </div>
+          {/* Not beside a task: one job at a time, and the places are the way out of it. */}
+          {task ? null : (
+            <div className={styles.railActions} role="group" aria-label="عملية جديدة">
+              {QUICK_ACTIONS.map((a) => (
+                <Link key={a.to} to={a.to} className={styles.railAction}>
+                  <NavGlyph icon={a.icon} />
+                  {a.label}
+                </Link>
+              ))}
+            </div>
+          )}
         </nav>
       )}
       <BottomSheet open={sheetOpen} title="عملية جديدة" onClose={() => setSheetOpen(false)}>

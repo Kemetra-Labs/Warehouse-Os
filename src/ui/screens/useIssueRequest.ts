@@ -4,7 +4,7 @@ import { addRequested } from '../../domain/issueEdit'
 import { pickProblem } from '../../domain/issueRequest'
 import type { StockView } from '../../domain/issueStock'
 import { interpretClass } from '../../domain/receiveScan'
-import type { SearchClass } from '../../domain/search'
+import { isBarcode, type SearchClass } from '../../domain/search'
 import type { Item } from '../../domain/types'
 
 export interface IssueRequestInput {
@@ -12,6 +12,8 @@ export interface IssueRequestInput {
   readonly items: readonly Item[]
   readonly stock: StockView
   readonly onChange: (draft: IssueDraft) => void
+  /** The quantity is typed right after the item (the laptop's keyboard). */
+  readonly typing?: boolean
 }
 
 export interface IssueRequestFlow {
@@ -20,6 +22,8 @@ export interface IssueRequestFlow {
   readonly choices: readonly Item[] | null
   /** The item added or counted last: its card is marked and brought into view. */
   readonly lastAdded: string | null
+  /** The item just asked for by hand: its quantity is typed next. A new object each time. */
+  readonly typed: { readonly code: string } | null
   /** Items whose quantity field holds text that is not a whole number. */
   readonly badQty: ReadonlySet<string>
   onSearch(cls: SearchClass): void
@@ -42,25 +46,41 @@ export function useIssueRequest(input: IssueRequestInput): IssueRequestFlow {
   const [notice, setNotice] = useState<string | null>(null)
   const [choices, setChoices] = useState<readonly Item[] | null>(null)
   const [lastAdded, setLastAdded] = useState<string | null>(null)
+  const [typed, setTyped] = useState<{ readonly code: string } | null>(null)
   const [badQty, setBadQty] = useState<ReadonlySet<string>>(new Set())
 
-  const pick = (item: Item): void => {
+  const add = (item: Item): boolean => {
     // A stopped item is refused here, with the same words as everywhere else.
     const problem = pickProblem(item)
-    if (problem !== null) return setNotice(problem)
+    if (problem !== null) {
+      setNotice(problem)
+      return false
+    }
     setNotice(null)
     onChange(addRequested(draft, item, 1, stock))
     setLastAdded(item.code)
+    return true
+  }
+  const pick = (item: Item): void => {
+    const had = draft.requested.find((r) => r.itemCode === item.code)?.qty
+    if (!add(item) || input.typing !== true) return
+    setTyped({ code: item.code })
+    // What is typed next takes the place of the count, so a second permit is told what is there.
+    if (had !== undefined) setNotice(`الصنف ده كان مطلوب منه ${had}. اكتب الإجمالي الجديد.`)
   }
 
   return {
     notice,
     choices,
     lastAdded,
+    typed,
     badQty,
     onSearch(cls) {
       const outcome = interpretClass(items, cls, 'typed')
-      if (outcome.kind === 'item') return pick(outcome.item)
+      // A handheld reader types a barcode and Enter: the next one must not land in a quantity.
+      if (outcome.kind === 'item') {
+        return isBarcode(cls) ? void add(outcome.item) : pick(outcome.item)
+      }
       if (outcome.kind === 'choose') return setChoices(outcome.items)
       setNotice(notFound(outcome.kind === 'not-found' ? outcome.query : 'باركود'))
     },
