@@ -1,0 +1,383 @@
+/* The stock count: start, count, review, and what the posted record adds to a report. */
+.start,
+.screen {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+}
+
+/* Room for the fixed thumb-zone bar under the last item. */
+.screen {
+  padding-block-end: calc(var(--tap-main) + var(--space-7));
+}
+
+.bar {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-inline: calc(-1 * var(--space-4));
+  padding: var(--space-2) var(--space-4);
+  border-block-end: 1px solid var(--hair);
+  background: var(--ground);
+}
+
+.kicker {
+  color: var(--muted);
+  font-size: var(--text-xs);
+  font-weight: 700;
+}
+
+.title {
+  margin: 0;
+  font-size: var(--text-xl);
+  font-weight: 800;
+}
+
+.h2 {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: 800;
+}
+
+.title:focus {
+  outline: none;
+}
+
+.exit {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-block-size: var(--tap-nav);
+  padding-inline: var(--space-3);
+  border: 2px solid var(--control-line);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--bone);
+  font-family: inherit;
+  font-size: var(--text-sm);
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.exit svg {
+  inline-size: 18px;
+  block-size: 18px;
+}
+
+.note {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.notice {
+  margin: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--amber-line);
+  border-radius: var(--radius-md);
+  background: var(--tint-amber);
+  font-size: var(--text-sm);
+}
+
+.problem {
+  margin: 0;
+  color: var(--short-ink);
+  font-size: var(--text-sm);
+  font-weight: 800;
+}
+
+.match {
+  margin: 0;
+  color: var(--ok-ink);
+  font-weight: 800;
+}
+
+.field,
+.reason {
+  display: grid;
+  gap: var(--space-1);
+  color: var(--muted);
+  font-size: var(--text-xs);
+  font-weight: 700;
+}
+
+.field select,
+.reason select,
+.search {
+  inline-size: 100%;
+  min-block-size: var(--tap-nav);
+  padding-inline: var(--space-3);
+  border: 1px solid var(--control-line);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+  color: var(--bone);
+  font-family: inherit;
+  font-size: var(--text-md);
+}
+
+.startActions {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.link {
+  display: grid;
+  place-items: center;
+  min-block-size: var(--tap-min);
+  color: var(--count-ink);
+  font-size: var(--text-sm);
+  font-weight: 800;
+}
+
+/* ---------------------------------------------------------------- lists */
+
+.docs,
+.items,
+.diffs {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.doc,
+.items li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-block-size: 64px;
+  padding: var(--space-2) 14px;
+  border-radius: var(--radius-md);
+  background: var(--panel);
+  color: var(--bone);
+  text-decoration: none;
+}
+
+.doc {
+  justify-content: space-between;
+}
+
+.doc > span,
+.itemText {
+  display: grid;
+  flex: 1;
+  min-inline-size: 0;
+}
+
+.doc small,
+.itemText small,
+.page small {
+  color: var(--muted);
+  font-size: var(--text-xs);
+  font-weight: 400;
+}
+
+.doc strong {
+  color: var(--count-ink);
+}
+
+/* ---------------------------------------------------------------- counting */
+
+.progress p {
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.progress b {
+  font-size: var(--text-lg);
+}
+
+.progress progress {
+  inline-size: 100%;
+  block-size: var(--space-2);
+  accent-color: var(--ok);
+}
+
+.tools {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-2);
+}
+
+.chips {
+  display: flex;
+  grid-column: 1 / -1;
+  gap: var(--space-2);
+}
+
+.chips button {
+  min-block-size: var(--tap-min);
+  padding-inline: var(--space-4);
+  border: 0;
+  border-radius: 99px;
+  background: var(--panel);
+  color: var(--bone);
+  font-family: inherit;
+  font-size: var(--text-sm);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.chips button[aria-pressed='true'] {
+  background: var(--panel-2);
+  box-shadow: inset 0 0 0 2px var(--bone);
+}
+
+.page {
+  display: grid;
+  justify-items: center;
+  min-inline-size: 36px;
+  font-weight: 800;
+}
+
+.qty {
+  flex: none;
+  inline-size: 84px;
+  block-size: 52px;
+  border: 2px solid var(--control-line);
+  border-radius: var(--radius-md);
+  background: var(--ground);
+  color: var(--bone);
+  font-family: inherit;
+  font-size: var(--text-xl);
+  font-weight: 800;
+  text-align: center;
+}
+
+.qty::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
+/* Counted: a solid green edge. Still to do: a hollow field with a question mark. */
+.items li[data-counted] .qty {
+  border-color: var(--ok);
+}
+
+.items .qty[aria-invalid='true'] {
+  border-color: var(--short);
+}
+
+/* The one next step, fixed in the thumb zone. A count in progress has no bottom navigation. */
+.footer {
+  position: fixed;
+  inset-inline: var(--bar-inset);
+  inset-block-end: 0;
+  z-index: 5;
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4) calc(var(--space-3) + env(safe-area-inset-bottom));
+  border-block-start: 1px solid var(--hair);
+  background: var(--ground);
+}
+
+/* ---------------------------------------------------------------- the review and the record */
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-2);
+  margin: 0;
+  text-align: center;
+}
+
+.stats > div {
+  padding: var(--space-2) var(--space-1);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+}
+
+.stats .wide {
+  grid-column: 1 / -1;
+}
+
+.stats dt {
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+
+.stats dd {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: 800;
+}
+
+.diffs li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-3) 14px;
+  border-radius: var(--radius-md);
+  background: var(--panel);
+}
+
+.diffs strong {
+  color: var(--count-ink);
+  font-size: var(--text-xl);
+  font-weight: 800;
+}
+
+.diffs strong[data-short] {
+  color: var(--short-ink);
+}
+
+.reason {
+  grid-column: 1 / -1;
+}
+
+.movedMark {
+  color: var(--attn);
+  font-weight: 800;
+}
+
+.confirm {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.confirm p {
+  margin: 0;
+}
+
+.screenOnly {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.sealRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  overflow: clip;
+  overflow-clip-margin: var(--space-4);
+}
+
+@media screen and (min-width: 900px) {
+  .diffs li {
+    grid-template-columns: minmax(0, 1fr) auto 220px;
+  }
+
+  .reason {
+    grid-column: auto;
+  }
+}
+
+@media screen and (max-width: 480px) {
+  .sealRow .stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media print {
+  .screenOnly {
+    display: none;
+  }
+}

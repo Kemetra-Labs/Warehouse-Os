@@ -14,7 +14,8 @@ import {
   type CancelProblem,
   type StoredMovement,
 } from '../domain/cancel'
-import { cancelEntry, issueEntry, manualEntry, receiptEntry } from '../domain/entry'
+import { countedLines, scopeLabel, type CountDraft } from '../domain/count'
+import { cancelEntry, countEntry, issueEntry, manualEntry, receiptEntry } from '../domain/entry'
 import {
   toPostBatch as toIssueBatch,
   validateForPost as validateIssue,
@@ -115,6 +116,24 @@ export async function postIssueEntry(
     },
     deps,
   )
+  return { ok: true, committed }
+}
+
+export type CountPostResult =
+  | { readonly ok: false; readonly message: string }
+  | { readonly ok: true; readonly committed: Promise<PostOutcome> }
+
+/** Posts a stock count. A count that found no difference is posted too: it says so. */
+export async function postCountEntry(
+  input: Author & { readonly id: string; readonly draft: CountDraft },
+  deps: PostDeps,
+): Promise<CountPostResult> {
+  if (countedLines(input.draft.lines).length === 0) {
+    return { ok: false, message: 'لسه ما اتعدّش أي صنف.' }
+  }
+  const entry = countEntry(input.id, input.draft, { uid: input.uid, deviceId: input.deviceId })
+  const label = `جرد ${scopeLabel(input.draft.scope)}`
+  const { committed } = await queueEntry({ id: input.id, entry, label, gtinLinks: [] }, deps)
   return { ok: true, committed }
 }
 

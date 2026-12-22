@@ -42,6 +42,12 @@ export const REPORT_LINKS: readonly MoreLink[] = [
 /** Everything else that is not a daily place. */
 export const MORE_LINKS: readonly MoreLink[] = [
   {
+    to: '/count',
+    label: 'الجرد',
+    hint: 'عدّ الرف، راجع الفروق، واطبع المحضر',
+    icon: 'M5 4h14v16H5zM8 12l3 3 5-6',
+  },
+  {
     to: '/exports',
     label: 'التصدير والطباعة',
     hint: 'الأذون، سطور الإكسيل، والنسخة الاحتياطية',

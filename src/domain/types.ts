@@ -60,7 +60,7 @@ export const itemSchema = z.object({
 export type Item = z.infer<typeof itemSchema>
 
 export const movementSourceSchema = z.object({
-  kind: z.enum(['import', 'receipt', 'issue', 'manual']),
+  kind: z.enum(['import', 'receipt', 'issue', 'manual', 'count']),
   id: z.string().nullable(),
   row: z.number().int().optional(),
 })
@@ -171,6 +171,27 @@ export const issueBatchSchema = z.object({
 })
 export type IssueBatch = z.infer<typeof issueBatchSchema>
 
+/** One item of a stock count. A null count is an item that was cleared: uncounted, not zero. */
+export const countLineSchema = z.object({
+  itemCode: z.string().min(1),
+  countedQty: z.number().int().min(0).nullable(),
+  /** The ledger's balance at the moment of counting. */
+  bookQty: z.number().int(),
+  priceMinor: minor.min(0),
+  countedAtMs: z.number().int().min(0),
+  /** Why the count differs from the book. */
+  reason: nullableString,
+})
+export type CountLine = z.infer<typeof countLineSchema>
+
+/** A stock count: the day, the category (empty for the whole store) and the items counted. */
+export const countBodySchema = z.object({
+  businessDate: z.string().regex(DATE_PATTERN),
+  scope: z.string(),
+  lines: z.array(countLineSchema),
+})
+export type CountBody = z.infer<typeof countBodySchema>
+
 export const settingsSchema = z.object({
   coverageMonths: z.number().positive().default(1.5),
   defaultReorder: z.number().int().min(0).default(5),
@@ -189,7 +210,7 @@ export const settingsSchema = z.object({
 export type Settings = z.infer<typeof settingsSchema>
 
 /** Where every posted document lives: one immutable journal entry, created once. */
-export const ENTRY_KINDS = ['receipt', 'issue', 'manual', 'cancel', 'import'] as const
+export const ENTRY_KINDS = ['receipt', 'issue', 'manual', 'cancel', 'import', 'count'] as const
 export type EntryKind = (typeof ENTRY_KINDS)[number]
 
 /** A movement as an entry holds it: its own id, and no `postedAt` (the entry has it). */
@@ -228,6 +249,8 @@ export const entrySchema = z.object({
   movements: z.array(entryMovementSchema),
   receipt: receiptBodySchema.nullable().default(null),
   issue: issueBodySchema.nullable().default(null),
+  /** Only a count has it (absent elsewhere, so rules that predate counts still take the rest). */
+  count: countBodySchema.nullish(),
   /** A cancel: the id of the entry it reverses. */
   target: nullableString,
   /** A cancel: why. */
@@ -241,5 +264,6 @@ export type NewEntry = Omit<Entry, 'postedAt' | 'originalPostedAt'>
 export const draftSchema = z.discriminatedUnion('kind', [
   receiptSchema.extend({ kind: z.literal('receipt'), status: z.literal('draft') }),
   issueBatchSchema.extend({ kind: z.literal('issue'), status: z.literal('draft') }),
+  countBodySchema.extend({ kind: z.literal('count'), status: z.literal('draft') }),
 ])
 export type DraftDoc = z.infer<typeof draftSchema>

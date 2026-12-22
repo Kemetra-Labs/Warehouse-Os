@@ -77,6 +77,40 @@ describe('entries are create-only', () => {
   })
 })
 
+describe('stock counts', () => {
+  const body = { businessDate: '2026-10-01', scope: '', lines: [] as unknown[] }
+  const countEntry = (over: Record<string, unknown> = {}) =>
+    validEntry({ kind: 'count', count: body, movements: [], ...over })
+
+  it('accepts a count, with or without differences, and its cancel', async () => {
+    const db = ownerDb(env)
+    await assertSucceeds(setDoc(doc(db, 'entries/k0'), countEntry()))
+    const movements = [entryMovement('k1-SCR-01', { type: 'تسوية', qty: -2 })]
+    await assertSucceeds(setDoc(doc(db, 'entries/k1'), countEntry({ movements })))
+    await assertSucceeds(setDoc(doc(db, 'entries/cancel-k1'), cancelOf('k1')))
+  })
+
+  it('refuses a count without its body, and a body on another kind', async () => {
+    const db = ownerDb(env)
+    await assertFails(setDoc(doc(db, 'entries/k1'), countEntry({ count: null })))
+    await assertFails(
+      setDoc(doc(db, 'entries/k1'), countEntry({ count: { ...body, scope: null } })),
+    )
+    await assertFails(setDoc(doc(db, 'entries/m1'), validEntry({ count: body })))
+    await assertSucceeds(setDoc(doc(db, 'entries/r1'), receiptEntry()))
+    await assertFails(setDoc(doc(db, 'entries/cancel-r1'), cancelOf('r1', { count: body })))
+  })
+
+  it('keeps an open count as a draft until it is posted', async () => {
+    const db = ownerDb(env)
+    const draft = { ...body, kind: 'count', status: 'draft' }
+    await assertSucceeds(setDoc(doc(db, 'drafts/k1'), draft))
+    await assertFails(setDoc(doc(db, 'drafts/k2'), { ...draft, lines: null }))
+    await assertSucceeds(setDoc(doc(db, 'entries/k1'), countEntry()))
+    await assertFails(setDoc(doc(db, 'drafts/k1'), draft))
+  })
+})
+
 describe('entry shape', () => {
   it('accepts every kind with its own body', async () => {
     const db = ownerDb(env)

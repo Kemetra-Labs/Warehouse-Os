@@ -79,6 +79,12 @@ export function describeDocument(m: Movement): DocumentInfo {
       link: source.id === null ? null : `/issue/${source.id}`,
     }
   }
+  if (source.kind === 'count') {
+    return {
+      label: join(['جرد', reason]),
+      link: source.id === null ? null : `/count/${source.id}`,
+    }
+  }
   if (source.kind === 'import') {
     return { label: join(['من ملف الإكسيل', docNumber, reference]), link: null }
   }

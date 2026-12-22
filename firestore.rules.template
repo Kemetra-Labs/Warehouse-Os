@@ -5,7 +5,7 @@ rules_version = '2';
 //
 //   items/{code}     the catalogue; edited in place.
 //   entries/{id}     one immutable entry per posted document (receipt, issue, manual, cancel,
-//                    import), its movements inside. Create-only: a second send of the same id is
+//                    import, count), its movements inside. Create-only: a second send of the same id is
 //                    refused, so nothing is ever applied twice.
 //   drafts/{id}      editable until an entry with the same id exists.
 //   settings/app     app settings.
@@ -84,6 +84,15 @@ service cloud.firestore {
         && b.requested.size() <= 500 && b.issued.size() <= 500;
     }
 
+    // A stock count: the client checks each line, as above.
+    function countBody(b) {
+      return b is map
+        && b.keys().hasAll(['businessDate', 'scope', 'lines'])
+        && isDay(b.businessDate)
+        && b.scope is string
+        && b.lines is list && b.lines.size() <= 500;
+    }
+
     // ---------- entries/{id} (create-only) ----------
     function validCancel(d, id) {
       return d.get('target', null) is string
@@ -92,8 +101,9 @@ service cloud.firestore {
         && d.reason.size() > 0 && d.reason.size() <= 500
         && d.movements.size() > 0
         && d.get('receipt', null) == null && d.get('issue', null) == null
+        && d.get('count', null) == null
         && exists(entryPath(d.target))
-        && get(entryPath(d.target)).data.kind in ['receipt', 'issue'];
+        && get(entryPath(d.target)).data.kind in ['receipt', 'issue', 'count'];
     }
 
     function validPlain(d, id) {
@@ -101,6 +111,7 @@ service cloud.firestore {
         && !id.matches('cancel-.*')
         && (d.kind == 'receipt' ? receiptBody(d.get('receipt', null)) : d.get('receipt', null) == null)
         && (d.kind == 'issue' ? issueBody(d.get('issue', null)) : d.get('issue', null) == null)
+        && (d.kind == 'count' ? countBody(d.get('count', null)) : d.get('count', null) == null)
         && (d.kind != 'manual' || (d.movements.size() == 1 && optString(d, 'reason')))
         && (d.kind != 'import' || id.matches('import-[0-9]+'))
         && (d.kind == 'import' || !id.matches('import-.*'));
@@ -109,8 +120,8 @@ service cloud.firestore {
     function validEntry(d, id) {
       return d.keys().hasAll(['kind', 'businessDate', 'postedAt', 'createdBy', 'deviceId', 'movements'])
         && d.keys().hasOnly(['kind', 'businessDate', 'postedAt', 'originalPostedAt', 'createdBy',
-                             'deviceId', 'movements', 'receipt', 'issue', 'target', 'reason'])
-        && d.kind in ['receipt', 'issue', 'manual', 'cancel', 'import']
+                             'deviceId', 'movements', 'receipt', 'issue', 'count', 'target', 'reason'])
+        && d.kind in ['receipt', 'issue', 'manual', 'cancel', 'import', 'count']
         && isDay(d.businessDate)
         && d.postedAt == request.time
         && optTimestamp(d, 'originalPostedAt')
@@ -128,11 +139,12 @@ service cloud.firestore {
 
     // ---------- drafts/{id} ----------
     function validDraft(d) {
-      return d.get('kind', null) in ['receipt', 'issue']
+      return d.get('kind', null) in ['receipt', 'issue', 'count']
         && d.get('status', null) == 'draft'
         && d.get('postedAt', null) == null
         && d.get('cancelledAt', null) == null
-        && (d.kind == 'receipt' ? receiptBody(d) : issueBody(d));
+        && (d.kind == 'receipt' ? receiptBody(d)
+            : d.kind == 'issue' ? issueBody(d) : countBody(d));
     }
 
     match /drafts/{id} {

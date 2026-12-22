@@ -52,6 +52,27 @@ const DATA: BackupData = {
   ],
   receipts: [receiptDoc(), receiptDoc({ id: 'r2', status: 'draft', lines: [], deliveryNo: 'D-2' })],
   issueBatches: [issueDoc()],
+  counts: [
+    {
+      id: 'k1',
+      status: 'posted',
+      businessDate: '2026-10-11',
+      scope: 'مسامير',
+      lines: [
+        {
+          itemCode: 'SCR-01',
+          countedQty: 4,
+          bookQty: 6,
+          priceMinor: 100,
+          countedAtMs: 1,
+          reason: 'تالف',
+        },
+      ],
+      postedAt: null,
+      cancelledAt: null,
+      cancelReason: null,
+    },
+  ],
   stored: { items: [], entries: [], drafts: [], settings: DEFAULT_SETTINGS },
 }
 
@@ -138,8 +159,8 @@ describe('the backup workbook', () => {
   it('flattens documents to one row per line, and keeps a document with no lines', async () => {
     const sheet = (await reload()).getWorksheet(DOCUMENTS_SHEET)
     expect(headersOf(sheet)).toEqual(DOCUMENT_COLUMNS.map((c) => c.header))
-    // r1: 2 lines. r2: no lines, still one row. b1: 2 requested + 3 issued.
-    expect(sheet?.rowCount).toBe(1 + 2 + 1 + 5)
+    // r1: 2 lines. r2: no lines, still one row. b1: 2 requested + 3 issued. k1: 1 counted.
+    expect(sheet?.rowCount).toBe(1 + 2 + 1 + 5 + 1)
     const at = (rowNo: number, header: string) =>
       sheet?.getRow(rowNo).getCell(DOCUMENT_COLUMNS.findIndex((c) => c.header === header) + 1).value
     expect([at(2, 'نوع المستند'), at(2, 'رقم الإذن / الدفعة'), at(2, 'الحالة')]).toEqual([
@@ -149,7 +170,7 @@ describe('the backup workbook', () => {
     ])
     expect([
       at(2, 'كود الصنف'),
-      at(2, 'الكمية بالفاتورة / المطلوبة'),
+      at(2, 'الكمية بالفاتورة / المطلوبة / الدفترية'),
       at(2, 'الكمية المعدودة / المصروفة'),
     ]).toEqual(['SCR-01', 10, 8])
     expect(at(2, 'سبب الفرق')).toBe('ناقص من المورد')
@@ -165,6 +186,11 @@ describe('the backup workbook', () => {
       'B-1',
       3,
     ])
+    expect([
+      at(10, 'كود الصنف'),
+      at(10, 'الكمية المعدودة / المصروفة'),
+      at(10, 'سبب الفرق'),
+    ]).toEqual(['SCR-01', 4, 'تالف'])
     expect(at(9, 'بدل عن')).toBe('SCR-01')
     expect(at(7, 'أرقام الأذون')).toBe('1001, 1002')
     expect(at(7, 'قيمة المصروف بالقرش')).toBe(issueDoc().issuedValueMinor)
@@ -223,6 +249,7 @@ describe('the backup workbook', () => {
       movements: [],
       receipts: [],
       issueBatches: [],
+      counts: [],
       stored: { items: [], entries: [], drafts: [], settings: DEFAULT_SETTINGS },
     })
     // The data sheet still holds its format row and the settings.

@@ -1,0 +1,181 @@
+import { useMemo, useState } from 'react'
+import type { ItemRow } from '../../../data/deriveLedger'
+import { isCounted, type CountDraft } from '../../../domain/count'
+import { interpretScan } from '../../../domain/receiveScan'
+import { classify, resolve } from '../../../domain/search'
+import { Scanner } from '../../../scan/Scanner'
+import type { ScanCode, ScanFeedback, ScanSource } from '../../../scan/types'
+import { Bdi } from '../../components/Bdi'
+import { Button } from '../../components/Button'
+import styles from './Count.module.css'
+import { CountField } from './CountField'
+
+export interface CountEntryProps {
+  readonly draft: CountDraft
+  /** The items this count covers. */
+  readonly rows: readonly ItemRow[]
+  readonly scanSource?: ScanSource
+  readonly onCount: (itemCode: string, qty: number | null) => void
+  readonly onReview: () => void
+  readonly onDelete: () => void
+}
+
+type Filter = 'all' | 'left'
+
+/**
+ * Counting: every item of the scope with an empty field. The book balance is not shown here on
+ * purpose, so the hand counts what is on the shelf and not what it is told to find.
+ */
+export function CountEntry(props: CountEntryProps) {
+  const { draft, rows, onCount } = props
+  const [query, setQuery] = useState('')
+  const [camera, setCamera] = useState<'off' | 'on' | 'none'>('off')
+  const [notice, setNotice] = useState<string | null>(null)
+  const [bad, setBad] = useState<ReadonlySet<string>>(new Set())
+  const [refused, setRefused] = useState(false)
+  // "لسه" keeps the items that were left when it was pressed: a row must not vanish as it is typed.
+  const [left, setLeft] = useState<ReadonlySet<string> | null>(null)
+  const filter: Filter = left === null ? 'all' : 'left'
+
+  const counts = useMemo(
+    () => new Map(draft.lines.filter(isCounted).map((l) => [l.itemCode, l.countedQty])),
+    [draft.lines],
+  )
+  const done = rows.filter((r) => counts.has(r.item.code)).length
+  const items = useMemo(() => rows.map((r) => r.item), [rows])
+  const shown = useMemo(() => {
+    const found =
+      query.trim() === '' ? null : new Set(resolve(items, classify(query)).map((i) => i.code))
+    return rows.filter(
+      (r) => (found === null || found.has(r.item.code)) && (left === null || left.has(r.item.code)),
+    )
+  }, [rows, items, query, left])
+
+  const onCode = (code: ScanCode): ScanFeedback => {
+    const hit = interpretScan(items, code)
+    if (hit.kind !== 'item') {
+      setNotice('الباركود ده مش لصنف في الجرد ده. دوّر على الصنف واكتب العدد.')
+      return 'unknown'
+    }
+    const next = (counts.get(hit.item.code) ?? 0) + 1
+    onCount(hit.item.code, next)
+    setNotice(`${hit.item.nameAr}: ${next}`)
+    return 'known'
+  }
+  const setValid = (code: string, valid: boolean): void => {
+    if (bad.has(code) === !valid) return
+    const next = new Set(bad)
+    if (valid) next.delete(code)
+    else next.add(code)
+    setBad(next)
+    if (next.size === 0) setRefused(false)
+  }
+
+  return (
+    <>
+      <div className={styles.progress}>
+        <p data-testid="count-progress">
+          اتعدّ <b>{done}</b> من {rows.length}
+        </p>
+        <progress value={done} max={Math.max(1, rows.length)} aria-label="اللي اتعدّ" />
+      </div>
+      {camera === 'on' ? (
+        <Scanner
+          source={props.scanSource}
+          onCode={onCode}
+          onUnavailable={() => setCamera('none')}
+        />
+      ) : null}
+      {camera === 'none' ? (
+        <p className={styles.note}>الكاميرا مش شغالة. دوّر على الصنف واكتب العدد.</p>
+      ) : null}
+      {notice ? (
+        <p className={styles.notice} role="status" data-testid="notice">
+          {notice}
+        </p>
+      ) : null}
+      <div className={styles.tools}>
+        <input
+          className={styles.search}
+          type="search"
+          dir="auto"
+          autoComplete="off"
+          aria-label="بحث في الجرد"
+          placeholder="رقم الصفحة أو الكود أو الاسم"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+        {camera === 'none' ? null : (
+          <Button onClick={() => setCamera(camera === 'on' ? 'off' : 'on')}>
+            {camera === 'on' ? 'اقفل الكاميرا' : 'عدّ بالكاميرا'}
+          </Button>
+        )}
+        <div className={styles.chips} role="group" aria-label="عرض الأصناف">
+          <button type="button" aria-pressed={filter === 'all'} onClick={() => setLeft(null)}>
+            الكل
+          </button>
+          <button
+            type="button"
+            aria-pressed={filter === 'left'}
+            onClick={() =>
+              setLeft(
+                new Set(rows.map((r) => r.item.code).filter((c) => !counts.has(c) || bad.has(c))),
+              )
+            }
+          >
+            لسه ما اتعدّش
+          </button>
+        </div>
+      </div>
+      <ul className={styles.items} aria-label="أصناف الجرد">
+        {shown.map(({ item }) => (
+          <li key={item.code} data-counted={counts.has(item.code) ? 'true' : undefined}>
+            <span className={styles.page}>
+              <small>ص</small>
+              {item.page}
+            </span>
+            <span className={styles.itemText}>
+              <b>{item.nameAr}</b>
+              <small>
+                <Bdi>{item.code}</Bdi>
+                {item.size === '' ? null : (
+                  <>
+                    {' '}
+                    · <Bdi>{item.size}</Bdi>
+                  </>
+                )}
+              </small>
+            </span>
+            <CountField
+              name={item.nameAr}
+              value={counts.get(item.code) ?? null}
+              onCommit={(qty) => onCount(item.code, qty)}
+              onValid={(valid) => setValid(item.code, valid)}
+            />
+          </li>
+        ))}
+      </ul>
+      {shown.length === 0 ? <p className={styles.note}>مفيش أصناف هنا.</p> : null}
+      {draft.lines.length > 0 ? (
+        <Button variant="danger" onClick={props.onDelete}>
+          امسح الجرد ده
+        </Button>
+      ) : null}
+      <footer className={styles.footer}>
+        {refused ? (
+          <p className={styles.problem} role="alert">
+            فيه خانة مكتوب فيها عدد مش صحيح (باللون الأحمر). صلّحها الأول.
+          </p>
+        ) : null}
+        <Button
+          variant="primary"
+          size="main"
+          disabled={done === 0}
+          onClick={() => (bad.size > 0 ? setRefused(true) : props.onReview())}
+        >
+          راجع الفروق
+        </Button>
+      </footer>
+    </>
+  )
+}

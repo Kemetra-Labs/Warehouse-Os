@@ -2,8 +2,8 @@ import { buildReversal, type ReversibleMovement } from './ledger'
 import type { PlannedMovement } from './receipt'
 import type { Movement, MovementSource, Receipt } from './types'
 
-/** The two documents that can be cancelled. Their movements carry `source.kind` of the same name. */
-export type CancelKind = 'receipt' | 'issue'
+/** The documents that can be cancelled. Their movements carry `source.kind` of the same name. */
+export type CancelKind = 'receipt' | 'issue' | 'count'
 
 /** A movement as stored: enough to find the ones a document wrote and to reverse them. */
 export type StoredMovement = ReversibleMovement & {

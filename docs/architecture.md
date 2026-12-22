@@ -60,6 +60,23 @@ comes back, pending entries are checked and sent again.
   missing. Suggested = max(reorder point, monthly demand × cover) − balance.
 - **Expiry.** Batches past their date, or within 90 or 180 days, of items with a balance.
 
+## Stock count
+
+`src/domain/count.ts`. A count of the store or of one category is a draft (`kind: 'count'`) until it
+is posted as one entry.
+
+- Each line keeps what was counted, the book balance at that moment, the price and the time.
+  The difference is counted minus that balance, posted as a signed `تسوية`, so what is issued or
+  received after an item was counted is never undone.
+- What was not counted is not zero: its balance stays, and the review says how many there are.
+  An item counted as matching stays in the record and writes no movement.
+- The book balance is not shown while counting, only in the review.
+- Two devices can count one draft: lines merge per item, and the latest count of an item wins. A
+  cleared line is kept as `countedQty: null` so an older copy cannot bring it back.
+- A cancel reverses the count's movements, as for a receipt or an issue.
+- The `count` key is sent for counts only. Rules deployed before counts existed refuse a count and
+  still take everything else: deploy the rules, then update both devices, before the first count.
+
 ## Loading and losing nothing
 
 - An empty snapshot from the cache alone is not an answer: the shell shows a loading screen until

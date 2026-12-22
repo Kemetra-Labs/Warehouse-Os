@@ -4,10 +4,12 @@ import { createOutbox, type Outbox } from '../../../src/data/outbox'
 import type { EntryPayload, PostDeps } from '../../../src/data/post'
 import {
   postCancelEntry,
+  postCountEntry,
   postIssueEntry,
   postManualEntry,
   postReceiptEntry,
 } from '../../../src/data/posting'
+import { newCountDraft, setCount } from '../../../src/domain/count'
 import { addRequested } from '../../../src/domain/issueEdit'
 import { draftOf, priced, stockOf } from '../../helpers/issueFixtures'
 import { ITEM_A, TODAY, draftWith, goodLine } from '../../helpers/receiptFixtures'
@@ -79,6 +81,29 @@ describe('postIssueEntry', () => {
       { ...AUTHOR, id: 'b1', draft: draftOf(), items: [A], stock },
       deps,
     )
+    expect(result.ok).toBe(false)
+    expect(sent).toEqual([])
+  })
+})
+
+describe('postCountEntry', () => {
+  const open = newCountDraft('مسامير', TODAY)
+
+  it('posts a count, even one that found no difference', async () => {
+    const moment = { bookQty: 4, priceMinor: 100, nowMs: 1 }
+    const draft = setCount(open, 'SCR-01', 4, moment)
+    const result = await postCountEntry({ ...AUTHOR, id: 'k1', draft }, deps)
+    if (!result.ok) throw new Error('expected ok')
+    await result.committed
+    expect(sent[0]).toMatchObject({
+      id: 'k1',
+      label: 'جرد مسامير',
+      entry: { kind: 'count', movements: [], count: { scope: 'مسامير' } },
+    })
+  })
+
+  it('refuses a count with nothing counted', async () => {
+    const result = await postCountEntry({ ...AUTHOR, id: 'k1', draft: open }, deps)
     expect(result.ok).toBe(false)
     expect(sent).toEqual([])
   })

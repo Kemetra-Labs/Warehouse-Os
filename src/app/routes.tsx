@@ -31,11 +31,19 @@ const Reorder = lazy(() => import('../ui/screens/reports/Reorder'))
 const Expiry = lazy(() => import('../ui/screens/reports/Expiry'))
 const ItemCards = lazy(() => import('../ui/screens/reports/ItemCards'))
 
-const REPORTS = [
+const CountSheet = lazy(() => import('../ui/screens/reports/CountSheet'))
+// Lazy: the stock count, a few times a year.
+const CountStart = lazy(() => import('../ui/screens/count/CountStart'))
+const CountFlow = lazy(() => import('../ui/screens/count/CountFlow'))
+
+const LAZY_SCREENS = [
   { path: 'reports/monthly', Screen: Monthly },
   { path: 'reports/reorder', Screen: Reorder },
   { path: 'reports/expiry', Screen: Expiry },
   { path: 'reports/cards', Screen: ItemCards },
+  { path: 'reports/count-sheet', Screen: CountSheet },
+  { path: 'count', Screen: CountStart },
+  { path: 'count/:id', Screen: CountFlow },
 ]
 
 /** A lazy screen behind the loading skeleton. */
@@ -73,7 +81,7 @@ export function AppRoutes({ loading = false, stale = false }: AppRoutesProps) {
         />
         {/* The reports are listed on the More screen. */}
         <Route path="reports" element={<Navigate to="/more" replace />} />
-        {REPORTS.map(({ path, Screen }) => (
+        {LAZY_SCREENS.map(({ path, Screen }) => (
           <Route
             key={path}
             path={path}

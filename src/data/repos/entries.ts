@@ -1,6 +1,7 @@
 import {
   arrayUnion,
   collection,
+  deleteDoc,
   doc,
   getDoc,
   getDocFromServer,
@@ -67,6 +68,15 @@ export function saveDraftDoc(id: string, draft: DraftDoc): Promise<void> {
   return watchWrite(setDoc(doc(db, 'drafts', id), stripUndefined(draft)))
 }
 
+/** Removes a draft for good (nothing it holds was ever posted). */
+export function deleteDraftDoc(id: string): Promise<void> {
+  const { db } = getFirebase()
+  return watchWrite(deleteDoc(doc(db, 'drafts', id)))
+}
+
+/** The kinds that are posted from a draft under the same id. */
+const DRAFTED: ReadonlySet<string> = new Set(['receipt', 'issue', 'count'])
+
 /**
  * One atomic write: the entry is created (create-only: a second send is refused, never applied
  * twice) and its draft, if any, deleted. GTIN links go beside it: `arrayUnion` is idempotent.
@@ -76,7 +86,7 @@ export function commitEntry(payload: EntryPayload): Promise<void> {
   const batch = writeBatch(db)
   const data = stripUndefined({ ...payload.entry, postedAt: serverTimestamp() })
   batch.set(doc(db, 'entries', payload.id), data)
-  if (payload.entry.kind === 'receipt' || payload.entry.kind === 'issue') {
+  if (DRAFTED.has(payload.entry.kind)) {
     batch.delete(doc(db, 'drafts', payload.id))
   }
   for (const link of payload.gtinLinks) {

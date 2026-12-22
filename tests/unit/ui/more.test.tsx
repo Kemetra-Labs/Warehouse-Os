@@ -59,6 +59,7 @@ describe('More', () => {
       ['/reports/reorder', 'كشف الطلبات'],
       ['/reports/expiry', 'الصلاحيات'],
       ['/reports/cards', 'كروت تعريف الأصناف'],
+      ['/count', 'الجرد'],
       ['/exports', 'التصدير والطباعة'],
       ['/import', 'الاستيراد'],
       ['/settings', 'الإعدادات'],

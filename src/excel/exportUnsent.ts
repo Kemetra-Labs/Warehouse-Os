@@ -7,6 +7,7 @@ const KIND_LABELS: Readonly<Record<UnsentView['kind'], string>> = {
   issue: 'صرف',
   cancel: 'إلغاء',
   adjust: 'مرتجع / تسوية',
+  count: 'جرد',
   unknown: 'غير معروف',
 }
 
