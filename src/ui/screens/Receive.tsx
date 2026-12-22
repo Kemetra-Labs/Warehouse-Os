@@ -78,7 +78,7 @@ export function Receive(props: ReceiveProps) {
 
   if (!counting) {
     return (
-      <section className={styles.screen} aria-labelledby="receive-title">
+      <section data-column="work" className={styles.screen} aria-labelledby="receive-title">
         <ReceiveTopBar step={0} title="بيانات الإذن" onExit={exit} savedAsDraft={savedAsDraft} />
         <ReceiveHeaderStep
           draft={draft}

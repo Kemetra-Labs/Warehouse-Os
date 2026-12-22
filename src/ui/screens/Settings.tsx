@@ -86,7 +86,7 @@ export function SettingsView({ settings, items, movements, save: write }: Settin
   }
 
   return (
-    <section className={styles.screen} aria-labelledby="settings-title">
+    <section data-column="form" className={styles.screen} aria-labelledby="settings-title">
       <h1 id="settings-title" className={styles.title}>
         إعدادات المخزن
       </h1>

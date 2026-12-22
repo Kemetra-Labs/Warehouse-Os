@@ -105,7 +105,7 @@ function ItemForm({ original, items }: FormProps) {
   }
 
   return (
-    <section className={styles.screen} aria-labelledby="edit-title">
+    <section data-column="form" className={styles.screen} aria-labelledby="edit-title">
       <h1 id="edit-title" className={styles.title}>
         {original ? 'تعديل الصنف' : 'صنف جديد'}
       </h1>
@@ -306,7 +306,7 @@ export function ItemEdit() {
   const original = code === undefined ? null : (items.find((i) => i.code === code) ?? null)
   if (code !== undefined && original === null) {
     return (
-      <section className={styles.screen}>
+      <section data-column="form" className={styles.screen}>
         <h1 className={styles.title}>الصنف ده مش موجود</h1>
         <Link to="/items">ارجع لقائمة الأصناف</Link>
       </section>

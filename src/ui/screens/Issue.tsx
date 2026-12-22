@@ -188,7 +188,7 @@ export function Issue(props: IssueProps) {
   if (seal) {
     const totals = sealed?.totals ?? (phase.kind === 'done' ? phase.totals : null)
     return (
-      <section className={styles.screen} aria-labelledby="issue-title">
+      <section data-column="work" className={styles.screen} aria-labelledby="issue-title">
         <IssueTopBar
           number={draft.number}
           step={sealed === null ? 3 : null}
@@ -278,7 +278,7 @@ export function Issue(props: IssueProps) {
   const reasonItem = itemOf(reasonFor)
 
   return (
-    <section className={styles.screen} aria-labelledby="issue-title">
+    <section data-column="work" className={styles.screen} aria-labelledby="issue-title">
       <IssueTopBar
         number={draft.number}
         step={view === 'review' ? 2 : detailsOpen ? 0 : 1}

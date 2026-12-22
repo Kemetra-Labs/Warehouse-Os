@@ -5,11 +5,11 @@ import type { ItemRow } from '../../data/deriveLedger'
 import { useData } from '../../data/DataProvider'
 import { useLedger } from '../../data/useLedger'
 import { cairoToday, expiryEndDay } from '../../domain/dates'
-import { formatExpiry } from '../../domain/fieldInput'
+import { formatDay, formatExpiry } from '../../domain/fieldInput'
 import { buildHistory, type HistoryEntry } from '../../domain/itemHistory'
-import type { BatchBalance } from '../../domain/ledger'
 import { formatMoney } from '../../domain/money'
-import { STATUS_LABELS } from '../../domain/types'
+import { receivedBatches, type ReceivedBatch } from '../../domain/reports'
+import { STATUS_LABELS, UNSPECIFIED_BATCH_LABEL } from '../../domain/types'
 import { Bdi } from '../components/Bdi'
 import { ItemHistory } from './ItemHistory'
 import styles from './ItemCard.module.css'
@@ -77,30 +77,30 @@ function MasterData({ row }: { readonly row: ItemRow }) {
 }
 
 interface BatchesProps {
-  readonly batches: readonly BatchBalance[]
+  readonly batches: readonly ReceivedBatch[]
   readonly today: string
 }
 
+/** What was received, never what is left: an issue does not say which batch it took. */
 function Batches({ batches, today }: BatchesProps) {
-  const held = batches.filter((b) => b.balance !== 0)
-  if (held.length === 0) return <p className={styles.empty}>مفيش تشغيلات برصيد.</p>
+  if (batches.length === 0) return <p className={styles.empty}>مفيش تشغيلات متسجلة في الاستلام.</p>
   return (
-    <ul className={styles.batches} aria-label="التشغيلات">
-      {held.map((b) => {
+    <ul className={styles.batches} aria-label="تشغيلات مستلمة">
+      {batches.map((b) => {
         const end = b.expiry === null ? null : expiryEndDay(b.expiry)
         const expired = end !== null && end < today
         return (
           <li key={`${b.batchNo ?? ''}|${b.expiry ?? ''}`} className={styles.batch}>
             <span className={styles.batchName}>
-              {b.batchNo === null ? b.label : <Bdi>{b.batchNo}</Bdi>}
+              {b.batchNo === null ? UNSPECIFIED_BATCH_LABEL : <Bdi>{b.batchNo}</Bdi>}
             </span>
             <span className={expired ? styles.expired : styles.expiry}>
               {b.expiry === null ? 'من غير صلاحية' : `الصلاحية ${formatExpiry(b.expiry)}`}
               {expired ? ' · منتهية' : ''}
             </span>
-            <b className={styles.batchBalance}>
-              <Bdi>{b.balance}</Bdi>
-            </b>
+            <span className={styles.received}>
+              اتستلم <b>{b.received}</b> يوم {formatDay(b.lastReceived)}
+            </span>
           </li>
         )
       })}
@@ -110,7 +110,7 @@ function Batches({ batches, today }: BatchesProps) {
 
 export interface ItemCardViewProps {
   readonly row: ItemRow
-  readonly batches: readonly BatchBalance[]
+  readonly batches: readonly ReceivedBatch[]
   readonly history: readonly HistoryEntry[]
   /** Today in Cairo, `YYYY-MM-DD`: batches past it read "منتهية". */
   readonly today: string
@@ -124,57 +124,60 @@ export function ItemCardView({ row, batches, history, today }: ItemCardViewProps
     <article className={styles.card} aria-labelledby="item-name">
       <nav className={styles.top} aria-label="تنقل">
         <Link to="/items">الأصناف</Link>
+        <Link to={`/reports/cards?code=${item.code}`}>اطبع كارت الصنف</Link>
       </nav>
 
-      <header className={styles.head}>
-        <h1 id="item-name" className={styles.name}>
-          {item.nameAr}
-        </h1>
-        {item.nameEn === '' ? null : (
-          <p className={styles.english} dir="ltr">
-            {item.nameEn}
+      <div className={styles.about}>
+        <header className={styles.head}>
+          <h1 id="item-name" className={styles.name}>
+            {item.nameAr}
+          </h1>
+          {item.nameEn === '' ? null : (
+            <p className={styles.english} dir="ltr">
+              {item.nameEn}
+            </p>
+          )}
+          <p className={styles.sub}>
+            ص <Bdi>{item.page}</Bdi> · <Bdi>{item.code}</Bdi>
+            {item.active ? '' : ' · موقوف'}
           </p>
-        )}
-        <p className={styles.sub}>
-          ص <Bdi>{item.page}</Bdi> · <Bdi>{item.code}</Bdi>
-          {item.active ? '' : ' · موقوف'}
-        </p>
-      </header>
+        </header>
 
-      <section className={`${styles.balance} ${styles[tone]}`} aria-label="الرصيد والحالة">
-        <div>
-          <span className={styles.label}>الرصيد</span>
-          <b className={styles.number} data-testid="item-balance">
-            <Bdi>{row.balance}</Bdi>
-          </b>
-        </div>
-        <div className={styles.state}>
-          <b>
-            <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
-              <path d={GLYPHS[tone]} />
-            </svg>
-            {row.status}
-          </b>
-          {row.pendingSettlement ? <span>تسوية معلّقة</span> : null}
-          {row.pendingSettlement ? (
-            <Link to={`/items/${item.code}/adjust`} className={styles.settle}>
-              سوّي الرصيد
-            </Link>
-          ) : null}
-          <span>
-            حد الطلب <Bdi>{row.reorder}</Bdi> ({reorderNote(row)})
-          </span>
-        </div>
-      </section>
+        <section className={`${styles.balance} ${styles[tone]}`} aria-label="الرصيد والحالة">
+          <div>
+            <span className={styles.label}>الرصيد</span>
+            <b className={styles.number} data-testid="item-balance">
+              <Bdi>{row.balance}</Bdi>
+            </b>
+          </div>
+          <div className={styles.state}>
+            <b>
+              <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+                <path d={GLYPHS[tone]} />
+              </svg>
+              {row.status}
+            </b>
+            {row.pendingSettlement ? <span>تسوية معلّقة</span> : null}
+            {row.pendingSettlement ? (
+              <Link to={`/items/${item.code}/adjust`} className={styles.settle}>
+                سوّي الرصيد
+              </Link>
+            ) : null}
+            <span>
+              حد الطلب <Bdi>{row.reorder}</Bdi> ({reorderNote(row)})
+            </span>
+          </div>
+        </section>
 
-      <MasterData row={row} />
+        <MasterData row={row} />
 
-      <section aria-labelledby="batches-title" className={styles.section}>
-        <h2 id="batches-title" className={styles.h2}>
-          التشغيلات
-        </h2>
-        <Batches batches={batches} today={today} />
-      </section>
+        <section aria-labelledby="batches-title" className={styles.section}>
+          <h2 id="batches-title" className={styles.h2}>
+            تشغيلات مستلمة
+          </h2>
+          <Batches batches={batches} today={today} />
+        </section>
+      </div>
 
       <section aria-labelledby="history-title" className={styles.section}>
         <h2 id="history-title" className={styles.h2}>
@@ -206,14 +209,17 @@ export function ItemCard() {
   const row = ledger.byCode.get(code)
   const found = row !== undefined
   const lastPostedAt = row?.lastPostedAt ?? null
-  const { markItemSeen, batchBalancesFor } = ledger
+  const { markItemSeen } = ledger
 
   useEffect(() => {
     if (found) markItemSeen(code)
   }, [code, found, lastPostedAt, markItemSeen])
 
   const history = useMemo(() => buildHistory(movements, code, toMillis), [movements, code])
-  const batches = useMemo(() => batchBalancesFor(code), [batchBalancesFor, code])
+  const batches = useMemo(
+    () => receivedBatches(movements).filter((b) => b.itemCode === code),
+    [movements, code],
+  )
 
   if (!row) {
     return (

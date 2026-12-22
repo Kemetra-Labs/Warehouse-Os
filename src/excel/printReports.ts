@@ -1,0 +1,194 @@
+import ExcelJS from 'exceljs'
+import { cairoToday } from '../domain/dates'
+import { formatDay } from '../domain/fieldInput'
+import { fromMinor } from '../domain/money'
+import { moved, type MonthlyReport, type MonthlyRow, type ReorderRow } from '../domain/reports'
+import { workbookBytes, type XlsxFile } from './bytes'
+import {
+  addHeaderBlock,
+  addSignatureBlocks,
+  addTableHeader,
+  FIRST_LINE_ROW,
+  INFO_ROW,
+  MONEY_FORMAT,
+  newPrintSheet,
+  putCell,
+  putSpan,
+} from './printLayout'
+
+const NUMBER = '0;-0;0'
+
+interface Column<T> {
+  readonly header: string
+  readonly width: number
+  readonly value: (row: T, index: number) => string | number
+  readonly format?: string
+  readonly text?: boolean
+}
+
+function addRows<T>(
+  sheet: ExcelJS.Worksheet,
+  columns: readonly Column<T>[],
+  rows: readonly T[],
+): number {
+  rows.forEach((row, i) =>
+    columns.forEach((c, col) => {
+      const style = c.text ? { align: 'right' as const, wrap: true } : {}
+      const value = c.value(row, i)
+      const format = typeof value === 'number' ? (c.format ?? NUMBER) : undefined
+      putCell(sheet, FIRST_LINE_ROW + i, col + 1, value, format ? { ...style, format } : style)
+    }),
+  )
+  return FIRST_LINE_ROW + rows.length
+}
+
+/** Totals under their columns; the label takes the columns before the first one. */
+function addTotalRow(
+  sheet: ExcelJS.Worksheet,
+  row: number,
+  columns: number,
+  totals: ReadonlyMap<number, { readonly value: number; readonly format?: string }>,
+): void {
+  const first = Math.min(...totals.keys())
+  putSpan(sheet, row, 1, first - 1, 'الإجمالي', { bold: true, box: true, align: 'center' })
+  for (let col = first; col <= columns; col += 1) {
+    const total = totals.get(col)
+    putCell(sheet, row, col, total?.value ?? '', { bold: true, format: total?.format ?? NUMBER })
+  }
+}
+
+export interface MonthlyPrintInput {
+  readonly report: MonthlyReport
+  /** The rows on screen: all of them, or only those that moved. */
+  readonly rows: readonly MonthlyRow[]
+}
+
+const MONTHLY: readonly Column<MonthlyRow>[] = [
+  { header: 'م', width: 5, value: (_r, i) => i + 1 },
+  { header: 'ص', width: 5, value: (r) => r.item.page },
+  { header: 'الكود', width: 10, value: (r) => r.item.code },
+  { header: 'الصنف', width: 38, value: (r) => r.item.nameAr, text: true },
+  { header: 'الوحدة', width: 8, value: (r) => r.item.unit },
+  { header: 'رصيد أول المدة', width: 9, value: (r) => r.opening },
+  { header: 'الوارد', width: 8, value: (r) => r.received },
+  { header: 'المنصرف', width: 8, value: (r) => r.issued },
+  { header: 'المرتجع', width: 8, value: (r) => r.returned },
+  { header: 'التسويات', width: 9, value: (r) => r.adjusted },
+  { header: 'إلغاء مستندات سابقة', width: 11, value: (r) => r.cancelledEarlier },
+  { header: 'رصيد آخر المدة', width: 9, value: (r) => r.closing },
+  { header: 'السعر', width: 11, value: (r) => fromMinor(r.priceMinor), format: MONEY_FORMAT },
+  { header: 'القيمة', width: 14, value: (r) => fromMinor(r.valueMinor), format: MONEY_FORMAT },
+]
+
+/** كشف الحركة الشهري, on A4 landscape. */
+export function buildMonthlyPrint({ report, rows }: MonthlyPrintInput): ExcelJS.Workbook {
+  const workbook = new ExcelJS.Workbook()
+  const sheet = newPrintSheet(
+    workbook,
+    'كشف الحركة',
+    MONTHLY.map((c) => c.width),
+  )
+  sheet.pageSetup.orientation = 'landscape'
+  const [year, month] = report.month.split('-')
+  addHeaderBlock(sheet, MONTHLY.length, `كشف الحركة عن شهر ${month}/${year}`, false)
+  const filtered = rows.length < report.rows.length && rows.every(moved)
+  putSpan(sheet, INFO_ROW, 1, 7, `حتى ${formatDay(report.until)}`, { bold: true })
+  putSpan(sheet, INFO_ROW, 8, MONTHLY.length, `تاريخ الطباعة: ${formatDay(cairoToday())}`)
+  if (filtered)
+    putSpan(
+      sheet,
+      INFO_ROW + 1,
+      1,
+      MONTHLY.length,
+      'الأصناف اللي اتحركت في الشهر بس. الإجمالي لكل الأصناف.',
+    )
+  addTableHeader(
+    sheet,
+    MONTHLY.map((c) => c.header),
+  )
+  const end = addRows(sheet, MONTHLY, rows)
+  const t = report.totals
+  addTotalRow(
+    sheet,
+    end,
+    MONTHLY.length,
+    new Map([
+      [6, { value: t.opening }],
+      [7, { value: t.received }],
+      [8, { value: t.issued }],
+      [9, { value: t.returned }],
+      [10, { value: t.adjusted }],
+      [11, { value: t.cancelledEarlier }],
+      [12, { value: t.closing }],
+      [14, { value: fromMinor(t.valueMinor), format: MONEY_FORMAT }],
+    ]),
+  )
+  addSignatureBlocks(sheet, end + 2, MONTHLY.length, ['أمين المخزن', 'المراجع', 'مدير المستشفى'])
+  return workbook
+}
+
+export async function monthlyFile(input: MonthlyPrintInput): Promise<XlsxFile> {
+  return {
+    fileName: `كشف-الحركة-${input.report.month}.xlsx`,
+    bytes: await workbookBytes(buildMonthlyPrint(input)),
+  }
+}
+
+export interface ReorderPrintInput {
+  readonly rows: readonly ReorderRow[]
+  /** How long the quantities last, in words. */
+  readonly cover: string
+}
+
+const REORDER: readonly Column<ReorderRow>[] = [
+  { header: 'م', width: 5, value: (_r, i) => i + 1 },
+  { header: 'ص', width: 5, value: (r) => r.item.page },
+  { header: 'الكود', width: 10, value: (r) => r.item.code },
+  { header: 'الصنف', width: 38, value: (r) => r.item.nameAr, text: true },
+  { header: 'المقاس', width: 12, value: (r) => r.item.size },
+  { header: 'الشركة', width: 16, value: (r) => r.item.supplier, text: true },
+  { header: 'الرصيد', width: 8, value: (r) => r.balance },
+  { header: 'حد الطلب', width: 8, value: (r) => r.reorder },
+  { header: 'المطلوب في الشهر', width: 10, value: (r) => r.monthly, format: '0.0' },
+  { header: 'الكمية المقترحة', width: 10, value: (r) => r.suggested },
+  { header: 'السعر', width: 11, value: (r) => fromMinor(r.item.priceMinor), format: MONEY_FORMAT },
+  { header: 'القيمة', width: 14, value: (r) => fromMinor(r.valueMinor), format: MONEY_FORMAT },
+]
+
+/** كشف الطلبات, on A4 landscape. */
+export function buildReorderPrint({ rows, cover }: ReorderPrintInput): ExcelJS.Workbook {
+  const workbook = new ExcelJS.Workbook()
+  const sheet = newPrintSheet(
+    workbook,
+    'كشف الطلبات',
+    REORDER.map((c) => c.width),
+  )
+  sheet.pageSetup.orientation = 'landscape'
+  addHeaderBlock(sheet, REORDER.length, 'كشف الأصناف المطلوبة', false)
+  putSpan(sheet, INFO_ROW, 1, 6, `الكمية تكفي: ${cover}`, { bold: true })
+  putSpan(sheet, INFO_ROW, 7, REORDER.length, `التاريخ: ${formatDay(cairoToday())}`)
+  addTableHeader(
+    sheet,
+    REORDER.map((c) => c.header),
+  )
+  const end = addRows(sheet, REORDER, rows)
+  const value = rows.reduce((n, r) => n + r.valueMinor, 0)
+  addTotalRow(
+    sheet,
+    end,
+    REORDER.length,
+    new Map([
+      [10, { value: rows.reduce((n, r) => n + r.suggested, 0) }],
+      [12, { value: fromMinor(value), format: MONEY_FORMAT }],
+    ]),
+  )
+  addSignatureBlocks(sheet, end + 2, REORDER.length, ['أمين المخزن', 'المراجع'])
+  return workbook
+}
+
+export async function reorderFile(input: ReorderPrintInput): Promise<XlsxFile> {
+  return {
+    fileName: `كشف-الطلبات-${cairoToday()}.xlsx`,
+    bytes: await workbookBytes(buildReorderPrint(input)),
+  }
+}

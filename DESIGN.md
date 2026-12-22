@@ -287,7 +287,11 @@ The shell has three parts:
 - Content padded at 16 px.
 - A fixed bottom bar, `--nav-height` 68 px plus the safe area: الرئيسية، الأصناف، then a centre "+" (استلام / صرف), then الحركات، المزيد. From 900 px up it becomes a right-side rail. On `/receive` and `/issue` (task mode) it is hidden and `--nav-height` is 0.
 
-Home shows the three state tiles in a 3-column grid with a 10 px gap. Under them are notices and the open document, then the two thumb-zone actions.
+Home on a phone follows the working day: notices and the open document, the three state tiles in a 3-column grid with a 10 px gap, the two actions, what needs attention (below zero, out, to reorder, then changed elsewhere), and the last documents. From 900 px up it is a desk: the tiles are a strip, what needs attention is a table (two thirds), and the open and last documents and the office jobs sit beside it. The two actions are then in the rail only.
+
+From 900 px up the items are a table with sortable headings and 42 px rows. A page of fields keeps a 640 px column (`data-column="form"`) and a job with a list keeps 860 px (`data-column="work"`), its fixed bar with it. A bottom sheet becomes a centred 560 px dialog. Every sheet has a ✕ and closes on back.
+
+Reports (`/reports/*`) are a list on a phone, a ruled table on a laptop, and the same table on A4 with the official heading and signatures; "اطبع" opens the browser's print window. An item ID card is white paper in every palette.
 
 The spacing scale is 4, 8, 12, 16, 24, 32, 48 (`--space-1` to `--space-7`). The 10 px gap between tiles and actions is a literal from the comp. Tap targets are at least 44 px (`--tap-min`), and the main action is 64 px (`--tap-main`). Grids use `minmax(0, 1fr)`, and form controls carry `min-inline-size: 0; max-inline-size: 100%`, so nothing scrolls sideways (`tests/e2e/layout.spec.ts`).
 

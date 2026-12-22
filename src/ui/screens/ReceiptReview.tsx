@@ -208,7 +208,7 @@ export function ReceiptReview(props: ReceiptReviewProps) {
   const sum = totals(draft)
 
   return (
-    <section className={styles.screen} aria-labelledby="receive-title">
+    <section data-column="work" className={styles.screen} aria-labelledby="receive-title">
       <ReceiveTopBar
         step={readOnly ? 3 : 2}
         title={readOnly ? 'إذن استلام' : 'مراجعة الإذن'}

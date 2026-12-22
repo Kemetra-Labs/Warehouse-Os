@@ -22,7 +22,7 @@ const ICONS: Readonly<Record<NavIcon, string>> = {
   home: 'M4 11l8-6 8 6v8H4z',
   items: 'M5 6h14M5 12h14M5 18h9',
   movements: 'M7 4v16M7 20l-3-3M7 20l3-3M17 20V4M17 4l-3 3M17 4l3 3',
-  more: 'M5 12h.01M12 12h.01M19 12h.01',
+  more: 'M4.5 12h1M11.5 12h1M18.5 12h1',
   receive: 'M12 4v12M6 10l6 6 6-6M4 20h16',
   issue: 'M12 20V8M6 14l6-6 6 6M4 4h16',
 }

@@ -287,6 +287,83 @@ export interface ListQuery {
   /** Null means every category. */
   readonly category: string | null
   readonly text: string
+  /** Null (or absent) is the page order of the paper file. */
+  readonly sort?: ItemSort | null
+}
+
+export const ITEM_SORT_KEYS = [
+  'page',
+  'code',
+  'name',
+  'size',
+  'balance',
+  'reorder',
+  'price',
+  'status',
+] as const
+export type ItemSortKey = (typeof ITEM_SORT_KEYS)[number]
+
+export interface ItemSort {
+  readonly key: ItemSortKey
+  readonly down: boolean
+}
+
+export interface SortableRow extends ListRow {
+  readonly balance: number
+  readonly reorder: number
+}
+
+/** `balance`, or `-balance` for the largest first: how the address holds the order. */
+export function parseSort(text: string | null): ItemSort | null {
+  if (text === null) return null
+  const down = text.startsWith('-')
+  const key = ITEM_SORT_KEYS.find((k) => k === (down ? text.slice(1) : text))
+  return key === undefined ? null : { key, down }
+}
+
+export const sortText = (sort: ItemSort): string => `${sort.down ? '-' : ''}${sort.key}`
+
+/** A column heading was pressed: that column up, then down, then back to the page order. */
+export function nextSort(current: ItemSort | null, key: ItemSortKey): ItemSort | null {
+  if (current?.key !== key) return { key, down: false }
+  return current.down ? null : { key, down: true }
+}
+
+/** How far a row is from needing nothing: below zero, out, to reorder, then fine. */
+function urgency(row: SortableRow): number {
+  if (row.pendingSettlement) return 0
+  if (row.balance <= 0) return 1
+  return row.status === STATUS_LABELS.REORDER ? 2 : 3
+}
+
+const COMPARE: Readonly<Record<ItemSortKey, (a: SortableRow, b: SortableRow) => number>> = {
+  page: (a, b) => a.item.page - b.item.page,
+  code: (a, b) => a.item.code.localeCompare(b.item.code),
+  name: (a, b) => a.item.nameAr.localeCompare(b.item.nameAr, 'ar', { numeric: true }),
+  size: (a, b) => a.item.size.localeCompare(b.item.size, 'en', { numeric: true }),
+  balance: (a, b) => a.balance - b.balance,
+  reorder: (a, b) => a.reorder - b.reorder,
+  price: (a, b) => a.item.priceMinor - b.item.priceMinor,
+  status: (a, b) => urgency(a) - urgency(b),
+}
+
+/** The rows in the chosen order; equal ones keep the order they came in. */
+export function sortRows<T extends SortableRow>(rows: readonly T[], sort: ItemSort | null): T[] {
+  if (sort === null) return [...rows]
+  const compare = COMPARE[sort.key]
+  return [...rows].sort((a, b) => (sort.down ? compare(b, a) : compare(a, b)))
+}
+
+/**
+ * What the storekeeper should look at, most urgent first: below zero, out of stock, to reorder,
+ * then what another device changed. Stopped items are left out.
+ */
+export function attentionRows<T extends SortableRow & { readonly changedSinceSeen: boolean }>(
+  rows: readonly T[],
+): T[] {
+  return rows
+    .filter((r) => r.item.active && (urgency(r) < 3 || r.changedSinceSeen))
+    .sort((a, b) => urgency(a) - urgency(b) || a.item.page - b.item.page)
 }
 
 export interface ListRow {

@@ -222,7 +222,7 @@ export default function Unsent() {
   }
 
   return (
-    <section className={styles.screen} aria-labelledby="unsent-title">
+    <section data-column="work" className={styles.screen} aria-labelledby="unsent-title">
       <h1 id="unsent-title" className={styles.title}>
         المستندات اللي ما اتبعتتش
       </h1>

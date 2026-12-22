@@ -1,0 +1,103 @@
+import { useState, type ReactNode } from 'react'
+import { Link } from 'react-router'
+import { cairoToday } from '../../../domain/dates'
+import { formatDay } from '../../../domain/fieldInput'
+import { HOSPITAL_NAME, STORE_NAME } from '../../../app/nav'
+import { Button } from '../../components/Button'
+import styles from './Reports.module.css'
+
+const MINISTRY = ['وزارة الصحة والسكان', 'مديرية الشئون الصحية بالقليوبية', HOSPITAL_NAME]
+const DOWNLOAD_FAILED = 'ما قدرناش نجهّز الملف. جرّب تاني.'
+
+export interface ReportShellProps {
+  readonly title: string
+  /** Under the title, on screen and on paper: the month, the cover. */
+  readonly subtitle?: ReactNode
+  /** The choices: never printed. */
+  readonly controls?: ReactNode
+  readonly children: ReactNode
+  readonly onDownload?: () => Promise<void>
+  /** Who signs the paper. None leaves the signatures out. */
+  readonly signatures?: readonly string[]
+  readonly empty?: boolean
+  /** Portrait paper; the wide tables lie down. */
+  readonly portrait?: boolean
+  /** A sheet to cut up (cards): nothing on the paper but the children. */
+  readonly bare?: boolean
+}
+
+/**
+ * One report: on screen, a table with its choices above it; on paper, the official heading, the
+ * same table, and the signatures. "اطبع" opens the browser's own print window, so what is on
+ * screen is what comes out.
+ */
+export function ReportShell(props: ReportShellProps) {
+  const { title, subtitle, controls, children, onDownload, signatures = [], empty } = props
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const download = (): void => {
+    if (!onDownload) return
+    setBusy(true)
+    setError(null)
+    onDownload()
+      .catch(() => setError(DOWNLOAD_FAILED))
+      .finally(() => setBusy(false))
+  }
+  return (
+    <section
+      className={props.portrait ? styles.portrait : styles.report}
+      data-report
+      data-bare={props.bare ? 'true' : undefined}
+      aria-labelledby="report-title"
+    >
+      <nav className={styles.back} aria-label="تنقل">
+        <Link to="/more">المزيد</Link>
+      </nav>
+      <div className={styles.official} aria-hidden="true">
+        {MINISTRY.map((line) => (
+          <p key={line}>{line}</p>
+        ))}
+        <p>{STORE_NAME}</p>
+      </div>
+      <header className={styles.head}>
+        <div>
+          <h1 id="report-title" className={styles.title}>
+            {title}
+          </h1>
+          {subtitle ? <p className={styles.subtitle}>{subtitle}</p> : null}
+        </div>
+        <div className={styles.actions}>
+          <Button variant="primary" disabled={empty} onClick={() => window.print()}>
+            اطبع
+          </Button>
+          {onDownload ? (
+            <Button disabled={empty || busy} onClick={download}>
+              {busy ? 'جاري التجهيز...' : 'نزّل إكسيل'}
+            </Button>
+          ) : null}
+        </div>
+      </header>
+      {error ? (
+        <p className={styles.error} role="alert">
+          {error}
+        </p>
+      ) : null}
+      {controls ? <div className={styles.controls}>{controls}</div> : null}
+      {children}
+      <footer className={styles.paperFoot} aria-hidden="true">
+        {signatures.length > 0 ? (
+          <div className={styles.signatures}>
+            {signatures.map((s) => (
+              <p key={s}>
+                <b>{s}</b>
+                <span>الاسم:</span>
+                <span>التوقيع:</span>
+              </p>
+            ))}
+          </div>
+        ) : null}
+        <p className={styles.stamp}>طُبع بتاريخ {formatDay(cairoToday())}</p>
+      </footer>
+    </section>
+  )
+}

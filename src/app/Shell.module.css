@@ -247,6 +247,11 @@
     display: none;
   }
 
+  /* A report carries the official heading of its own. */
+  .shell:has([data-report]) .header {
+    display: none;
+  }
+
   .shell {
     padding-block-end: 0;
   }

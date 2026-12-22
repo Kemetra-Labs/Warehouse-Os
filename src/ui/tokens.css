@@ -147,6 +147,26 @@
   }
 }
 
+/* A form is read down, not across: on a laptop it keeps a narrow column, and its fixed bar with it.
+   `form` is a page of fields; `work` is a job with a list or a table in it. */
+@media screen and (min-width: 900px) {
+  [data-column] {
+    --bar-inset: max(var(--rail-width), calc((100% - var(--column)) / 2));
+
+    inline-size: 100%;
+    max-inline-size: var(--column);
+    margin-inline: auto;
+  }
+
+  [data-column='form'] {
+    --column: 640px;
+  }
+
+  [data-column='work'] {
+    --column: 860px;
+  }
+}
+
 /* Paper: white, dark ink, no navigation. The official documents have their own printouts; this
    is for a screen printed as it is (a list, a card). */
 @media print {

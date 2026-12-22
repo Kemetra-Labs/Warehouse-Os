@@ -169,25 +169,25 @@ describe('issue print (إذن صرف)', () => {
     expect(sheet.getCell('A7').alignment?.wrapText).toBe(true)
   })
 
-  it('has the nine table columns and prices each line from its posted movement', async () => {
+  it('has the eight table columns, with no batch (an issue names none), and prices each line from its posted movement', async () => {
     const sheet = await reload(await issuePrintFile(input))
     ISSUE_COLUMNS.forEach((header, i) => {
       expect(sheet.getRow(9).getCell(i + 1).value).toBe(header)
     })
     const first = sheet.getRow(10)
-    expect([first.getCell(3).value, first.getCell(6).value]).toEqual(['SCR-01', 3])
-    expect(first.getCell(5).value).toBe('B-1 · 03/2028')
-    expect(first.getCell(7).value).toBe(125.5)
-    expect(first.getCell(8).value).toBe(376.5)
+    expect([first.getCell(3).value, first.getCell(5).value]).toEqual(['SCR-01', 3])
+    expect(ISSUE_COLUMNS).not.toContain('التشغيلة')
+    expect(first.getCell(6).value).toBe(125.5)
+    expect(first.getCell(7).value).toBe(376.5)
     // The live price of SCR-02 is 9,999.99; the batch was posted at 50.00.
-    expect(sheet.getRow(11).getCell(7).value).toBe(50)
-    expect(sheet.getRow(11).getCell(8).value).toBe(150)
+    expect(sheet.getRow(11).getCell(6).value).toBe(50)
+    expect(sheet.getRow(11).getCell(7).value).toBe(150)
   })
 
   it('names the requested item in "بدل عن" for a substitute', async () => {
     const sheet = await reload(await issuePrintFile(input))
-    expect(sheet.getRow(12).getCell(9).value).toBe('صنف SCR-01')
-    expect(sheet.getRow(10).getCell(9).value).toBe('')
+    expect(sheet.getRow(12).getCell(8).value).toBe('صنف SCR-01')
+    expect(sheet.getRow(10).getCell(8).value).toBe('')
   })
 
   it('prints the stored totals: requested, issued and the difference', async () => {
@@ -210,7 +210,7 @@ describe('issue print (إذن صرف)', () => {
     // A merged span reports its value from every cell, so look at distinct labels.
     const labels = new Set(allText(sheet).filter((t) => t === 'أمين المخزن' || t === 'المندوب'))
     expect([...labels]).toEqual(['أمين المخزن', 'المندوب'])
-    expect(sheet.getRow(18).getCell(9).value).toBe('المندوب')
+    expect(sheet.getRow(18).getCell(8).value).toBe('المندوب')
     expect(sheet.getRow(18).getCell(1).value).toBe('أمين المخزن')
     expect(sheet.getRow(18).getCell(6).value).toBe('المندوب')
   })
