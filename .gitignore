@@ -5,6 +5,7 @@
 !.impeccable/design.json
 node_modules/
 dist/
+dist-e2e/
 dev-dist/
 coverage/
 .env*.local
@@ -14,3 +15,5 @@ firestore.rules
 playwright-report/
 test-results/
 *-debug.log
+firestore-debug.log
+firebase-debug.log
