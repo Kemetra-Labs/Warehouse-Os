@@ -143,6 +143,14 @@
   text-align: center;
 }
 
+/* The item's photo, where the store has one, beside its name. */
+.deskItem {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-inline-size: 0;
+}
+
 .deskCard {
   border-radius: 0;
 }

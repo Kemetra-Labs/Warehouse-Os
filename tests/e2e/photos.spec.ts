@@ -6,6 +6,7 @@ import {
   seedItems,
   signInAsOwner,
 } from './emulatorApi'
+import { fillBatchHeader } from './flows'
 
 /**
  * A photo from the device to every list, kept offline; and moving an item between categories.
@@ -83,4 +84,34 @@ test('a photo is added on the card, shows in the lists, and stays offline', asyn
   await page.getByRole('button', { name: 'انقل 1 صنف' }).click()
   await expect(page.getByText('اتنقل 1 صنف')).toBeVisible()
   await expect(page.getByRole('checkbox', { name: new RegExp(OTHER) })).toHaveCount(0)
+
+  // The laptop's tables show it beside the name.
+  await page.setViewportSize({ width: 1280, height: 800 })
+  const nav = page.getByRole('navigation', { name: 'التنقل الرئيسي' })
+  const search = page.getByRole('search').getByRole('combobox')
+  const add = async (code: string): Promise<void> => {
+    await search.fill(code)
+    await expect(page.getByRole('option').filter({ hasText: code })).toBeVisible()
+    await search.press('Enter')
+  }
+  await nav.getByRole('link', { name: 'استلام' }).click()
+  await page.getByLabel('رقم الإذن').fill(`PH-${RUN}`)
+  await page.getByRole('button', { name: 'ابدأ العدّ' }).click()
+  await add(CODE)
+  const counted = page.getByTestId('pending-line').getByLabel('اللي اتعدّ')
+  await expect(counted).toBeFocused()
+  for (const text of ['5', '5', 'LOT-1', '03/2031']) {
+    await page.keyboard.type(text)
+    await page.keyboard.press('Enter')
+  }
+  // The next item sends the counted line to the table.
+  await add(OTHER)
+  await expect(page.getByTestId('saved-line').locator(`img[data-photo="${CODE}"]`)).toBeVisible()
+  await page.goto('/issue')
+  await fillBatchHeader(page, `مندوب ${RUN}`)
+  await add(CODE)
+  await add(OTHER)
+  const issued = page.getByTestId('issue-item')
+  await expect(issued.filter({ hasText: CODE }).locator('img')).toBeVisible()
+  await expect(issued.filter({ hasText: OTHER }).locator('img')).toHaveCount(0)
 })
