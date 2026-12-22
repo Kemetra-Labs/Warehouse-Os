@@ -1,5 +1,6 @@
 import { buildReversal, type ReversibleMovement } from './ledger'
 import type { PlannedMovement } from './receipt'
+import { returnsOfBatch } from './returns'
 import type { Movement, MovementSource, Receipt } from './types'
 
 /** The documents that can be cancelled. Their movements carry `source.kind` of the same name. */
@@ -95,7 +96,8 @@ function checkInput(input: CancelInput, own: readonly StoredMovement[]): CancelO
 }
 
 /**
- * Cancels a posted receipt or issue batch: a reversal for every movement it wrote. Nothing else
+ * Cancels a posted document: a reversal for every movement it wrote (and, of an issue batch, for
+ * what came back of it). Nothing else
  * changes: the price in use is derived from the ledger, so a cancelled receipt stops counting
  * by itself, and GTIN links the receipt taught stay (the barcode-to-item fact is still true).
  */
@@ -110,8 +112,13 @@ export function planCancel(input: CancelInput): CancelOutcome {
     createdBy: input.uid,
     source: { kind: input.kind, id: input.docId },
   }
+  // What came back of a batch goes with it: undoing the whole issue would put it back twice.
+  const returned = input.kind === 'issue' ? returnsOfBatch(input.movements, input.docId) : []
   return {
     ok: true,
-    plan: { reversals: own.map((m) => buildReversal(m, ctx)), reason: input.reason.trim() },
+    plan: {
+      reversals: [...own, ...returned].map((m) => buildReversal(m, ctx)),
+      reason: input.reason.trim(),
+    },
   }
 }

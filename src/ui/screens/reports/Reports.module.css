@@ -51,7 +51,8 @@
   font-weight: 700;
 }
 
-.field select {
+.field select,
+.field input {
   min-inline-size: 180px;
   min-block-size: 48px;
   padding-inline: var(--space-3);

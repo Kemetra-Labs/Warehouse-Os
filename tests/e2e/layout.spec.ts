@@ -186,6 +186,7 @@ test.describe('no horizontal overflow at 412 px', () => {
     await visit(page, '/reports/expiry', 'expiry list')
     await visit(page, '/reports/cards', 'item cards')
     await visit(page, '/reports/count-sheet', 'count sheet')
+    await visit(page, `/reports/item/${code(2)}`, 'item statement')
     await visit(page, '/count', 'stock count')
     await visit(page, '/count/layout-check?scope=', 'counting')
     await visit(page, '/exports', 'exports')

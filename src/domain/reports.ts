@@ -183,17 +183,20 @@ const reversedIds = (movements: readonly MovementRow[]): ReadonlySet<string> =>
 
 /**
  * What was asked for, per item: the pieces issued of it, plus the pieces of a substitute that went
- * out in its place. A piece issued as a substitute counts for the item that was missing.
+ * out in its place. A piece issued as a substitute counts for the item that was missing. What came
+ * back was not used, so it is not asked for again.
  */
 export function demandOf(movements: readonly MovementRow[]): ReadonlyMap<string, number> {
   const reversed = reversedIds(movements)
   const out = new Map<string, number>()
   for (const m of movements) {
-    if (m.type !== MOVEMENT_TYPES.ISSUE || reversed.has(m.id)) continue
+    if (reversed.has(m.id)) continue
+    const sign = m.type === MOVEMENT_TYPES.ISSUE ? 1 : m.type === MOVEMENT_TYPES.RETURN ? -1 : 0
+    if (sign === 0) continue
     const code = m.substituteFor?.itemCode ?? m.itemCode
-    out.set(code, (out.get(code) ?? 0) + m.qty)
+    out.set(code, (out.get(code) ?? 0) + sign * m.qty)
   }
-  return out
+  return new Map([...out].map(([code, qty]) => [code, Math.max(0, qty)]))
 }
 
 export interface StockRow {

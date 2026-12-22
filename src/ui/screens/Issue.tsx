@@ -58,6 +58,8 @@ export interface IssueProps {
   readonly onPrint?: () => Promise<void>
   /** The posted batch as it prints, or null while it is still loading. Without it: no printing. */
   readonly paper?: ReactNode
+  /** What came back of the posted batch, and the way to record more. */
+  readonly returns?: ReactNode
   /** The ✕ of the task bar: leave the batch (a draft stays saved). */
   readonly onExit?: () => void
   /** Permits an earlier posted batch already served: a warning, never a block. */
@@ -130,6 +132,7 @@ function SealedView({ props, seal, totals, justPosted, onCancelled }: SealedView
       <IssueRecord draft={draft} items={items} totals={totals} overdrawn={NO_OVERDRAW} />
       {printing && !next ? <PaperButton ready={props.paper !== null} /> : null}
       {props.onPrint ? <PrintButton run={props.onPrint} label="نزّل ملف إكسيل" /> : null}
+      {props.returns}
       {canCancel && props.onCancel ? (
         <CancelAction
           noun={BATCH_NOUN}

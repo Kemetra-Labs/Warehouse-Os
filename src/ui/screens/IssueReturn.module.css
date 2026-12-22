@@ -1,0 +1,58 @@
+.box,
+.form {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.lines,
+.back ul {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lines li,
+.back li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.lines li {
+  grid-template-columns: minmax(0, 1fr) 144px;
+  padding-block-end: var(--space-2);
+  border-block-end: 1px solid var(--hair);
+}
+
+.text {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.box small {
+  font-size: var(--text-sm);
+}
+
+.over {
+  margin: 0;
+  color: var(--short-ink);
+  font-size: var(--text-sm);
+  font-weight: 800;
+}
+
+.back {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+}
+
+.back h2,
+.back p {
+  margin: 0;
+  font-size: var(--text-sm);
+}

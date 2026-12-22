@@ -5,6 +5,7 @@ import { useLedger } from '../../../data/useLedger'
 import { formatMoney } from '../../../domain/money'
 import { reorderList } from '../../../domain/reports'
 import { Bdi } from '../../components/Bdi'
+import { ItemName } from '../../components/ItemName'
 import { downloadReorder } from '../exportActions'
 import { ReportShell } from './ReportShell'
 import styles from './Reports.module.css'
@@ -64,7 +65,9 @@ export default function Reorder() {
               <li key={r.item.code}>
                 <Link to={`/items/${r.item.code}`} className={styles.card}>
                   <span className={styles.cardText}>
-                    <b>{r.item.nameAr}</b>
+                    <b>
+                      <ItemName item={r.item} />
+                    </b>
                     <small>
                       <Bdi>{r.item.code}</Bdi> · الرصيد <Bdi>{r.balance}</Bdi> · حد الطلب{' '}
                       {r.reorder} · في الشهر {r.monthly}

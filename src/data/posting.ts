@@ -15,6 +15,7 @@ import {
   type StoredMovement,
 } from '../domain/cancel'
 import { countedLines, scopeLabel, type CountDraft } from '../domain/count'
+import { planReturn, type ReturnableLine } from '../domain/returns'
 import { cancelEntry, countEntry, issueEntry, manualEntry, receiptEntry } from '../domain/entry'
 import {
   toPostBatch as toIssueBatch,
@@ -191,4 +192,31 @@ export async function postManualEntry(
     deps,
   )
   return { ok: true, committed }
+}
+
+export interface BatchReturn extends Author {
+  readonly batchId: string
+  readonly lines: readonly ReturnableLine[]
+  /** What came back of each issued movement, by its id. */
+  readonly quantities: ReadonlyMap<string, number>
+}
+
+/**
+ * What came back of a posted batch: one entry per line. The ids are fixed by the lines, so if one
+ * cannot be queued, pressing again writes only what is missing.
+ */
+export async function postBatchReturn(input: BatchReturn, deps: PostDeps): Promise<ManualAttempt> {
+  const plan = planReturn(input.lines, input.quantities, input)
+  if (!plan.ok) return plan
+  const sent: Promise<PostOutcome>[] = []
+  for (const { id, movement } of plan.returns) {
+    const label = `مرتجع ${movement.itemCode} · ${movement.reference ?? 'دفعة صرف'}`
+    const entry = manualEntry(id, movement)
+    const { committed } = await queueEntry({ id, entry, label, gtinLinks: [] }, deps)
+    sent.push(committed)
+  }
+  return {
+    ok: true,
+    committed: Promise.all(sent).then((all) => all.find((o) => o !== 'acked') ?? 'acked'),
+  }
 }

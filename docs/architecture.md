@@ -58,7 +58,16 @@ comes back, pending entries are checked and sent again.
   ended are counted on screen, since a printed copy would lack them.
 - **Reorder list.** Demand is what was asked for: a substitute's pieces count for the item that was
   missing. Suggested = max(reorder point, monthly demand × cover) − balance.
+- **Item statement** (`src/domain/itemStatement.ts`). One item's movements over a period with a
+  running balance, for print. Movements before the period are its opening balance.
 - **Expiry.** Batches past their date, or within 90 or 180 days, of items with a balance.
+
+## Returns from a batch
+
+`src/domain/returns.ts`. A posted issue is never edited, so what comes back is one manual entry per
+movement, `ret-{issue movement}-{returned so far}`, whose `source.id` is the batch. The id makes the
+same return from two offline devices the same document. No more can come back than went out, at the
+issue's price. Cancelling the batch reverses its returns too. A return lowers the item's demand.
 
 ## Stock count
 

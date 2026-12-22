@@ -1,7 +1,7 @@
 import type { ManualInput } from '../../domain/adjust'
 import { cairoToday } from '../../domain/dates'
 import type { Outbox } from '../outbox'
-import { postManualEntry, type ManualAttempt } from '../posting'
+import { postBatchReturn, postManualEntry, type BatchReturn, type ManualAttempt } from '../posting'
 import { entryDeps } from './entries'
 
 export interface PostManualInput {
@@ -21,4 +21,12 @@ export function postManualMovement(
   outbox: Pick<Outbox, 'put' | 'markAcked' | 'markFailed'>,
 ): Promise<ManualAttempt> {
   return postManualEntry({ ...input, today: cairoToday() }, entryDeps(outbox))
+}
+
+/** Posts what came back of an issue batch; works offline, like every post. */
+export function returnFromBatch(
+  input: Omit<BatchReturn, 'today'>,
+  outbox: Pick<Outbox, 'put' | 'markAcked' | 'markFailed'>,
+): Promise<ManualAttempt> {
+  return postBatchReturn({ ...input, today: cairoToday() }, entryDeps(outbox))
 }
