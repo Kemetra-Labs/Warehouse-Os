@@ -20,6 +20,8 @@ export interface ReportShellProps {
   /** Who signs the paper. None leaves the signatures out. */
   readonly signatures?: readonly string[]
   readonly empty?: boolean
+  /** The screen it belongs to; the More screen unless it says otherwise. */
+  readonly back?: { readonly to: string; readonly label: string }
   /** Portrait paper; the wide tables lie down. */
   readonly portrait?: boolean
   /** A sheet to cut up (cards): nothing on the paper but the children. */
@@ -33,6 +35,7 @@ export interface ReportShellProps {
  */
 export function ReportShell(props: ReportShellProps) {
   const { title, subtitle, controls, children, onDownload, signatures = [], empty } = props
+  const { back = { to: '/more', label: 'المزيد' } } = props
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const download = (): void => {
@@ -51,7 +54,7 @@ export function ReportShell(props: ReportShellProps) {
       aria-labelledby="report-title"
     >
       <nav className={styles.back} aria-label="تنقل">
-        <Link to="/more">المزيد</Link>
+        <Link to={back.to}>{back.label}</Link>
       </nav>
       <div className={styles.official} aria-hidden="true">
         {MINISTRY.map((line) => (

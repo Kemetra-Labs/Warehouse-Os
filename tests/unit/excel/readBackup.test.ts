@@ -86,6 +86,7 @@ function data(
     movements: p.movements,
     receipts: p.receipts,
     issueBatches: p.issueBatches,
+    counts: p.counts,
     stored,
   }
 }
@@ -123,6 +124,34 @@ describe('readBackup', () => {
     const { postedAt: _p, originalPostedAt: _o, id: _i, ...original } = RECEIPT
     const { postedAtMs: _pm, originalPostedAtMs: _om, id: _bi, ...restored } = back.entries[0]!
     expect(restored).toEqual(original)
+  })
+
+  it('reads back a stock count, open or posted', async () => {
+    const lines = [
+      {
+        itemCode: 'SCR-01',
+        countedQty: 3,
+        bookQty: 5,
+        bookMoves: 1,
+        bookSum: 1,
+        priceMinor: 100,
+        countedAtMs: 7,
+        reason: null,
+      },
+    ]
+    const count = { businessDate: '2026-10-11', scope: '', lines }
+    const posted = entry('k1', { kind: 'count', movements: [], count })
+    const open: StoredDraft = {
+      ...count,
+      lines: { phone: { 'SCR-01': lines[0]! } },
+      kind: 'count',
+      status: 'draft',
+      id: 'k2',
+    }
+    const back = await read(data({ items: ITEMS, entries: [posted], drafts: [open] }))
+    expect(back.errors).toEqual([])
+    expect(back.entries[0]?.count).toEqual(count)
+    expect(back.drafts).toEqual([open])
   })
 
   it('reads back drafts', async () => {

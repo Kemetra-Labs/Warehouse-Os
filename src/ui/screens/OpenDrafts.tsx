@@ -1,5 +1,6 @@
 import { Link } from 'react-router'
 import { useData } from '../../data/DataProvider'
+import { countedLines, scopeLabel } from '../../domain/count'
 import styles from './OpenDrafts.module.css'
 
 /** "كمّل" and a chevron that points the way RTL reads on (towards the left). */
@@ -61,6 +62,32 @@ export function OpenDrafts() {
               <small>
                 إذن {r.deliveryNo || '—'} · {r.lines.length} سطور · مسودة
               </small>
+              <Resume />
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+/** The stock count that was left open. */
+export function OpenCounts() {
+  const { counts } = useData()
+  const drafts = counts.filter((c) => c.status === 'draft')
+  if (drafts.length === 0) return null
+
+  return (
+    <section className={styles.panel} aria-labelledby="open-counts">
+      <h2 id="open-counts" className={styles.title}>
+        جرد مفتوح
+      </h2>
+      <ul className={styles.list} aria-label="جرد مفتوح">
+        {drafts.map((c) => (
+          <li key={c.id}>
+            <Link to={`/count/${c.id}`} className={styles.draft}>
+              <span className={styles.draftTitle}>جرد {scopeLabel(c.scope)}</span>
+              <small>اتعدّ {countedLines(c.lines).length} صنف · مسودة</small>
               <Resume />
             </Link>
           </li>

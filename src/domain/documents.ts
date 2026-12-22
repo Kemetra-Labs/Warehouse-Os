@@ -1,3 +1,4 @@
+import { scopeLabel } from './count'
 import { toMillis } from './dates'
 
 interface DocBase {
@@ -19,11 +20,16 @@ export interface BatchLike extends DocBase {
   readonly requested: readonly unknown[]
 }
 
+export interface CountLike extends DocBase {
+  readonly scope: string
+  readonly lines: readonly unknown[]
+}
+
 export interface PostedDocument {
   readonly key: string
-  readonly kind: 'receipt' | 'issue'
+  readonly kind: 'receipt' | 'issue' | 'count'
   readonly title: string
-  /** The company, or the representative. */
+  /** The company, the representative, or what was counted. */
   readonly party: string
   readonly items: number
   readonly businessDate: string
@@ -39,6 +45,7 @@ const stamp = (at: unknown): number => toMillis(at) || Number.MAX_SAFE_INTEGER
 export function postedDocuments(
   receipts: readonly ReceiptLike[],
   batches: readonly BatchLike[],
+  counts: readonly CountLike[] = [],
 ): PostedDocument[] {
   const fromReceipts = receipts.map((r): PostedDocument & { readonly status: string } => ({
     key: `r-${r.id}`,
@@ -64,7 +71,19 @@ export function postedDocuments(
     postedMs: stamp(b.postedAt),
     status: b.status,
   }))
-  return [...fromReceipts, ...fromBatches]
+  const fromCounts = counts.map((c): PostedDocument & { readonly status: string } => ({
+    key: `c-${c.id}`,
+    kind: 'count',
+    title: 'جرد',
+    party: scopeLabel(c.scope),
+    items: c.lines.length,
+    businessDate: c.businessDate,
+    cancelled: c.status === 'cancelled',
+    link: `/count/${encodeURIComponent(c.id)}`,
+    postedMs: stamp(c.postedAt),
+    status: c.status,
+  }))
+  return [...fromReceipts, ...fromBatches, ...fromCounts]
     .filter((d) => d.status !== 'draft')
     .sort((a, b) => b.postedMs - a.postedMs)
     .map(({ status: _status, ...doc }) => doc)

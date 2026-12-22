@@ -1,7 +1,9 @@
 import {
   arrayUnion,
   collection,
+  deleteDoc,
   doc,
+  FieldPath,
   getDoc,
   getDocFromServer,
   serverTimestamp,
@@ -11,7 +13,7 @@ import {
 } from 'firebase/firestore'
 import { cancelEntryId } from '../../domain/cancel'
 import { project, type Projection, type StoredDraft, type StoredEntry } from '../../domain/entry'
-import { draftSchema, entrySchema, type DraftDoc } from '../../domain/types'
+import { draftSchema, entrySchema, type CountLine, type DraftDoc } from '../../domain/types'
 import { stripUndefined } from '../convert'
 import { sameEntry } from '../entryMatch'
 import { getFirebase } from '../firebase'
@@ -67,6 +69,38 @@ export function saveDraftDoc(id: string, draft: DraftDoc): Promise<void> {
   return watchWrite(setDoc(doc(db, 'drafts', id), stripUndefined(draft)))
 }
 
+/** Writes one part of a new draft; a part that another device wrote meanwhile stays. */
+export function mergeDraftDoc(id: string, draft: DraftDoc): Promise<void> {
+  const { db } = getFirebase()
+  return watchWrite(setDoc(doc(db, 'drafts', id), stripUndefined(draft), { merge: true }))
+}
+
+/**
+ * Writes the counted lines of one device into an open count, and nothing else of it. Refused when
+ * the draft is gone: what was deleted on the other device does not come back.
+ */
+export function updateCountLines(
+  id: string,
+  deviceId: string,
+  lines: readonly CountLine[],
+): Promise<void> {
+  const [first, ...rest] = lines
+  if (!first) return Promise.resolve()
+  const { db } = getFirebase()
+  const at = (l: CountLine): FieldPath => new FieldPath('lines', deviceId, l.itemCode)
+  const more = rest.flatMap((l) => [at(l), l])
+  return watchWrite(updateDoc(doc(db, 'drafts', id), at(first), first, ...more))
+}
+
+/** Removes a draft for good (nothing it holds was ever posted). */
+export function deleteDraftDoc(id: string): Promise<void> {
+  const { db } = getFirebase()
+  return watchWrite(deleteDoc(doc(db, 'drafts', id)))
+}
+
+/** The kinds that are posted from a draft under the same id. */
+const DRAFTED: ReadonlySet<string> = new Set(['receipt', 'issue', 'count'])
+
 /**
  * One atomic write: the entry is created (create-only: a second send is refused, never applied
  * twice) and its draft, if any, deleted. GTIN links go beside it: `arrayUnion` is idempotent.
@@ -76,7 +110,7 @@ export function commitEntry(payload: EntryPayload): Promise<void> {
   const batch = writeBatch(db)
   const data = stripUndefined({ ...payload.entry, postedAt: serverTimestamp() })
   batch.set(doc(db, 'entries', payload.id), data)
-  if (payload.entry.kind === 'receipt' || payload.entry.kind === 'issue') {
+  if (DRAFTED.has(payload.entry.kind)) {
     batch.delete(doc(db, 'drafts', payload.id))
   }
   for (const link of payload.gtinLinks) {

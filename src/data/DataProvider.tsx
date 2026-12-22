@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import {
   project,
+  type CountRow,
   type IssueRow,
   type MovementRow,
   type ReceiptRow,
@@ -36,6 +37,8 @@ export interface DataValue {
   readonly receipts: readonly ReceiptRow[]
   /** Issue batches of every status. */
   readonly issueBatches: readonly IssueRow[]
+  /** Stock counts of every status. */
+  readonly counts: readonly CountRow[]
   /** True once entries and drafts have answered at least once (numbering waits for it). */
   readonly issueBatchesLoaded: boolean
   /** Stored documents the app could not read. They are shown, never silently dropped. */
@@ -212,6 +215,7 @@ export function DataProvider({ children }: { readonly children: ReactNode }) {
       settings,
       receipts: projection.receipts,
       issueBatches: projection.issueBatches,
+      counts: projection.counts,
       issueBatchesLoaded: loaded.entries && loaded.drafts,
       invalidDocs,
       stored,

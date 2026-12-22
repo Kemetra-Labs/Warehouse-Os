@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { planCancel } from '../../../src/domain/cancel'
+import { newCountDraft } from '../../../src/domain/count'
 import {
   cancelEntry,
+  countEntry,
+  importEntry,
   issueEntry,
   manualEntry,
   pricesInUse,
@@ -57,6 +60,28 @@ function cancelOf(target: StoredEntry, ms: number): StoredEntry {
 }
 
 describe('building entries', () => {
+  it('carries the count key on a count only, so rules that predate counts take the rest', () => {
+    const received = receipt('r', 1000, 1)
+    const draft = draftOf({ requested: [] })
+    const issue = toIssueBatch(draft, { id: 'i', items: [], ...CTX })
+    const [first] = received.movements
+    const { id: _id, ...movement } = first!
+    const others = [
+      receiptEntry(
+        draftWith([]),
+        toReceiptBatch(draftWith([]), { id: 'r', items: [], ...CTX }),
+        CTX,
+      ),
+      issueEntry(draft, issue, CTX),
+      manualEntry('m', movement),
+      cancelEntry('r', { reversals: [], reason: 'غلط' }, TODAY, CTX).entry,
+      importEntry([], TODAY, CTX),
+    ]
+    expect(others.map((e) => e.kind)).toEqual(['receipt', 'issue', 'manual', 'cancel', 'import'])
+    for (const entry of others) expect(entry).not.toHaveProperty('count')
+    expect(countEntry('k', newCountDraft('', TODAY), TODAY, CTX)).toHaveProperty('count')
+  })
+
   it('a receipt entry holds its movements with their ids and the frozen header', () => {
     const e = receipt('r1', 1500, 1)
     expect(e.kind).toBe('receipt')

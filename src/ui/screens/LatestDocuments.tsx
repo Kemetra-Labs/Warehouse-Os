@@ -6,14 +6,18 @@ import { formatDay } from '../../domain/fieldInput'
 import { Bdi } from '../components/Bdi'
 import styles from './HomePanels.module.css'
 
-const ICONS = { receipt: 'M12 4v12M6 10l6 6 6-6M4 20h16', issue: 'M12 20V8M6 14l6-6 6 6M4 4h16' }
+const ICONS = {
+  receipt: 'M12 4v12M6 10l6 6 6-6M4 20h16',
+  issue: 'M12 20V8M6 14l6-6 6 6M4 4h16',
+  count: 'M5 4h14v16H5zM8 12l3 3 5-6',
+}
 
 /** The last documents posted: to reopen, print or check what was just done. */
 export function LatestDocuments({ max }: { readonly max: number }) {
-  const { receipts, issueBatches } = useData()
+  const { receipts, issueBatches, counts } = useData()
   const latest = useMemo(
-    () => postedDocuments(receipts, issueBatches).slice(0, max),
-    [receipts, issueBatches, max],
+    () => postedDocuments(receipts, issueBatches, counts).slice(0, max),
+    [receipts, issueBatches, counts, max],
   )
   if (latest.length === 0) return null
   return (

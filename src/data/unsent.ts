@@ -6,7 +6,7 @@ import type { EntryKind } from '../domain/types'
 import type { OutboxEntry } from './outbox'
 import { CONFLICT_MESSAGE, payloadOf } from './post'
 
-export type UnsentKind = 'receipt' | 'issue' | 'cancel' | 'adjust' | 'unknown'
+export type UnsentKind = 'receipt' | 'issue' | 'cancel' | 'adjust' | 'count' | 'unknown'
 
 /** One movement the entry would write. */
 export interface UnsentLine {
@@ -42,11 +42,13 @@ const KINDS: Readonly<Record<EntryKind, UnsentKind>> = {
   cancel: 'cancel',
   manual: 'adjust',
   import: 'unknown',
+  count: 'count',
 }
 
 function subtitleOf(entry: NonNullable<ReturnType<typeof payloadOf>>['entry']): string {
   if (entry.receipt) return entry.receipt.supplier.trim() || 'من غير شركة'
   if (entry.issue) return entry.issue.rep.trim() || 'من غير مندوب'
+  if (entry.count) return `${entry.count.lines.length} صنف · ${entry.movements.length} فرق`
   const reason = entry.reason ?? entry.movements[0]?.reason ?? ''
   return reason ? `السبب: ${reason}` : ''
 }

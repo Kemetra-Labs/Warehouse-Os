@@ -1,6 +1,7 @@
 import ExcelJS from 'exceljs'
+import { countedLines, scopeLabel } from '../domain/count'
 import { toMillis } from '../domain/dates'
-import type { MovementRow, StoredDraft, StoredEntry } from '../domain/entry'
+import type { CountRow, MovementRow, StoredDraft, StoredEntry } from '../domain/entry'
 import type { IssueBatch, Item, Receipt, Settings } from '../domain/types'
 import { workbookBytes, type XlsxFile } from './bytes'
 import { PAGE_SETUP, withArial } from './sheetSetup'
@@ -88,7 +89,7 @@ export type BackupBatch = IssueBatch & { readonly id: string }
 
 /** One flattened row of "المستندات": a document with one of its lines. */
 interface DocRow {
-  readonly kind: 'استلام' | 'صرف'
+  readonly kind: 'استلام' | 'صرف' | 'جرد'
   readonly id: string
   readonly status: string
   readonly number: string
@@ -104,7 +105,7 @@ interface DocRow {
   readonly permits: string
   readonly requestedValueMinor: number | null
   readonly issuedValueMinor: number | null
-  readonly lineKind: 'سطر استلام' | 'مطلوب' | 'مصروف' | ''
+  readonly lineKind: 'سطر استلام' | 'مطلوب' | 'مصروف' | 'معدود' | ''
   readonly n: number | null
   readonly itemCode: string | null
   readonly scannedGtin: string | null
@@ -238,6 +239,40 @@ function batchRows(b: BackupBatch): DocRow[] {
   return rows.length === 0 ? [{ ...head, ...BLANK_LINE }] : rows
 }
 
+/** A count, a row per item: the book in the first quantity, the hand's count in the second. */
+function countRows(c: CountRow): DocRow[] {
+  const head = {
+    kind: 'جرد' as const,
+    id: c.id,
+    status: STATUS[c.status] ?? c.status,
+    number: '',
+    date: c.businessDate,
+    postedAt: iso(c.postedAt),
+    cancelledAt: iso(c.cancelledAt),
+    cancelReason: c.cancelReason,
+    party: scopeLabel(c.scope),
+    invoiceNo: null,
+    invoiceDate: null,
+    supplyRequestNo: null,
+    supplyOrderNo: null,
+    permits: '',
+    requestedValueMinor: null,
+    issuedValueMinor: null,
+  }
+  const lines = countedLines(c.lines)
+  if (lines.length === 0) return [{ ...head, ...BLANK_LINE }]
+  return lines.map((l) => ({
+    ...head,
+    ...BLANK_LINE,
+    lineKind: 'معدود',
+    itemCode: l.itemCode,
+    qtyA: l.bookQty,
+    qtyB: l.countedQty,
+    priceMinor: l.priceMinor,
+    diffReason: l.reason,
+  }))
+}
+
 const dcol = (header: string, width: number, value: (r: DocRow) => BackupCell) =>
   col<DocRow>(header, header, width, value)
 
@@ -267,7 +302,7 @@ export const DOCUMENT_COLUMNS: readonly Column<DocRow>[] = [
   dcol('التشغيلة', 14, (r) => r.batchNo),
   dcol('تاريخ الإنتاج', 12, (r) => r.mfgDate),
   dcol('الصلاحية', 12, (r) => r.expiry),
-  dcol('الكمية بالفاتورة / المطلوبة', 14, (r) => r.qtyA),
+  dcol('الكمية بالفاتورة / المطلوبة / الدفترية', 14, (r) => r.qtyA),
   dcol('الكمية المعدودة / المصروفة', 14, (r) => r.qtyB),
   dcol('السعر بالقرش', 12, (r) => r.priceMinor),
   dcol('السعر السابق بالقرش', 14, (r) => r.prevPriceMinor),
@@ -283,6 +318,7 @@ export interface BackupData {
   readonly movements: readonly MovementRow[]
   readonly receipts: readonly BackupReceipt[]
   readonly issueBatches: readonly BackupBatch[]
+  readonly counts: readonly CountRow[]
   /** What the database holds, exactly: the restore puts this back. */
   readonly stored: {
     readonly items: readonly Item[]
@@ -382,7 +418,11 @@ function addSheet<T>(
  */
 export function buildBackupWorkbook(data: BackupData): ExcelJS.Workbook {
   const workbook = new ExcelJS.Workbook()
-  const documents = [...data.receipts.flatMap(receiptRows), ...data.issueBatches.flatMap(batchRows)]
+  const documents = [
+    ...data.receipts.flatMap(receiptRows),
+    ...data.issueBatches.flatMap(batchRows),
+    ...data.counts.flatMap(countRows),
+  ]
   addSheet(workbook, ITEMS_SHEET, ITEM_COLUMNS, data.items)
   addSheet(workbook, MOVEMENTS_SHEET, MOVEMENT_COLUMNS, data.movements)
   addSheet(workbook, DOCUMENTS_SHEET, DOCUMENT_COLUMNS, documents)

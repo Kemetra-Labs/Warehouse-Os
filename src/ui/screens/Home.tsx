@@ -8,7 +8,7 @@ import { LatestDocuments } from './LatestDocuments'
 import { useWide } from './movements/useWide'
 import { NeedsAttention } from './NeedsAttention'
 import { OfficeWork } from './OfficeWork'
-import { OpenBatches, OpenDrafts } from './OpenDrafts'
+import { OpenBatches, OpenCounts, OpenDrafts } from './OpenDrafts'
 
 const ICON_RECEIVE = 'M12 4v12M6 10l6 6 6-6M4 20h16'
 const ICON_ISSUE = 'M12 20V8M6 14l6-6 6 6M4 4h16'
@@ -68,6 +68,7 @@ function Open() {
       <DuplicateNumbers />
       <OpenBatches />
       <OpenDrafts />
+      <OpenCounts />
       <BackupReminder />
     </>
   )
