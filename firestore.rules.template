@@ -93,12 +93,12 @@ service cloud.firestore {
         && b.lines is list && b.lines.size() <= 500;
     }
 
-    // An open count keeps its lines by item code: each device writes only what it counted.
+    // An open count keeps the lines of each device apart, by device id and then item code.
     function countDraft(b) {
       return b.keys().hasAll(['businessDate', 'scope', 'lines'])
         && isDay(b.businessDate)
         && b.scope is string
-        && b.lines is map && b.lines.size() <= 500;
+        && b.lines is map && b.lines.size() <= 50;
     }
 
     // ---------- entries/{id} (create-only) ----------

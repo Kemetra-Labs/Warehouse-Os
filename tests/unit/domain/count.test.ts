@@ -164,7 +164,7 @@ describe('a count on the screens', () => {
       ...counted,
       kind: 'count',
       status: 'draft',
-      lines: Object.fromEntries(counted.lines.map((l) => [l.itemCode, l])),
+      lines: { dev: Object.fromEntries(counted.lines.map((l) => [l.itemCode, l])) },
     }),
     id: 'k2',
   }
@@ -178,6 +178,18 @@ describe('a count on the screens', () => {
     expect(postedDocuments([], [], p.counts)).toMatchObject([
       { title: 'جرد', party: 'المخزن كله', items: 3, link: '/count/k1' },
     ])
+  })
+
+  it('reads the latest line of an item, whichever device wrote it', () => {
+    const line = (countedQty: number | null, countedAtMs: number) => ({
+      A: { ...counted.lines[0]!, countedQty, countedAtMs },
+    })
+    const read = (lines: Extract<StoredDraft, { kind: 'count' }>['lines']) =>
+      project({ items: [], entries: [], drafts: [{ ...draft, lines } as StoredDraft] }).counts[0]
+    // Counted on the laptop offline, then cleared on the phone: the late write does not win.
+    expect(read({ phone: line(null, 2), laptop: line(7, 1) })?.lines[0]?.countedQty).toBeNull()
+    expect(read({ laptop: line(7, 1), phone: line(null, 2) })?.lines[0]?.countedQty).toBeNull()
+    expect(read({ phone: line(3, 1), laptop: line(7, 2) })?.lines).toHaveLength(1)
   })
 
   it('names the count on its movements, and cancelling it puts the balances back', () => {

@@ -141,7 +141,7 @@ describe('readBackup', () => {
     const posted = entry('k1', { kind: 'count', movements: [], count })
     const open: StoredDraft = {
       ...count,
-      lines: { 'SCR-01': lines[0]! },
+      lines: { phone: { 'SCR-01': lines[0]! } },
       kind: 'count',
       status: 'draft',
       id: 'k2',

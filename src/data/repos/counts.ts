@@ -2,6 +2,7 @@ import type { StoredMovement } from '../../domain/cancel'
 import { countedLines, scopeLabel, variance, type CountDraft } from '../../domain/count'
 import { cairoToday } from '../../domain/dates'
 import type { CountRow } from '../../domain/entry'
+import { getDeviceId } from '../deviceId'
 import type { Outbox } from '../outbox'
 import {
   postCancelEntry,
@@ -19,8 +20,9 @@ export interface CountAuthor {
 }
 
 /**
- * Writes the lines of `draft` into an open count and leaves its other lines as they are, so a
- * device that was offline cannot wipe what another one counted. Rules refuse it once posted.
+ * Writes the lines of `draft` into this device's part of an open count. Every device has its own
+ * part and the latest line of an item is picked on reading, so a write that arrives late can
+ * neither wipe nor outrank a later count. Rules refuse it once the count is posted.
  */
 export function saveCountDraft(id: string, draft: CountDraft): Promise<void> {
   const { businessDate, scope, lines } = draft
@@ -29,7 +31,7 @@ export function saveCountDraft(id: string, draft: CountDraft): Promise<void> {
     status: 'draft',
     businessDate,
     scope,
-    lines: Object.fromEntries(lines.map((l) => [l.itemCode, l])),
+    lines: { [getDeviceId()]: Object.fromEntries(lines.map((l) => [l.itemCode, l])) },
   })
 }
 

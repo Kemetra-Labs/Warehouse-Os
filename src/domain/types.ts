@@ -267,11 +267,11 @@ export type NewEntry = Omit<Entry, 'postedAt' | 'originalPostedAt'>
 export const draftSchema = z.discriminatedUnion('kind', [
   receiptSchema.extend({ kind: z.literal('receipt'), status: z.literal('draft') }),
   issueBatchSchema.extend({ kind: z.literal('issue'), status: z.literal('draft') }),
-  // An open count keeps its lines by item code, so each device writes only the items it counted.
+  // An open count keeps each device's lines apart, by item code: no device writes over another.
   countBodySchema.extend({
     kind: z.literal('count'),
     status: z.literal('draft'),
-    lines: z.record(z.string(), countLineSchema),
+    lines: z.record(z.string(), z.record(z.string(), countLineSchema)),
   }),
 ])
 export type DraftDoc = z.infer<typeof draftSchema>

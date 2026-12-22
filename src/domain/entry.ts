@@ -8,7 +8,7 @@
  * price in use) is projected from entries, drafts and items here, purely.
  */
 import { cancelEntryId, type CancelPlan } from './cancel'
-import { countBody, countMovements, type CountDraft } from './count'
+import { countBody, countMovements, latestLines, type CountDraft } from './count'
 import { cairoToday, toMillis } from './dates'
 import { toDraftDoc as issueDraftDoc, type IssueDraft, type IssuePostBatch } from './issue'
 import { toDraftDoc as receiptDraftDoc, type PostBatch, type ReceiptDraft } from './receipt'
@@ -259,7 +259,7 @@ export function project(input: ProjectInput): Projection {
     ...drafts.flatMap((d) => {
       if (d.kind !== 'count' || posted.has(d.id)) return []
       const { kind: _k, ...doc } = d
-      const lines = Object.values(doc.lines)
+      const lines = latestLines(Object.values(doc.lines).flatMap((l) => Object.values(l)))
       return [{ ...doc, lines, postedAt: null, cancelledAt: null, cancelReason: null }]
     }),
   ]

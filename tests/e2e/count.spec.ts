@@ -127,21 +127,25 @@ test.describe('stock count', () => {
     await expect(field(laptop.page, 'صنف الموبايل')).toHaveValue('1')
     const id = new URL(laptop.page.url()).pathname.split('/').pop() ?? ''
 
-    // The laptop counts offline and leaves; meanwhile the phone changes its own item.
+    // The laptop counts both offline and leaves; then the phone counts its own item again.
     await laptop.context.setOffline(true)
     await field(laptop.page, 'صنف اللابتوب').fill('10')
+    await field(laptop.page, 'صنف الموبايل').fill('4')
     await laptop.page.getByRole('button', { name: 'خروج' }).click()
     await field(phone.page, 'صنف الموبايل').fill('10')
     await phone.page.getByRole('button', { name: 'خروج' }).click()
+    // The latest count of each item, as the app reads the parts of both devices.
     const saved = async () => {
-      const lines = (await getDocFields(request, `drafts/${id}`))?.lines?.mapValue?.fields ?? {}
-      return Object.entries(lines)
-        .map(([code, l]) => `${code}=${intOf(l.mapValue?.fields?.countedQty)}`)
+      const parts = (await getDocFields(request, `drafts/${id}`))?.lines?.mapValue?.fields ?? {}
+      const lines = Object.values(parts).flatMap((p) => Object.values(p.mapValue?.fields ?? {}))
+      return lines
+        .map((l) => l.mapValue?.fields)
+        .map((f) => `${f?.itemCode?.stringValue}=${intOf(f?.countedQty)}`)
         .sort()
     }
     await expect.poll(saved, { timeout: 30_000 }).toEqual(['CNT-01=10'])
     await laptop.context.setOffline(false)
-    await expect.poll(saved, { timeout: 60_000 }).toEqual(['CNT-01=10', 'CNT-02=10'])
+    await expect.poll(saved, { timeout: 60_000 }).toEqual(['CNT-01=10', 'CNT-01=4', 'CNT-02=10'])
 
     // A receipt from before the count arrives late: the item is held against the new balance.
     await phone.page.getByRole('list', { name: 'جرد مفتوح' }).getByRole('link').click()

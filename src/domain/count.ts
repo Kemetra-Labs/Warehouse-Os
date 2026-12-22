@@ -96,17 +96,22 @@ function isLater(a: CountLine, b: CountLine): boolean {
   return key(a) > key(b)
 }
 
+/** One line per item: the latest, whatever order they come in. */
+export function latestLines(lines: readonly CountLine[]): CountLine[] {
+  const latest = new Map<string, CountLine>()
+  for (const l of lines) {
+    const known = latest.get(l.itemCode)
+    if (!known || isLater(l, known)) latest.set(l.itemCode, l)
+  }
+  return [...latest.values()]
+}
+
 /**
  * Two copies of one count, item by item, the later line of each: the phone and the laptop can
  * count different shelves of the same count without wiping each other's work.
  */
 export function mergeCounts(a: CountDraft, b: CountDraft): CountDraft {
-  const lines = new Map(a.lines.map((l) => [l.itemCode, l]))
-  for (const l of b.lines) {
-    const known = lines.get(l.itemCode)
-    if (!known || isLater(l, known)) lines.set(l.itemCode, l)
-  }
-  return { ...a, lines: [...lines.values()] }
+  return { ...a, lines: latestLines([...a.lines, ...b.lines]) }
 }
 
 /** The lines of `ahead` that the store does not have yet: all that a save needs to write. */
