@@ -132,6 +132,8 @@ describe('readBackup', () => {
         itemCode: 'SCR-01',
         countedQty: 3,
         bookQty: 5,
+        bookMoves: 1,
+        bookSum: 1,
         priceMinor: 100,
         countedAtMs: 7,
         reason: null,

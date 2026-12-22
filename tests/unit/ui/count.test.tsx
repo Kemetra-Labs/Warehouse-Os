@@ -3,7 +3,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getHeldCounts } from '../../../src/data/heldCounts'
-import { newCountDraft, setCount, type CountDraft } from '../../../src/domain/count'
+import { bookMark, newCountDraft, setCount, type CountDraft } from '../../../src/domain/count'
 import type { CountRow } from '../../../src/domain/entry'
 import CountFlow from '../../../src/ui/screens/count/CountFlow'
 import CountStart from '../../../src/ui/screens/count/CountStart'
@@ -47,10 +47,17 @@ vi.mock('../../../src/data/repos/counts', () => ({
 }))
 vi.mock('../../../src/data/repos/entries', () => ({ deleteDraftDoc: () => Promise.resolve() }))
 
+const stock = [move('a', ITEM_A.code, 10, 1, 'receipt'), move('b', ITEM_B.code, 10, 1, 'receipt')]
+
 const NOW = 1_766_000_000_000
 const start = newCountDraft('', '2025-12-17')
 const count = (d: CountDraft, code: string, qty: number) =>
-  setCount(d, code, qty, { bookQty: 10, priceMinor: 100, nowMs: NOW })
+  setCount(d, code, qty, {
+    bookQty: 10,
+    ...bookMark(stock.filter((m) => m.itemCode === code)),
+    priceMinor: 100,
+    nowMs: NOW,
+  })
 const row = (draft: CountDraft, over: Partial<CountRow> = {}): CountRow => ({
   ...draft,
   lines: [...draft.lines],
@@ -61,8 +68,6 @@ const row = (draft: CountDraft, over: Partial<CountRow> = {}): CountRow => ({
   cancelReason: null,
   ...over,
 })
-const stock = [move('a', ITEM_A.code, 10, 1, 'receipt'), move('b', ITEM_B.code, 10, 1, 'receipt')]
-
 let host: HTMLDivElement
 let root: Root
 let router: ReturnType<typeof createMemoryRouter>
@@ -162,13 +167,13 @@ describe('reviewing a count', () => {
     ])
   })
 
-  it('asks when the ledger cannot tell, and can hold the count against the balance of now', async () => {
-    const odd = setCount(start, ITEM_A.code, 8, { bookQty: 7, priceMinor: 100, nowMs: NOW })
+  it('has an item counted again when the ledger cannot tell', async () => {
+    const odd = { ...both, lines: both.lines.map((l) => ({ ...l, bookMoves: 5 })) }
     await open('/count/k?step=review', { counts: [row(odd)] })
-    expect(text()).toContain('مش باين التغيير')
-    click(buttonByText(host, 'قبل العدّ'))
-    expect(byTestId('questions')).toBeNull()
-    expect(host.querySelector('[aria-label="الفروق"] strong')?.textContent).toContain('-2')
+    expect(byTestId('questions')?.textContent).toContain('2 صنف')
+    click(buttonByText(host, 'هعدّه تاني'))
+    expect(byTestId('questions')?.textContent).toContain('1 صنف')
+    expect(byTestId('uncounted')?.textContent).toContain('1 صنف')
   })
 })
 
@@ -199,6 +204,31 @@ describe('what the server did not take', () => {
     await open('/count')
     click(buttonByText(host, 'مش محتاجهم'))
     expect(byTestId('held-count')).toBeNull()
+  })
+
+  it('is offered when the count was posted without lines the server had', async () => {
+    await typed()
+    getHeldCounts().markSaved('k', getHeldCounts().getState()['k']!.lines)
+    await open('/count/k')
+    expect(byTestId('held-count')).toBeNull() // deleted: what it had went with it
+    const posted = row(count(start, ITEM_B.code, 10), { status: 'posted', postedAt: at(NOW) })
+    await open('/count/k', { counts: [posted] })
+    expect(byTestId('held-count')).not.toBeNull()
+  })
+
+  it.each([
+    ['conflict', true],
+    ['acked', false],
+  ])('stays held when the post is refused (%s)', async (outcome, kept) => {
+    mocks.post.mockResolvedValue({ ok: true, committed: Promise.resolve(outcome) })
+    getHeldCounts().hold('k', count(start, ITEM_A.code, 8))
+    await open('/count/k?step=review', { counts: [row(start)] })
+    // The line that had not been saved is back in its count.
+    expect(byTestId('count-summary')?.textContent).toContain('اتعدّ1')
+    click(buttonByText(host, 'اعتماد'))
+    click(buttonByText(host, 'أيوه، اعتمد الجرد'))
+    await flush()
+    expect('k' in getHeldCounts().getState()).toBe(kept)
   })
 
   it('is not offered while the count is open, or when the posted count has it', async () => {

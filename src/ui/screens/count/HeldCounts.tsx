@@ -9,13 +9,18 @@ import type { CountRow } from '../../../domain/entry'
 import { Button } from '../../components/Button'
 import styles from './Count.module.css'
 
-/** What this device counted that no open or posted count holds, by count. */
+/**
+ * What this device counted and is in no count, by count: missing from one that was posted without
+ * it, or never saved to one that is gone. (What was saved to a deleted count was deleted with it.)
+ */
 export function lostCounts(held: Held, counts: readonly CountRow[]): [string, CountDraft][] {
   const rows = new Map(counts.map((c) => [c.id, c]))
   return Object.entries(held).flatMap(([id, draft]): [string, CountDraft][] => {
     const row = rows.get(id)
     if (row?.status === 'draft') return [] // still open: its own screen writes them
-    const known = new Map(row?.lines.map((l) => [l.itemCode, l.countedAtMs]))
+    const known = row
+      ? new Map(row.lines.map((l) => [l.itemCode, l.countedAtMs]))
+      : new Map(Object.entries(draft.saved))
     const lines = countedLines(draft.lines).filter(
       (l) => l.countedAtMs > (known.get(l.itemCode) ?? -1),
     )

@@ -3,31 +3,31 @@ import { createHeldCounts } from '../../../src/data/heldCounts'
 import { newCountDraft, setCount } from '../../../src/domain/count'
 
 const TODAY = '2026-12-22'
-const moment = (nowMs: number) => ({ bookQty: 5, priceMinor: 100, nowMs })
+const moment = (nowMs: number) => ({ bookQty: 5, bookMoves: 1, bookSum: 1, priceMinor: 100, nowMs })
 const one = setCount(newCountDraft('', TODAY), 'A', 4, moment(1))
 const two = setCount(one, 'B', 2, moment(2))
 
 describe('counts held on this device', () => {
   beforeEach(() => localStorage.clear())
 
-  it('survive the app closing, and go when the server has them', () => {
-    createHeldCounts(localStorage).hold('k', two)
-    const store = createHeldCounts(localStorage)
-    expect(store.getState()['k']?.lines).toHaveLength(2)
-    store.release('k', one.lines)
-    expect(store.getState()['k']?.lines.map((l) => l.itemCode)).toEqual(['B'])
-    store.release('k', two.lines)
-    expect(createHeldCounts(localStorage).getState()).toEqual({})
+  it('survive the app closing, and know what the server took', () => {
+    createHeldCounts(localStorage, () => 1).hold('k', two)
+    const store = createHeldCounts(localStorage, () => 1)
+    store.markSaved('k', one.lines)
+    store.hold('k', setCount(one, 'A', 9, moment(3)))
+    const held = createHeldCounts(localStorage, () => 1).getState()['k']
+    expect(held?.lines.map((l) => [l.itemCode, l.countedQty])).toEqual([
+      ['A', 9],
+      ['B', 2],
+    ])
+    expect(held?.saved).toEqual({ A: 1 })
+    store.discard('k')
+    expect(createHeldCounts(localStorage, () => 1).getState()).toEqual({})
   })
 
-  it('an item counted again since the write stays held', () => {
-    const store = createHeldCounts(localStorage)
-    store.hold('k', one)
-    store.hold('k', setCount(one, 'A', 9, moment(3)))
-    store.release('k', one.lines)
-    expect(store.getState()['k']?.lines[0]?.countedQty).toBe(9)
-    store.discard('k')
-    expect(store.getState()).toEqual({})
+  it('are let go when nobody touched them for months', () => {
+    createHeldCounts(localStorage).hold('k', two)
+    expect(createHeldCounts(localStorage, () => 90 * 86_400_000).getState()).toEqual({})
   })
 
   it('tells its listeners, and works without storage', () => {
@@ -37,7 +37,7 @@ describe('counts held on this device', () => {
     store.hold('k', one)
     off()
     store.discard('k')
-    store.release('gone', one.lines)
+    store.markSaved('gone', one.lines)
     expect(heard).toHaveBeenCalledTimes(1)
   })
 

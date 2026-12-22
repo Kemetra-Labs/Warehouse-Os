@@ -30,7 +30,13 @@ const CTX = { uid: 'owner', deviceId: 'dev' }
 const TODAY = '2026-12-22'
 const DAY = Date.UTC(2026, 11, 20, 9)
 const at = (ms: number) => ({ toMillis: () => ms })
-const now = (bookQty: number, nowMs = DAY, priceMinor = 100) => ({ bookQty, nowMs, priceMinor })
+const now = (bookQty: number, nowMs = DAY, priceMinor = 100) => ({
+  bookQty,
+  nowMs,
+  priceMinor,
+  bookMoves: 0,
+  bookSum: 0,
+})
 
 const start = newCountDraft('', '2026-12-20')
 /** A: 8 of 10. B: 5 of 5. C: 3 where the book said minus one. */

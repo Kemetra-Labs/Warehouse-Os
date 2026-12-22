@@ -8,6 +8,7 @@ import { getHeldCounts } from '../../../data/heldCounts'
 import { deleteDraftDoc } from '../../../data/repos/entries'
 import { useLedger } from '../../../data/useLedger'
 import {
+  bookMark,
   mergeCounts,
   newCountDraft,
   newLines,
@@ -66,7 +67,12 @@ function CountEditor({ id, stored, scope }: EditorProps) {
   const { state } = useAuth()
   const { outbox, movements, receipts, issueBatches } = useData()
   const ledger = useLedger()
-  const [own, setOwn] = useState<CountDraft>(() => stored ?? newCountDraft(scope, cairoToday()))
+  const [own, setOwn] = useState<CountDraft>(() => {
+    if (!stored) return newCountDraft(scope, cairoToday())
+    // What was typed here just before the app closed may not have been saved.
+    const held = getHeldCounts().getState()[id]
+    return held ? mergeCounts(stored, held) : stored
+  })
   const [deleting, setDeleting] = useState(false)
   const autosave = useDraftAutosave(id, true, COUNT_AUTOSAVE)
   const draft = useMemo(() => (stored ? mergeCounts(stored, own) : own), [stored, own])
@@ -118,6 +124,7 @@ function CountEditor({ id, stored, scope }: EditorProps) {
     setOwn(
       setCount(draft, code, qty, {
         bookQty: balanceOf(code),
+        ...bookMark(movements.filter((m) => m.itemCode === code)),
         priceMinor: ledger.byCode.get(code)?.item.priceMinor ?? 0,
         nowMs: Date.now(),
       }),
@@ -137,7 +144,10 @@ function CountEditor({ id, stored, scope }: EditorProps) {
       )
       if (result.ok) {
         setPosted(true)
-        getHeldCounts().discard(id)
+        // Refused (the other device posted it first), the lines stay held and are offered.
+        void result.committed.then((outcome) => {
+          if (outcome === 'acked' || outcome === 'cleared') getHeldCounts().discard(id)
+        })
         return null
       }
       keepEditing()

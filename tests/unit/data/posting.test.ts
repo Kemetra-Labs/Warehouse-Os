@@ -90,7 +90,7 @@ describe('postCountEntry', () => {
   const open = newCountDraft('مسامير', TODAY)
 
   it('posts a count, even one that found no difference', async () => {
-    const moment = { bookQty: 4, priceMinor: 100, nowMs: 1 }
+    const moment = { bookQty: 4, bookMoves: 1, bookSum: 1, priceMinor: 100, nowMs: 1 }
     const draft = setCount(open, 'SCR-01', 4, moment)
     const result = await postCountEntry({ ...AUTHOR, id: 'k1', draft }, deps)
     if (!result.ok) throw new Error('expected ok')

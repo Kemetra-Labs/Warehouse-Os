@@ -177,6 +177,9 @@ export const countLineSchema = z.object({
   countedQty: z.number().int().min(0).nullable(),
   /** The ledger's balance at the moment of counting. */
   bookQty: z.number().int(),
+  /** Which movements that balance was made of (see `bookMark`): how many, and a sum over ids. */
+  bookMoves: z.number().int().min(0),
+  bookSum: z.number().int().min(0),
   priceMinor: minor.min(0),
   countedAtMs: z.number().int().min(0),
   /** Why the count differs from the book. */

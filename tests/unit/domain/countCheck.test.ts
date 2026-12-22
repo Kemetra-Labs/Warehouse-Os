@@ -6,22 +6,12 @@ import {
   type CountAnswer,
   type CountMovement,
 } from '../../../src/domain/countCheck'
-import { variance } from '../../../src/domain/count'
+import { bookMark, variance } from '../../../src/domain/count'
 import { itemBalances } from '../../../src/domain/ledger'
 import type { CountLine } from '../../../src/domain/types'
 
 const at = (ms: number) => ({ toMillis: () => ms })
 const COUNTED_AT = 1000
-
-const line = (over: Partial<CountLine> = {}): CountLine => ({
-  itemCode: 'A',
-  countedQty: 8,
-  bookQty: 10,
-  priceMinor: 100,
-  countedAtMs: COUNTED_AT,
-  reason: null,
-  ...over,
-})
 
 type Kind = CountMovement['source']['kind']
 const move = (
@@ -42,11 +32,24 @@ const move = (
 })
 const opening = move('open', 'إضافة', 10, 1, 'import')
 
+const line = (over: Partial<CountLine> = {}): CountLine => ({
+  itemCode: 'A',
+  countedQty: 8,
+  bookQty: 10,
+  ...bookMark([opening]),
+  priceMinor: 100,
+  countedAtMs: COUNTED_AT,
+  reason: null,
+  ...over,
+})
+
 function check(moves: CountMovement[], over: Partial<CountLine> = {}, answer?: CountAnswer) {
   const run = (answers: ReadonlyMap<string, CountAnswer>): CheckedLine =>
     checkCount([line(over)], [opening, ...moves], answers)[0]!
   const first = run(new Map())
-  return answer && first.question ? run(new Map([[first.question.key, answer]])) : first
+  return answer && first.question?.kind === 'manual'
+    ? run(new Map([[first.question.key, answer]]))
+    : first
 }
 
 /** The balance once the count is posted. */
@@ -93,7 +96,7 @@ describe('what the ledger wrote after an item was counted', () => {
   it('the cancel of an older issue puts the book right', () => {
     const old = move('i', 'صرف', 2, 500, 'issue')
     const cancel = move('rev-i', 'تسوية', 2, 2000, 'issue', 'i')
-    const c = check([old, cancel], { bookQty: 8 })
+    const c = check([old, cancel], { bookQty: 8, ...bookMark([opening, old]) })
     expect(c).toMatchObject({ corrected: 2, moved: false })
     expect(after([old, cancel], c)).toBe(8)
   })
@@ -120,35 +123,36 @@ describe('what the ledger wrote after an item was counted', () => {
   })
 })
 
-describe('when the clocks do not agree', () => {
-  it('finds the moment by the balance that the line kept', () => {
-    // The device is slow: the issue looks later than the counting, but was already in the book.
-    const known = check([move('i', 'صرف', 2, 2000, 'issue')], { bookQty: 8 })
-    expect(known).toMatchObject({ moved: false, question: null })
-    // The device is fast: the issue looks earlier, but the book did not have it.
-    const unknown = check([move('i', 'صرف', 2, 900, 'issue')])
-    expect(unknown.moved).toBe(true)
+describe('when devices were offline and their clocks differ', () => {
+  const other = move('k2-A', 'تسوية', -2, 900, 'count')
+  const own = move('r', 'إضافة', 2, 3000, 'receipt')
+
+  it('a movement the line knew is never taken for a later one', () => {
+    // Known here: the other count and an own receipt, which reaches the server after the counting.
+    const known = { countedQty: 10, ...bookMark([opening, other, own]) }
+    expect(check([other, own], known)).toMatchObject({ corrected: 0, moved: false, question: null })
   })
 
-  it('asks when no moment has that balance, and takes the answer', () => {
-    const moves = [move('i', 'صرف', 4, 900, 'issue')]
-    expect(check(moves, { bookQty: 7 }).question?.kind).toBe('unclear')
-    expect(check(moves, { bookQty: 7 }, 'stock')).toMatchObject({ moved: true, question: null })
+  it('finds what the line did not know, wherever the server put it', () => {
+    // The own receipt was known; the other count arrived later but was posted before it.
+    const c = check([other, own], { bookQty: 12, ...bookMark([opening, own]) })
+    expect(c).toMatchObject({ corrected: -2, moved: false, question: null })
+    const issue = move('i', 'صرف', 1, 950, 'issue')
+    const both = check([other, issue, own], { bookQty: 12, ...bookMark([opening, own]) })
+    expect(both).toMatchObject({ corrected: -2, moved: true, question: null })
   })
 
-  it('does not split the movements of one entry', () => {
-    const batches = [move('r1', 'إضافة', 2, 900, 'receipt'), move('r2', 'إضافة', 3, 900, 'receipt')]
-    expect(check(batches, { bookQty: 12 }).question?.kind).toBe('unclear')
-    expect(check(batches, { bookQty: 15 }).question).toBeNull()
+  it('asks for a new count when it cannot tell', () => {
+    const many = [1, 2, 3, 4].map((n) => move(`i${n}`, 'صرف', 1, 900 + n, 'issue'))
+    const c = check([...many, own], { bookQty: 12, ...bookMark([opening, own]) })
+    expect(c.question).toEqual({ kind: 'unclear' })
+    // More movements were known than have loaded.
+    expect(check([], bookMark([opening, own])).question).toEqual({ kind: 'unclear' })
   })
 
-  it('an item with no movement at all is counted from zero', () => {
-    const [c] = checkCount(
-      [line({ bookQty: 0 }), line({ itemCode: 'B', countedQty: null })],
-      [],
-      new Map(),
-    )
-    expect(c).toMatchObject({ moved: false, question: null })
+  it('leaves out what was not counted', () => {
+    const lines = [line(), line({ itemCode: 'B', countedQty: null })]
+    expect(checkCount(lines, [opening], new Map())).toHaveLength(1)
   })
 })
 

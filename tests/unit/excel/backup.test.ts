@@ -63,6 +63,8 @@ const DATA: BackupData = {
           itemCode: 'SCR-01',
           countedQty: 4,
           bookQty: 6,
+          bookMoves: 1,
+          bookSum: 1,
           priceMinor: 100,
           countedAtMs: 1,
           reason: 'تالف',

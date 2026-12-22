@@ -7,7 +7,7 @@
  *   only the book: it joins the line's book balance, or the same shortage is written off twice.
  * - A تسوية made by hand can be either, so the review asks.
  */
-import { countedLines, type CountedLine } from './count'
+import { bookMark, countedLines, type CountedLine } from './count'
 import { toMillis } from './dates'
 import { effect } from './ledger'
 import { MOVEMENT_TYPES, type CountLine, type Movement } from './types'
@@ -23,8 +23,8 @@ export type CountMovement = Pick<
 export type CountQuestion =
   /** A تسوية by hand came after the counting: `qty` is what it did to the balance. */
   | { readonly kind: 'manual'; readonly key: string; readonly qty: number }
-  /** The balance changed, and the ledger does not tell whether before the counting or after. */
-  | { readonly kind: 'unclear'; readonly key: string }
+  /** What came after the counting cannot be told: the item is counted again. */
+  | { readonly kind: 'unclear' }
 
 /** `book`: the ledger was put right. `stock`: the goods themselves changed after the counting. */
 export type CountAnswer = 'book' | 'stock'
@@ -42,26 +42,44 @@ export interface CheckedLine {
 
 const total = (moves: readonly CountMovement[]): number => moves.reduce((n, m) => n + effect(m), 0)
 
-/**
- * The movements that came after the line was counted; null when the ledger cannot tell. The clocks
- * of the devices and the server differ, so the time alone is not trusted: the point looked for is
- * the nearest one at which the ledger really stood at the balance that the line kept.
- */
-function movesSince(line: CountedLine, moves: readonly CountMovement[]): CountMovement[] | null {
-  const sorted = [...moves].sort((a, b) => toMillis(a.postedAt) - toMillis(b.postedAt))
-  const byTime = sorted.filter((m) => toMillis(m.postedAt) <= line.countedAtMs).length
-  let best: number | null = null
-  let balance = 0
-  for (let cut = 0; cut <= sorted.length; cut++) {
-    const last = sorted[cut - 1]
-    const next = sorted[cut]
-    if (last) balance += effect(last)
-    // Movements of one entry are posted together: the count cannot fall between them.
-    if (last && next && toMillis(last.postedAt) === toMillis(next.postedAt)) continue
-    if (balance !== line.bookQty) continue
-    if (best === null || Math.abs(cut - byTime) < Math.abs(best - byTime)) best = cut
+/** How far back, and how many at once, late movements are looked for one by one. */
+const LATE_WINDOW = 12
+const LATE_MOST = 3
+
+/** Some `size` of `moves` that fit, or null. */
+function pick(
+  moves: readonly CountMovement[],
+  size: number,
+  fits: (picked: readonly CountMovement[]) => boolean,
+  picked: readonly CountMovement[] = [],
+): readonly CountMovement[] | null {
+  if (size === 0) return fits(picked) ? picked : null
+  for (let i = 0; i + size <= moves.length; i++) {
+    const found = pick(moves.slice(i + 1), size - 1, fits, [...picked, moves[i]!])
+    if (found) return found
   }
-  return best === null ? null : sorted.slice(best)
+  return null
+}
+
+/**
+ * The movements that the line's book balance did not have; null when that cannot be told. They are
+ * usually the last ones. When a device posted offline, the server may have put its movements after
+ * them, so the other recent ones are tried too.
+ */
+function movesSince(
+  line: CountedLine,
+  moves: readonly CountMovement[],
+): readonly CountMovement[] | null {
+  const sorted = [...moves].sort((a, b) => toMillis(a.postedAt) - toMillis(b.postedAt))
+  const size = sorted.length - line.bookMoves
+  if (size < 0) return null // some have not loaded
+  const fits = (since: readonly CountMovement[]): boolean => {
+    const known = sorted.filter((m) => !since.includes(m))
+    return bookMark(known).bookSum === line.bookSum
+  }
+  const last = sorted.slice(line.bookMoves)
+  if (fits(last)) return last
+  return size > LATE_MOST ? null : pick(sorted.slice(-LATE_WINDOW), size, fits)
 }
 
 function checkLine(
@@ -70,11 +88,7 @@ function checkLine(
   answers: ReadonlyMap<string, CountAnswer>,
 ): CheckedLine {
   const since = movesSince(line, moves)
-  if (since === null) {
-    const key = `${line.itemCode}:${line.countedAtMs}:${total(moves)}`
-    const question = answers.has(key) ? null : ({ kind: 'unclear', key } as const)
-    return { line, corrected: 0, moved: true, question }
-  }
+  if (since === null) return { line, corrected: 0, moved: true, question: { kind: 'unclear' } }
   const ids = new Set(since.map((m) => m.id))
   const undone = new Set(since.flatMap((m) => (m.reverses === null ? [] : [m.reverses])))
   // Posted and cancelled since: nothing happened, to the shelf or to the book.

@@ -49,30 +49,29 @@ export function CountStats({ lines }: Pick<CountDraft, 'lines'>) {
 
 interface QuestionProps {
   readonly question: CountQuestion
-  readonly onAnswer: (answer: CountAnswer) => void
-  readonly onRecount: () => void
+  readonly onAnswer: (key: string, answer: CountAnswer) => void
+  /** Takes the count of this item away, to be counted again. */
+  readonly onClear: () => void
 }
 
 /** What only the storekeeper knows: whether the book was put right, or the goods changed. */
-function Question({ question, onAnswer, onRecount }: QuestionProps) {
-  const manual = question.kind === 'manual'
+function Question({ question, onAnswer, onClear }: QuestionProps) {
+  if (question.kind === 'unclear') {
+    return (
+      <div className={styles.question}>
+        <p>اتسجّلت حركات كتير على الصنف ده من جهاز تاني، ومش باين كانت قبل العدّ ولا بعده.</p>
+        <Button onClick={onClear}>هعدّه تاني</Button>
+      </div>
+    )
+  }
+  const { key, qty } = question
   return (
     <div className={styles.question}>
       <p>
-        {manual ? (
-          <>
-            اتسجّلت تسوية <Bdi>{signed(question.qty)}</Bdi> على الصنف ده بعد ما اتعدّ. كانت إيه؟
-          </>
-        ) : (
-          'رصيد الصنف ده اتغير، ومش باين التغيير كان قبل العدّ ولا بعده.'
-        )}
+        اتسجّلت تسوية <Bdi>{signed(qty)}</Bdi> على الصنف ده بعد ما اتعدّ. كانت إيه؟
       </p>
-      <Button onClick={manual ? () => onAnswer('book') : onRecount}>
-        {manual ? 'تصليح لغلط في الدفتر' : 'قبل العدّ'}
-      </Button>
-      <Button onClick={() => onAnswer('stock')}>
-        {manual ? 'البضاعة نفسها اتغيرت بعد العدّ' : 'بعد العدّ'}
-      </Button>
+      <Button onClick={() => onAnswer(key, 'book')}>تصليح لغلط في الدفتر</Button>
+      <Button onClick={() => onAnswer(key, 'stock')}>البضاعة نفسها اتغيرت بعد العدّ</Button>
     </div>
   )
 }
@@ -85,8 +84,8 @@ export interface CountReviewProps {
   readonly openDocs: number
   readonly onAnswer: (key: string, answer: CountAnswer) => void
   readonly onReason: (itemCode: string, reason: string) => void
-  /** Holds what was counted of an item against its balance of now. */
-  readonly onRecount: (itemCode: string, qty: number) => void
+  /** Holds what was counted of an item against its balance of now; null leaves it uncounted. */
+  readonly onRecount: (itemCode: string, qty: number | null) => void
   readonly onBack: () => void
   /** Settles when the count is queued; resolves to why it was refused, or null. */
   readonly onPost: () => Promise<string | null>
@@ -213,8 +212,8 @@ export function CountReview(props: CountReviewProps) {
                 {question ? (
                   <Question
                     question={question}
-                    onAnswer={(answer) => props.onAnswer(question.key, answer)}
-                    onRecount={() => props.onRecount(l.itemCode, l.countedQty)}
+                    onAnswer={props.onAnswer}
+                    onClear={() => props.onRecount(l.itemCode, null)}
                   />
                 ) : goods ? (
                   <Button onClick={() => props.onRecount(l.itemCode, l.countedQty)}>

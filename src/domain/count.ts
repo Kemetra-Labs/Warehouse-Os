@@ -44,7 +44,28 @@ export const countedLines = (lines: readonly CountLine[]): CountedLine[] => line
 
 export const variance = (line: CountedLine): number => line.countedQty - line.bookQty
 
-export interface CountMoment {
+export interface BookMark {
+  readonly bookMoves: number
+  readonly bookSum: number
+}
+
+/** A number for a movement id (FNV-1a, 32 bits). */
+function idNumber(id: string): number {
+  let h = 0x811c9dc5
+  for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 0x01000193)
+  return h >>> 0
+}
+
+/**
+ * Names a set of movements in two numbers. Movements are never deleted, so with this mark of an
+ * item's movements at the counting, the ones that came after can be told without any clock.
+ */
+export function bookMark(movements: readonly { readonly id: string }[]): BookMark {
+  const bookSum = movements.reduce((sum, m) => (sum + idNumber(m.id)) >>> 0, 0)
+  return { bookMoves: movements.length, bookSum }
+}
+
+export interface CountMoment extends BookMark {
   /** The item's balance in the ledger now. */
   readonly bookQty: number
   readonly priceMinor: number
@@ -67,6 +88,8 @@ export function setCount(
     itemCode,
     countedQty,
     bookQty: now.bookQty,
+    bookMoves: now.bookMoves,
+    bookSum: now.bookSum,
     priceMinor: now.priceMinor,
     // Always after the line it replaces, whatever the clock says.
     countedAtMs: Math.max(now.nowMs, (known?.countedAtMs ?? 0) + 1),
