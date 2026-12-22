@@ -24,6 +24,10 @@ export interface SuggestionListProps {
   readonly balanceOf?: (itemCode: string) => number
 }
 
+/** Another item of the name has the same size: only the code tells them apart. */
+const isTwin = (item: Item, group: readonly Item[]): boolean =>
+  group.some((other) => other !== item && other.size.trim() === item.size.trim())
+
 /** Keep the focus in the input: a tap must not blur it before the click lands. */
 const keepFocus = (e: MouseEvent): void => e.preventDefault()
 
@@ -89,6 +93,12 @@ export function SuggestionList(props: SuggestionListProps) {
                     <SizeBadge size={item.size.trim() === '' ? item.code : item.size} />
                     <span className={styles.meta}>
                       ص <Bdi>{item.page}</Bdi>
+                      {isTwin(item, group.items) ? (
+                        <>
+                          {' · '}
+                          <Bdi>{item.code}</Bdi>
+                        </>
+                      ) : null}
                       {balance(item)}
                     </span>
                   </li>

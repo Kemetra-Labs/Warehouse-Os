@@ -82,6 +82,13 @@ test('receiving: the open line comes back with what was typed', async ({ page })
   await page.getByTestId('undo').getByRole('button', { name: 'تراجع' }).click()
   await expect(card.locator('[data-field="invoiced"] input')).toHaveValue('7')
 
+  // Another line was opened: the offer ends, or the same goods could be counted twice.
+  await card.getByRole('button', { name: 'امسح السطر' }).click()
+  await search.fill(`مسمار ${WORD}`)
+  await page.getByRole('option', { name: '4.5x40' }).click()
+  await expect(card).toBeVisible()
+  await expect(page.getByTestId('undo')).toHaveCount(0)
+
   // Left alone, the offer goes away by itself.
   await card.getByRole('button', { name: 'امسح السطر' }).click()
   await expect(page.getByTestId('undo')).toBeVisible()

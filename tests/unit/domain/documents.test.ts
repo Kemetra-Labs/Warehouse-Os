@@ -9,7 +9,7 @@ const receipt = {
   postedAt: at(1_000),
   deliveryNo: '19808953',
   invoiceNo: 'INV-77',
-  supplier: 'المركز الدولي',
+  supplier: 'المركز الدولي للمسامير',
   lines: [1, 2],
 }
 const batch = {
@@ -35,6 +35,7 @@ describe('the documents of the store', () => {
     ['the representative', 'محمود', ['b-b2', 'b-b1']],
     ['the batch number', '11', ['b-b1']],
     ['the company', 'الدولى', ['r-r1']],
+    ['a plural in its name', 'المسامير', ['r-r1']],
     ['the delivery number, in Arabic digits', '١٩٨٠٨٩٥٣', ['r-r1']],
     ['the invoice', 'inv-77', ['r-r1']],
     ['nothing written on any', '9999', []],

@@ -47,6 +47,16 @@ test('a posted receipt is found by its number, and back returns to the search', 
   await expect(search).toHaveValue(DELIVERY)
   await expect(found).toHaveCount(1)
 
+  // Offline, a document that has no cancel still opens, and fast typing keeps every key.
+  await page.context().setOffline(true)
+  await found.click()
+  await expect(page.getByRole('heading', { level: 1 })).toContainText(DELIVERY)
+  await page.goBack()
+  await search.fill('')
+  await search.pressSequentially('1001234567')
+  await expect(search).toHaveValue('1001234567')
+  await page.context().setOffline(false)
+
   const kinds = page.getByRole('navigation', { name: 'نوع المستند' })
   await kinds.getByRole('link', { name: 'صرف' }).click()
   await expect(page.getByTestId('documents-none')).toBeVisible()

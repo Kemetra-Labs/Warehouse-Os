@@ -1,6 +1,6 @@
 import { scopeLabel } from './count'
 import { toMillis } from './dates'
-import { searchHay, searchWords } from './search'
+import { plainWord, searchHay, searchWords } from './search'
 
 interface DocBase {
   readonly id: string
@@ -107,10 +107,13 @@ export function filterDocuments(
   kind: DocumentKind | null,
   text: string,
 ): StoreDocument[] {
-  const words = searchWords(text)
+  const typed = text.split(/\s+/).filter((w) => w !== '')
   return documents.filter((d) => {
     if (kind !== null && d.kind !== kind) return false
     const hay = searchHay([d.title, d.party, ...d.numbers].join(' '))
-    return words.every((w) => hay.includes(w))
+    // As typed, or the way item search reads it: a company may be named "المسامير".
+    return typed.every(
+      (w) => hay.includes(plainWord(w)) || searchWords(w).every((s) => hay.includes(s)),
+    )
   })
 }

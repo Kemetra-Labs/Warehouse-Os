@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { countOf } from '../../domain/arabicCount'
-import { addLine, isBlankDraft, patchLine, removeLine, restoreLine } from '../../domain/receiptEdit'
+import { isBlankDraft, patchLine, removeLine, restoreLine } from '../../domain/receiptEdit'
 import { itemLabel } from '../../domain/itemLabel'
 import type { ExistingReceipt, ReceiptDraft } from '../../domain/receipt'
 import type { Item, ReceiptLine } from '../../domain/types'
@@ -43,6 +43,9 @@ interface Removed {
   readonly line: ReceiptLine
   /** It was the line being filled in, not one of the receipt's lines. */
   readonly wasOpen: boolean
+  /** The open line at that moment: the offer ends when another is opened, or the same goods could
+      be counted twice. */
+  readonly pendingKey: number
   readonly key: number
 }
 
@@ -95,14 +98,18 @@ export function Receive(props: ReceiveProps) {
     line.itemCode === null ? null : (byCode.get(line.itemCode) ?? null)
   const { pending } = flow
   const offerUndo = (line: ReceiptLine, wasOpen: boolean): void =>
-    setRemoved((last) => ({ line, wasOpen, key: (last?.key ?? 0) + 1 }))
+    setRemoved((last) => ({
+      line,
+      wasOpen,
+      pendingKey: flow.pendingKey,
+      key: (last?.key ?? 0) + 1,
+    }))
   const undo = ({ line, wasOpen }: Removed): void => {
     setRemoved(null)
-    if (!wasOpen) return onChange(restoreLine(draft, line))
-    // Another line was opened since: this one goes back among the receipt's lines.
-    if (pending) return onChange(addLine(draft, line))
-    flow.reopen(line)
+    if (wasOpen) flow.reopen(line)
+    else onChange(restoreLine(draft, line))
   }
+  const offered = removed?.pendingKey === flow.pendingKey ? removed : null
   // A new open line comes into view under the docked bar: its count is what the hand needs next,
   // wherever the list was scrolled to.
   const openLine = useRef<HTMLDivElement>(null)
@@ -272,11 +279,11 @@ export function Receive(props: ReceiveProps) {
         </div>
 
         <footer className={styles.footer}>
-          {removed ? (
+          {offered ? (
             <UndoBar
-              key={removed.key}
-              text={`اتمسح: ${itemNameOf(itemOf(removed.line))}`}
-              onUndo={() => undo(removed)}
+              key={offered.key}
+              text={`اتمسح: ${itemNameOf(itemOf(offered.line))}`}
+              onUndo={() => undo(offered)}
               onClose={() => setRemoved(null)}
             />
           ) : null}

@@ -166,8 +166,11 @@ const foldSizes = (text: string): string =>
  * A typed word without its article: "الكعبرة" and "للكعبرة" both look for "كعبره". Short words
  * keep their letters, so "الم" does not become "م".
  */
+const withoutArticle = (word: string): string => word.replace(/^(وال|بال|لل|ال)(?=\S{3})/, '')
+
+/** The same, and in the singular the item names are written in. */
 function stem(word: string): string {
-  const bare = word.replace(/^(وال|بال|لل|ال)(?=\S{3})/, '')
+  const bare = withoutArticle(word)
   return SINGULARS[bare] ?? bare
 }
 
@@ -182,6 +185,9 @@ export function searchWords(query: string): string[] {
 
 /** An item's text as search reads it. */
 export const searchHay = (text: string): string => foldSizes(normalizeArabic(normalizeDigits(text)))
+
+/** One typed word, folded and without its article, for text that is not an item's name. */
+export const plainWord = (word: string): string => withoutArticle(searchHay(word))
 
 /** Search over the names and the size. Every word must match; all matches are returned. */
 export function searchItems<

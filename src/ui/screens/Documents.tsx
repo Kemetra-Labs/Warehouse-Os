@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { Link, useLocation, useSearchParams } from 'react-router'
 import { useData, type DataStatus } from '../../data/DataProvider'
 import { countOf } from '../../domain/arabicCount'
 import {
@@ -124,37 +124,51 @@ export function DocumentsView({ status, documents, kind, text, onText }: Documen
   )
 }
 
+/** Marks the addresses written by typing in the field. */
+const TYPED = 'typed'
+
 const KINDS: ReadonlySet<string> = new Set<DocumentKind>(['receipt', 'issue', 'count'])
 
 /**
  * The screen (`/documents`). The kind and the search live in the address (`?kind=issue&q=1001`),
- * so coming back from a document lands on the same list.
+ * so coming back from a document lands on the same list. The field keeps its own copy of the text:
+ * the router applies an address late, and a field drawn from it would drop fast typing.
  */
 export default function Documents() {
   const { status, receipts, issueBatches, counts } = useData()
   const [params, setParams] = useSearchParams()
+  const { key, state } = useLocation()
   const documents = useMemo(
     () => allDocuments(receipts, issueBatches, counts),
     [receipts, issueBatches, counts],
   )
   const kind = params.get('kind') ?? ''
+  const q = params.get('q') ?? ''
+  const [text, setText] = useState(q)
+  // An address that did not come from typing here (a link, back) sets the field.
+  const [shownKey, setShownKey] = useState(key)
+  if (shownKey !== key) {
+    setShownKey(key)
+    if (state !== TYPED) setText(q)
+  }
   return (
     <DocumentsView
       status={status}
       documents={documents}
       kind={KINDS.has(kind) ? (kind as DocumentKind) : null}
-      text={params.get('q') ?? ''}
-      onText={(q) =>
+      text={text}
+      onText={(typed) => {
+        setText(typed)
         setParams(
           (current) => {
             const next = new URLSearchParams(current)
-            if (q === '') next.delete('q')
-            else next.set('q', q)
+            if (typed === '') next.delete('q')
+            else next.set('q', typed)
             return next
           },
-          { replace: true },
+          { replace: true, state: TYPED },
         )
-      }
+      }}
     />
   )
 }

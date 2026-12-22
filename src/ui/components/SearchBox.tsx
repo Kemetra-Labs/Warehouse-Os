@@ -1,6 +1,7 @@
 import {
   useId,
   useMemo,
+  useRef,
   useState,
   type FocusEvent,
   type FormEvent,
@@ -76,6 +77,7 @@ export function SearchBox({
   const listId = useId()
   const hint = hintFor(value)
   const suggesting = suggestFrom !== undefined && onPickItem !== undefined
+  const input = useRef<HTMLInputElement>(null)
   const [showAll, setShowAll] = useState(false)
   const found = useMemo(
     () => (suggestFrom ? groupByName(suggestItems(suggestFrom, value, suggestFrom.length)) : []),
@@ -156,6 +158,7 @@ export function SearchBox({
   return (
     <form className={styles.form} role="search" onSubmit={submit} onBlur={leave}>
       <input
+        ref={input}
         className={styles.input}
         type="search"
         inputMode="search"
@@ -177,7 +180,11 @@ export function SearchBox({
           id={listId}
           groups={groups}
           total={total}
-          onShowAll={() => setShowAll(true)}
+          onShowAll={() => {
+            setShowAll(true)
+            // The button goes away: from the keyboard, the focus would go with it.
+            input.current?.focus()
+          }}
           activeIndex={activeIndex}
           onPick={pick}
           balanceOf={balanceOf}
