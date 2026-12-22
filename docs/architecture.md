@@ -45,6 +45,29 @@ comes back, pending entries are checked and sent again.
   Balances are per item.
 - Batch and expiry are recorded at receiving only. An expired batch is flagged, never blocked.
 
+- An issue names no batch, so what is left of a batch is not known. The item card lists batches as
+  received, and an expiry alert says "at most": the smaller of what was received and the balance.
+
+## Reports
+
+`src/domain/reports.ts`, all derived from the ledger:
+
+- **Monthly statement.** Opening is every effect before the 1st, plus the workbook's opening rows.
+  A cancel takes back the column of its original when both fall in the month; the cancel of an older
+  document has its own column. Prices are those of the month's end. Movements posted after the month
+  ended are counted on screen, since a printed copy would lack them.
+- **Reorder list.** Demand is what was asked for: a substitute's pieces count for the item that was
+  missing. Suggested = max(reorder point, monthly demand × cover) − balance.
+- **Expiry.** Batches past their date, or within 90 or 180 days, of items with a balance.
+
+## Loading and losing nothing
+
+- An empty snapshot from the cache alone is not an answer: the shell shows a loading screen until
+  the server is heard, never an empty store.
+- The open receiving line is saved with its draft and comes back open (`splitOpenLine`).
+- Rows of a document still in the outbox are held back from the Excel rows, and a backup taken then
+  does not reset the reminder.
+
 ## Backup
 
 The backup workbook has three readable sheets and a `بيانات الاستعادة` sheet holding every

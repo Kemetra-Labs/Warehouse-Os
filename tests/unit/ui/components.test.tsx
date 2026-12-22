@@ -327,7 +327,26 @@ describe('BottomSheet', () => {
     act(() => input?.focus())
     const event = press(input, 'Tab')
     expect(event.defaultPrevented).toBe(true)
+    // Round to the first control, the ✕, and back: never out to the page behind.
+    const close = host.querySelector('button[aria-label="اقفل"]')
+    expect(document.activeElement).toBe(close)
+    act(() => {
+      close?.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true }),
+      )
+    })
     expect(document.activeElement).toBe(input)
+  })
+
+  it('the ✕ closes the sheet', () => {
+    const onClose = vi.fn()
+    render(
+      <BottomSheet open title="سبب" onClose={onClose}>
+        x
+      </BottomSheet>,
+    )
+    act(() => host.querySelector<HTMLButtonElement>('button[aria-label="اقفل"]')?.click())
+    expect(onClose).toHaveBeenCalledTimes(1)
   })
 
   it('renders nothing when closed', () => {

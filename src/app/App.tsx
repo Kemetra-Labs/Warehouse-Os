@@ -11,13 +11,13 @@ import { AppRoutes } from './routes'
 import { UpdatePrompt } from './UpdatePrompt'
 
 function DataGate() {
-  const { status, error } = useData()
+  const { status, error, stale } = useData()
   const { signOut } = useAuth()
   if (status === 'denied') return <AccessDenied onSignOut={signOut} />
   if (status === 'error') {
     return <StatusScreen alert title="تعذّر تحميل البيانات" message={error?.message ?? ''} />
   }
-  return <AppRoutes />
+  return <AppRoutes loading={status === 'loading'} stale={stale} />
 }
 
 function AuthGate() {

@@ -5,6 +5,7 @@ import {
   loadPendingLedger,
   savePendingLedger,
 } from '../../data/pendingLedgerExport'
+import { useOutboxEntries } from '../../data/useOutboxEntries'
 import { markLedgerExported } from '../../data/repos/settings'
 import { formatDay } from '../../domain/fieldInput'
 import { ledgerPasteSteps, planLedgerExport } from '../../excel/ledgerPlan'
@@ -28,7 +29,19 @@ export interface ExportLedgerProps {
 
 /** FR-061: new movements as rows to paste into a copy of the workbook, then "تم اللصق". */
 export function ExportLedger({ primary = false }: ExportLedgerProps) {
-  const { movements, items, settings } = useData()
+  const { movements: all, items, settings, stored, outbox } = useData()
+  const { entries: unsent } = useOutboxEntries(outbox)
+  // A document the server has not taken yet could still be refused: its rows wait, so the
+  // workbook never holds a movement the ledger does not.
+  const movements = useMemo(() => {
+    const waiting = new Set(unsent.map((e) => e.id))
+    if (waiting.size === 0) return all
+    const held = new Set(
+      stored.entries.filter((e) => waiting.has(e.id)).flatMap((e) => e.movements.map((m) => m.id)),
+    )
+    return all.filter((m) => !held.has(m.id))
+  }, [all, stored, unsent])
+  const heldBack = all.length - movements.length
   // Kept on the device: the phone downloads, the PC pastes, and the tab may be gone in between.
   const [downloaded, setDownloaded] = useState<Downloaded | null>(() => {
     const ids = loadPendingLedger(settings.lastLedgerExportedIds)
@@ -95,6 +108,11 @@ export function ExportLedger({ primary = false }: ExportLedgerProps) {
           </>
         )}
       </p>
+      {heldBack > 0 ? (
+        <p className={styles.note} data-testid="ledger-held">
+          {heldBack} حركة لسه مستنية النت، هتظهر هنا بعد ما تتبعت.
+        </p>
+      ) : null}
       {plan.capacity.warning ? (
         <p className={styles.warning} role="alert" data-testid="ledger-capacity">
           {plan.capacity.warning}

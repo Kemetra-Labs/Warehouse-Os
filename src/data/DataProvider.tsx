@@ -24,6 +24,10 @@ export type DataStatus = 'loading' | 'ready' | 'denied' | 'error'
 export interface DataValue {
   readonly status: DataStatus
   readonly error: DataError | null
+  /** True when a listener stopped after the data had loaded: what is shown no longer updates. */
+  readonly stale: boolean
+  /** True once the server itself (not only this device's cache) has answered for every collection. */
+  readonly serverConfirmed: boolean
   /** Items with `priceMinor` as the price in use (derived from the ledger). */
   readonly items: readonly Item[]
   readonly movements: readonly MovementRow[]
@@ -61,6 +65,15 @@ interface Loaded {
   settings: boolean
 }
 
+const NONE_LOADED: Loaded = { items: false, entries: false, drafts: false, settings: false }
+
+/**
+ * Whether a snapshot is an answer. An empty one from the cache alone is not: the cache of a new
+ * device is empty before the server is heard, and a store shown empty would look real.
+ */
+export const isAnswer = (rows: readonly unknown[], fromCache: boolean): boolean =>
+  rows.length > 0 || !fromCache
+
 type InvalidBy = Readonly<Record<string, readonly InvalidDoc[]>>
 
 /**
@@ -73,17 +86,16 @@ export function DataProvider({ children }: { readonly children: ReactNode }) {
   const [entries, setEntries] = useState<readonly StoredEntry[]>([])
   const [drafts, setDrafts] = useState<readonly StoredDraft[]>([])
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS)
-  const [loaded, setLoaded] = useState<Loaded>({
-    items: false,
-    entries: false,
-    drafts: false,
-    settings: false,
-  })
+  const [loaded, setLoaded] = useState<Loaded>(NONE_LOADED)
+  const [confirmed, setConfirmed] = useState<Loaded>(NONE_LOADED)
   const [error, setError] = useState<DataError | null>(null)
   const [invalidBy, setInvalidBy] = useState<InvalidBy>({})
 
   useEffect(() => {
-    const mark = (key: keyof Loaded): void => setLoaded((l) => (l[key] ? l : { ...l, [key]: true }))
+    const mark = (key: keyof Loaded, fromCache: boolean): void => {
+      setLoaded((l) => (l[key] ? l : { ...l, [key]: true }))
+      if (!fromCache) setConfirmed((c) => (c[key] ? c : { ...c, [key]: true }))
+    }
     const fail = (e: DataError): void => setError((prev) => (prev?.kind === 'denied' ? prev : e))
     const invalid =
       (key: string) =>
@@ -97,7 +109,7 @@ export function DataProvider({ children }: { readonly children: ReactNode }) {
           onData: (rows, meta) => {
             setRawItems(rows)
             syncStore.reportPending('items', meta.pendingCount)
-            mark('items')
+            if (isAnswer(rows, meta.fromCache)) mark('items', meta.fromCache)
           },
           onError: fail,
         },
@@ -108,7 +120,7 @@ export function DataProvider({ children }: { readonly children: ReactNode }) {
           onData: (rows, meta) => {
             setEntries(rows)
             syncStore.reportPending('entries', meta.pendingCount)
-            mark('entries')
+            if (isAnswer(rows, meta.fromCache)) mark('entries', meta.fromCache)
           },
           onError: fail,
         },
@@ -119,7 +131,7 @@ export function DataProvider({ children }: { readonly children: ReactNode }) {
           onData: (rows, meta) => {
             setDrafts(rows)
             syncStore.reportPending('drafts', meta.pendingCount)
-            mark('drafts')
+            mark('drafts', meta.fromCache)
           },
           onError: fail,
         },
@@ -129,12 +141,18 @@ export function DataProvider({ children }: { readonly children: ReactNode }) {
         onData: (s, meta) => {
           setSettings(s)
           syncStore.reportPending('settings', meta.pendingCount)
-          mark('settings')
+          mark('settings', meta.fromCache)
         },
         onError: fail,
       }),
     ]
     return () => offs.forEach((off) => off())
+  }, [])
+
+  useEffect(() => {
+    // Documents waiting for the network live only on this device: ask the browser never to clear
+    // them to save space. A refusal changes nothing.
+    void navigator.storage?.persist?.().catch(() => undefined)
   }, [])
 
   const invalidDocs = useMemo(() => Object.values(invalidBy).flat(), [invalidBy])
@@ -180,16 +198,15 @@ export function DataProvider({ children }: { readonly children: ReactNode }) {
 
   const value = useMemo<DataValue>(() => {
     const ready = loaded.items && loaded.entries && loaded.settings
-    const status: DataStatus = error
-      ? error.kind === 'denied'
-        ? 'denied'
-        : 'error'
-      : ready
-        ? 'ready'
-        : 'loading'
+    // A listener that stops after the data has loaded does not take the screens (or the unsent
+    // documents) away: they stay, with a note that they no longer update.
+    const status: DataStatus =
+      error?.kind === 'denied' ? 'denied' : ready ? 'ready' : error ? 'error' : 'loading'
     return {
       status,
       error,
+      stale: error !== null && ready,
+      serverConfirmed: Object.values(confirmed).every(Boolean),
       items: projection.items,
       movements: projection.movements,
       settings,
@@ -200,7 +217,7 @@ export function DataProvider({ children }: { readonly children: ReactNode }) {
       stored,
       outbox,
     }
-  }, [loaded, error, projection, settings, invalidDocs, stored, outbox])
+  }, [loaded, confirmed, error, projection, settings, invalidDocs, stored, outbox])
 
   return <DataContext.Provider value={value}>{children}</DataContext.Provider>
 }

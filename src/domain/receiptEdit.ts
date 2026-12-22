@@ -111,6 +111,20 @@ export function joinPending(draft: ReceiptDraft, pending: ReceiptLine): ReceiptD
   return joinProblem(pending) === null ? addLine(draft, pending) : null
 }
 
+/**
+ * A saved receipt whose last line was still being filled in: the receipt without it, and the line,
+ * so counting goes on where it stopped. An unfinished line is saved with the draft (nothing typed
+ * is ever lost), and `validateForPost` refuses to post it until it is finished.
+ */
+export function splitOpenLine(draft: ReceiptDraft): {
+  readonly draft: ReceiptDraft
+  readonly open: ReceiptLine | null
+} {
+  const last = draft.lines[draft.lines.length - 1]
+  if (!last || joinProblem(last) === null) return { draft, open: null }
+  return { draft: { ...draft, lines: draft.lines.slice(0, -1) }, open: last }
+}
+
 /** Counted minus invoiced: negative is short, positive is over. */
 export function lineDiff(line: ReceiptLine): number {
   return line.countedQty - line.invoicedQty

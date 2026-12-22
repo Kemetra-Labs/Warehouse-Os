@@ -4,7 +4,7 @@ import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { ItemRow } from '../../../src/data/deriveLedger'
 import { buildHistory, type HistoryMovement } from '../../../src/domain/itemHistory'
-import { batchBalances } from '../../../src/domain/ledger'
+import { receivedBatches } from '../../../src/domain/reports'
 import { MOVEMENT_TYPES } from '../../../src/domain/types'
 import { ItemCardView } from '../../../src/ui/screens/ItemCard'
 import { item } from '../../helpers/receiptFixtures'
@@ -116,7 +116,7 @@ function show(over: Partial<ItemRow> = {}, today = '2026-10-12'): void {
   render(
     <ItemCardView
       row={{ ...ROW, ...over }}
-      batches={batchBalances(MOVEMENTS, 'SCR-01')}
+      batches={receivedBatches(MOVEMENTS)}
       history={buildHistory(MOVEMENTS, 'SCR-01', millisOf)}
       today={today}
     />,
@@ -167,18 +167,19 @@ describe('ItemCardView: master data, balance and status', () => {
 })
 
 describe('ItemCardView: batches', () => {
-  it('lists each batch with its expiry and balance', () => {
+  it('lists each batch with its expiry and what was received, never a balance', () => {
     show()
-    const list = host.querySelector('[aria-label="التشغيلات"]')
+    const list = host.querySelector('[aria-label="تشغيلات مستلمة"]')
     expect(list?.textContent).toContain('B1')
     expect(list?.textContent).toContain('03/2027')
-    expect(list?.textContent).toContain('18')
+    expect(list?.textContent).toContain('اتستلم')
+    expect(list?.textContent).not.toContain('الرصيد')
     expect(list?.textContent).not.toContain('منتهية')
   })
 
   it('words an expired batch as expired', () => {
     show({}, '2027-04-01')
-    expect(host.querySelector('[aria-label="التشغيلات"]')?.textContent).toContain('منتهية')
+    expect(host.querySelector('[aria-label="تشغيلات مستلمة"]')?.textContent).toContain('منتهية')
   })
 })
 

@@ -126,7 +126,15 @@ export function classify(input: string): SearchClass {
     return { kind: 'gtin', gtin: normalizeGtin(s), expiry: null, batchNo: null }
   }
   if (/^\d{1,4}$/.test(s)) return { kind: 'page', page: Number(s) }
-  if (/^[A-Za-z]{3}-\d{2,3}$/.test(s)) return { kind: 'code', code: s.toUpperCase() }
+  // "NAL-04", and as it is typed in a hurry: "nal4", "NAL 4", "nal-4".
+  const code = /^([A-Za-z]{3})[\s-]?(\d{1,3})$/.exec(s)
+  // No item is number 0, so "nal-0" is a code still being typed.
+  if (code && Number(code[2]) > 0) {
+    return {
+      kind: 'code',
+      code: `${(code[1] ?? '').toUpperCase()}-${(code[2] ?? '').padStart(2, '0')}`,
+    }
+  }
   return { kind: 'name', query: s }
 }
 
@@ -140,14 +148,49 @@ export function normalizeArabic(input: string): string {
     .toLowerCase()
 }
 
+/** The plural words the storekeeper says, as the workbook writes them (one piece per item). */
+const SINGULARS: Readonly<Record<string, string>> = {
+  شرائح: 'شريح',
+  شرايح: 'شريح',
+  مسامير: 'مسمار',
+  مثبتات: 'مثبت',
+  اسلاك: 'سلك',
+  دبابيس: 'دبوس',
+}
+
+/** One way to write a size: `4,5` is `4.5`, and `×`, `*` or `x` between numbers is one sign. */
+const foldSizes = (text: string): string =>
+  text.replace(/(\d),(?=\d)/g, '$1.').replace(/(\d)\s*[x×*]\s*(?=\d)/g, '$1x')
+
+/**
+ * A typed word without its article: "الكعبرة" and "للكعبرة" both look for "كعبره". Short words
+ * keep their letters, so "الم" does not become "م".
+ */
+function stem(word: string): string {
+  const bare = word.replace(/^(وال|بال|لل|ال)(?=\S{3})/, '')
+  return SINGULARS[bare] ?? bare
+}
+
+/** The words of a search, folded the way the item names are. A size is searched number by number. */
+export function searchWords(query: string): string[] {
+  return foldSizes(normalizeArabic(normalizeDigits(query)))
+    .split(/\s+/)
+    .flatMap((w) => (/^\d[\d.]*(x\d[\d.]*)+$/.test(w) ? w.split('x') : [w]))
+    .filter((w) => w !== '' && !/^[x×*]$/.test(w))
+    .map(stem)
+}
+
+/** An item's text as search reads it. */
+export const searchHay = (text: string): string => foldSizes(normalizeArabic(normalizeDigits(text)))
+
 /** Name search over nameAr + nameEn. Every word must match; all matches are returned. */
 export function searchItems<
   T extends { readonly nameAr: string; readonly nameEn?: string | undefined },
 >(items: readonly T[], query: string): T[] {
-  const words = normalizeArabic(normalizeDigits(query)).split(/\s+/).filter(Boolean)
+  const words = searchWords(query)
   if (words.length === 0) return []
   return items.filter((item) => {
-    const hay = normalizeArabic(normalizeDigits(`${item.nameAr} ${item.nameEn ?? ''}`))
+    const hay = searchHay(`${item.nameAr} ${item.nameEn ?? ''}`)
     return words.every((w) => hay.includes(w))
   })
 }
@@ -195,8 +238,9 @@ export const SUGGESTION_LIMIT = 6
 
 /**
  * Items to suggest while the user types, with the same matching as Enter (`classify` +
- * `resolve`). A text that reads as a name also matches a part of an item code ("nal-0"), so
- * a half-typed code still finds its items; exact matches come first. Empty input gives none.
+ * `resolve`). A text that reads as a name or a code also matches a part of an item code
+ * ("nal-0", "nal1"), so a half-typed code still finds its items; exact matches come first.
+ * Empty input gives none.
  */
 export function suggestItems<
   T extends Identifiable & {
@@ -209,9 +253,12 @@ export function suggestItems<
   if (query === '' || limit <= 0) return []
   const cls = classify(query)
   const matched = resolve(items, cls)
-  const needle = query.toLowerCase()
+  // "nal1" and "nal 1" are looked for the way codes are written: "nal-1".
+  const needle = query.toLowerCase().replace(/^([a-z]{3})\s?(?=\d)/, '$1-')
   const byPartialCode =
-    cls.kind === 'name' ? items.filter((i) => i.code.toLowerCase().includes(needle)) : []
+    cls.kind === 'name' || cls.kind === 'code'
+      ? items.filter((i) => i.code.toLowerCase().includes(needle))
+      : []
   const extra = byPartialCode.filter((i) => !matched.includes(i))
   return [...matched, ...extra].slice(0, limit)
 }

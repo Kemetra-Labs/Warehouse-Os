@@ -125,6 +125,8 @@ function entryOp(entry: BackupEntry, ctx: RestoreContext): PlannedOp {
   }
 }
 
+/** Each draft write makes the rules look up its entry, and one batch may look up 20 at most. */
+const DRAFTS_PER_BATCH = 10
 /**
  * Pure planner. What the database already holds is skipped, never rewritten: items may have been
  * edited since the backup, and entries are create-only. A draft whose document was posted (in the
@@ -150,7 +152,7 @@ export function planRestore(input: RestoreInput): RestorePlan {
       ...chunk(itemOps, MAX_BATCH_OPS),
       ...chunk(plain, ENTRIES_PER_BATCH),
       ...chunk(cancels, ENTRIES_PER_BATCH),
-      ...chunk(draftOps, MAX_BATCH_OPS),
+      ...chunk(draftOps, DRAFTS_PER_BATCH),
     ],
     itemsToWrite: itemOps.length,
     entriesToWrite: plain.length + cancels.length,

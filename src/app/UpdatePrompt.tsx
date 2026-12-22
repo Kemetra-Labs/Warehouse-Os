@@ -1,4 +1,5 @@
 import { useRegisterSW } from 'virtual:pwa-register/react'
+import { useState } from 'react'
 import { UpdateSnackbar } from './UpdateSnackbar'
 
 /**
@@ -11,6 +12,14 @@ export function UpdatePrompt() {
     updateServiceWorker,
   } = useRegisterSW()
 
-  if (!needRefresh) return null
-  return <UpdateSnackbar onReload={() => void updateServiceWorker(true)} />
+  // "بعدين" puts it away until the app is opened again: a waiting version loads then by itself.
+  const [later, setLater] = useState(false)
+
+  if (!needRefresh || later) return null
+  return (
+    <UpdateSnackbar
+      onReload={() => void updateServiceWorker(true)}
+      onLater={() => setLater(true)}
+    />
+  )
 }

@@ -6,12 +6,18 @@ import {
   categoriesOf,
   filterCounts,
   filterItems,
+  nextSort,
+  parseSort,
+  sortRows,
+  sortText,
   type ItemListFilter,
   type ListQuery,
 } from '../../domain/items'
 import { ItemRow } from '../components/ItemRow'
 import { SearchBox } from '../components/SearchBox'
 import styles from './Items.module.css'
+import { ItemsTable } from './ItemsTable'
+import { useWide } from './movements/useWide'
 
 const FILTERS: readonly { readonly id: ItemListFilter; readonly label: string }[] = [
   { id: 'all', label: 'الكل' },
@@ -36,9 +42,14 @@ export interface ItemsViewProps {
   readonly onOpen: (itemCode: string) => void
 }
 
-/** The items list: search, the status filters, a category, then one row per item (US4). */
+/**
+ * The items list: search, the status filters, a category, then one row per item (US4). On a
+ * laptop the rows are a table whose headings sort.
+ */
 export function ItemsView({ rows, query, onQueryChange, onOpen }: ItemsViewProps) {
-  const shown = useMemo(() => filterItems(rows, query), [rows, query])
+  const wide = useWide()
+  const sort = wide ? (query.sort ?? null) : null
+  const shown = useMemo(() => sortRows(filterItems(rows, query), sort), [rows, query, sort])
   const counts = useMemo(() => filterCounts(rows), [rows])
   const categories = useMemo(() => categoriesOf(rows.map((r) => r.item)), [rows])
 
@@ -51,13 +62,21 @@ export function ItemsView({ rows, query, onQueryChange, onOpen }: ItemsViewProps
         <p className={styles.count} aria-live="polite">
           {rows.length === 0 ? null : `${shown.length} صنف`}
         </p>
+        <Link to="/items/new" className={styles.add}>
+          <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+            <path d="M8 3v10M3 8h10" />
+          </svg>
+          إضافة صنف
+        </Link>
       </header>
 
-      <SearchBox
-        initialValue={query.text}
-        onTextChange={(text) => onQueryChange({ ...query, text })}
-        onResolve={() => undefined}
-      />
+      <div className={styles.search}>
+        <SearchBox
+          initialValue={query.text}
+          onTextChange={(text) => onQueryChange({ ...query, text })}
+          onResolve={() => undefined}
+        />
+      </div>
 
       <div className={styles.chips} role="group" aria-label="فلتر الأصناف">
         {FILTERS.map((f) => (
@@ -96,22 +115,27 @@ export function ItemsView({ rows, query, onQueryChange, onOpen }: ItemsViewProps
         </p>
       ) : null}
 
-      <ul className={styles.list} aria-label="الأصناف">
-        {shown.map((r) => (
-          <li key={r.item.code}>
-            <ItemRow row={r} onOpen={onOpen} />
-          </li>
-        ))}
-      </ul>
+      {wide && shown.length > 0 ? (
+        <ItemsTable
+          rows={shown}
+          caption="الأصناف"
+          onOpen={onOpen}
+          sort={sort}
+          onSort={(key) => onQueryChange({ ...query, sort: nextSort(sort, key) })}
+        />
+      ) : null}
+      {wide ? null : (
+        <ul className={styles.list} aria-label="الأصناف">
+          {shown.map((r) => (
+            <li key={r.item.code}>
+              <ItemRow row={r} onOpen={onOpen} />
+            </li>
+          ))}
+        </ul>
+      )}
       {rows.length > 0 && shown.length === 0 ? (
         <p className={styles.note}>مفيش أصناف بالشروط دي.</p>
       ) : null}
-
-      <div className={styles.actions}>
-        <Link to="/items/new" className={styles.add}>
-          إضافة صنف
-        </Link>
-      </div>
     </section>
   )
 }
@@ -122,6 +146,7 @@ function queryFrom(params: URLSearchParams): ListQuery {
     filter: FILTER_IDS.has(filter) ? (filter as ItemListFilter) : 'all',
     category: params.get('cat'),
     text: params.get('q') ?? '',
+    sort: parseSort(params.get('sort')),
   }
 }
 
@@ -130,6 +155,7 @@ function paramsFrom(query: ListQuery): Record<string, string> {
     ...(query.filter === 'all' ? {} : { filter: query.filter }),
     ...(query.category === null ? {} : { cat: query.category }),
     ...(query.text === '' ? {} : { q: query.text }),
+    ...(query.sort ? { sort: sortText(query.sort) } : {}),
   }
 }
 

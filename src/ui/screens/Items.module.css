@@ -2,14 +2,11 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
-  /* Room for the fixed add button under the last row. */
-  padding-block-end: calc(var(--tap-main) + var(--space-5));
 }
 
 .head {
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
+  align-items: center;
   gap: var(--space-3);
 }
 
@@ -21,6 +18,7 @@
 }
 
 .count {
+  flex: 1;
   margin: 0;
   color: var(--muted);
   font-size: var(--text-sm);
@@ -127,32 +125,83 @@
   list-style: none;
 }
 
-/* The one primary: add an item, reversed, in the thumb zone above the navigation. */
-.actions {
-  position: fixed;
-  inset-inline: var(--bar-inset);
-  inset-block-end: calc(var(--nav-height) + env(safe-area-inset-bottom));
-  z-index: 5;
-  display: grid;
-  padding: var(--space-3) var(--space-4);
-  background: var(--ground);
-}
-
+/* Adding an item is rare: a small button beside the title, so the list keeps the thumb zone. */
 .add {
-  display: grid;
-  place-items: center;
-  min-block-size: var(--tap-main);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-block-size: var(--tap-min);
+  padding-inline: var(--space-3) var(--space-4);
+  border: 2px solid var(--control-line);
   border-radius: var(--radius-md);
-  background: var(--bone);
-  color: var(--ground);
-  font-size: var(--text-lg);
+  color: var(--bone);
+  font-size: var(--text-sm);
   font-weight: 800;
   text-decoration: none;
   transition: transform var(--dur-press) linear;
 }
 
+.add svg {
+  inline-size: 16px;
+  block-size: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+}
+
 .add:active {
   transform: scale(0.97);
+}
+
+/* A laptop: the search, the filters and the category on two short lines, then the table. */
+@media (min-width: 900px) {
+  .screen {
+    grid-template-columns: minmax(0, 1fr) 260px;
+  }
+
+  .screen > * {
+    grid-column: 1 / -1;
+  }
+
+  .screen > .search {
+    grid-column: 1;
+  }
+
+  .screen > .category {
+    grid-row: 2;
+    grid-column: 2;
+    align-self: start;
+  }
+
+  .category span {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .category select {
+    min-block-size: 52px;
+  }
+
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+  }
+
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding-inline: var(--space-4);
+    font-size: var(--text-sm);
+  }
+
+  .chip b {
+    font-size: var(--text-lg);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

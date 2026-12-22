@@ -25,15 +25,35 @@ const Movements = lazy(() =>
   import('../ui/screens/Movements').then((m) => ({ default: m.Movements })),
 )
 
+// Lazy: the office reports, each opened a few times a month.
+const Monthly = lazy(() => import('../ui/screens/reports/Monthly'))
+const Reorder = lazy(() => import('../ui/screens/reports/Reorder'))
+const Expiry = lazy(() => import('../ui/screens/reports/Expiry'))
+const ItemCards = lazy(() => import('../ui/screens/reports/ItemCards'))
+
+const REPORTS = [
+  { path: 'reports/monthly', Screen: Monthly },
+  { path: 'reports/reorder', Screen: Reorder },
+  { path: 'reports/expiry', Screen: Expiry },
+  { path: 'reports/cards', Screen: ItemCards },
+]
+
 /** A lazy screen behind the loading skeleton. */
 function Loading({ children }: { readonly children: ReactNode }) {
   return <Suspense fallback={<RouteSkeleton />}>{children}</Suspense>
 }
 
-export function AppRoutes() {
+export interface AppRoutesProps {
+  /** The data has not arrived yet: the shell shows the shape of a screen, never an empty store. */
+  readonly loading?: boolean
+  /** Live updates stopped after loading. */
+  readonly stale?: boolean
+}
+
+export function AppRoutes({ loading = false, stale = false }: AppRoutesProps) {
   return (
     <Routes>
-      <Route element={<Shell />}>
+      <Route element={<Shell loading={loading} stale={stale} />}>
         <Route index element={<Home />} />
         {/* Not lazy: the items, the card and the form must open offline without a new chunk. */}
         <Route path="items" element={<Items />} />
@@ -51,8 +71,19 @@ export function AppRoutes() {
             </Loading>
           }
         />
-        {/* The old placeholder address now lands on the exports screen. */}
-        <Route path="reports" element={<Navigate to="/exports" replace />} />
+        {/* The reports are listed on the More screen. */}
+        <Route path="reports" element={<Navigate to="/more" replace />} />
+        {REPORTS.map(({ path, Screen }) => (
+          <Route
+            key={path}
+            path={path}
+            element={
+              <Loading>
+                <Screen />
+              </Loading>
+            }
+          />
+        ))}
         <Route
           path="exports"
           element={

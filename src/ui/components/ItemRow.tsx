@@ -14,13 +14,13 @@ export interface ItemRowProps {
 type Mark = 'out' | 'reorder' | 'ok'
 
 /** The state as a shape: a solid red square (out or below zero), a solid amber one (reorder), a hollow ring (fine). */
-function markOf(row: LedgerRow): Mark {
+export function markOf(row: LedgerRow): Mark {
   if (row.balance <= 0 || row.pendingSettlement) return 'out'
   return row.status === STATUS_LABELS.REORDER ? 'reorder' : 'ok'
 }
 
 /** Out is a red square with a cross cut into it, so it never reads as the amber square by hue alone. */
-function ItemMark({ mark }: { readonly mark: Mark }) {
+export function ItemMark({ mark }: { readonly mark: Mark }) {
   return (
     <span className={`${styles.mark} ${styles[mark]}`} aria-hidden="true">
       {mark === 'out' ? (
@@ -80,9 +80,9 @@ export function ItemRow({ row, onOpen }: ItemRowProps) {
       <span className={styles.main}>
         <span className={styles.name}>{item.nameAr}</span>
         <span className={styles.meta}>
-          ص <Bdi>{item.page}</Bdi> · <Bdi>{item.code}</Bdi> · {status}
+          ص <Bdi>{item.page}</Bdi> · <Bdi>{item.code}</Bdi> ·{' '}
+          {pendingSettlement ? <span className={styles.flag}>تسوية معلّقة</span> : status}
         </span>
-        {pendingSettlement ? <span className={styles.flag}>تسوية معلّقة</span> : null}
       </span>
       <span className={styles.balance} aria-label={`الرصيد ${balance}`}>
         <Bdi>

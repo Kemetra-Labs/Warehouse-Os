@@ -52,8 +52,30 @@
   background: var(--control-line);
 }
 
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-block-end: var(--space-2);
+}
+
+.close {
+  display: grid;
+  place-items: center;
+  flex: none;
+  inline-size: var(--tap-min);
+  block-size: var(--tap-min);
+  padding: 0;
+  border: 2px solid var(--control-line);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--bone);
+  cursor: pointer;
+}
+
 .title {
-  margin: 0 0 var(--space-2);
+  margin: 0;
   font-size: var(--text-md);
   font-weight: 800;
 }
@@ -109,6 +131,22 @@
   }
   to {
     opacity: 0;
+  }
+}
+
+/* Wide screen: a dialog in the middle of the page, not a strip across the foot of it. */
+@media screen and (min-width: 900px) {
+  .sheet {
+    inset-inline: max(var(--space-5), calc((100% - 560px) / 2));
+    inset-block: auto 50%;
+    max-block-size: 84dvh;
+    padding-block: var(--space-4);
+    border-radius: var(--radius-sheet);
+    translate: 0 50%;
+  }
+
+  .handleZone {
+    display: none;
   }
 }
 

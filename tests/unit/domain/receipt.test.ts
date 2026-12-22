@@ -91,8 +91,15 @@ describe('validateForPost', () => {
     expect(codes(draft([line({ countedQty: 12, diffReason: 'زيادة' })]))).toEqual([])
   })
 
-  it('accepts counted 0 with a reason', () => {
-    expect(codes(draft([line({ countedQty: 0, diffReason: 'لم يصل' })]))).toEqual([])
+  it('accepts counted 0 with a reason next to a line that arrived', () => {
+    const missing = line({ countedQty: 0, diffReason: 'لم يصل' })
+    expect(codes(draft([line(), missing]))).toEqual([])
+  })
+
+  it('refuses a receipt where nothing at all arrived', () => {
+    const missing = line({ countedQty: 0, diffReason: 'لم يصل' })
+    expect(codes(draft([missing]))).toEqual(['nothing-received'])
+    expect(codes(draft([missing, missing]))).toEqual(['nothing-received'])
   })
 
   it('an expired batch never blocks posting; a note is optional', () => {

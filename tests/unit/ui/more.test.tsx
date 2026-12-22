@@ -51,10 +51,14 @@ const links = (): string[][] =>
   ])
 
 describe('More', () => {
-  it('gathers exports, import, settings, unsent and a new item', async () => {
+  it('gathers the reports, exports, import, settings, unsent and a new item', async () => {
     await mount(<More />)
     expect(host.querySelector('h1')?.textContent).toBe('المزيد')
     expect(links()).toEqual([
+      ['/reports/monthly', 'كشف الحركة الشهري'],
+      ['/reports/reorder', 'كشف الطلبات'],
+      ['/reports/expiry', 'الصلاحيات'],
+      ['/reports/cards', 'كروت تعريف الأصناف'],
       ['/exports', 'التصدير والطباعة'],
       ['/import', 'الاستيراد'],
       ['/settings', 'الإعدادات'],

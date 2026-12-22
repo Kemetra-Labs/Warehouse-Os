@@ -16,6 +16,9 @@ export interface ReasonSheetProps {
   readonly onClose: () => void
 }
 
+/** The server refuses a longer reason, so the field stops there. */
+const MAX_REASON = 500
+
 interface FormProps extends Pick<
   ReasonSheetProps,
   'presets' | 'initial' | 'submitLabel' | 'onSave'
@@ -49,6 +52,7 @@ function ReasonForm({ summary, presets, initial, submitLabel = 'حفظ السب�
           type="text"
           dir="auto"
           autoComplete="off"
+          maxLength={MAX_REASON}
           value={text}
           onChange={(e) => setText(e.target.value)}
         />

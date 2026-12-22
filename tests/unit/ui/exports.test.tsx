@@ -17,6 +17,7 @@ import { issueDoc, item, mov, receiptDoc, ts } from '../../helpers/exportFixture
 
 const mocks = vi.hoisted(() => ({
   data: {} as Record<string, unknown>,
+  unsent: [] as { id: string }[],
   downloadLedgerRows: vi.fn(),
   downloadBackup: vi.fn(),
   downloadReceiptPrint: vi.fn(),
@@ -26,6 +27,9 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock('../../../src/data/DataProvider', () => ({ useData: () => mocks.data }))
+vi.mock('../../../src/data/useOutboxEntries', () => ({
+  useOutboxEntries: () => ({ entries: mocks.unsent }),
+}))
 vi.mock('../../../src/data/repos/settings', () => ({
   markLedgerExported: mocks.markLedgerExported,
   markBackupDone: mocks.markBackupDone,
@@ -42,6 +46,7 @@ let root: Root
 
 beforeEach(() => {
   localStorage.clear()
+  mocks.unsent = []
   host = document.createElement('div')
   document.body.append(host)
   root = createRoot(host)
@@ -70,6 +75,9 @@ function setData(over: Partial<DataValue> & { settings?: Settings } = {}): void 
     settings: DEFAULT_SETTINGS,
     receipts: [],
     issueBatches: [],
+    outbox: {},
+    stored: { entries: [], drafts: [] },
+    serverConfirmed: true,
     ...over,
   }
 }
@@ -174,6 +182,15 @@ describe('ExportLedger', () => {
     expect(buttonByText(host, 'تم اللصق')).toBeNull()
   })
 
+  it('holds back the rows of a document the server has not taken yet', async () => {
+    const stored = { entries: [{ id: 'e1', movements: [{ id: 'b' }] }], drafts: [] }
+    setData({ movements: fresh, stored: stored as unknown as DataValue['stored'] })
+    mocks.unsent = [{ id: 'e1' }]
+    await mount(<ExportLedger />)
+    expect(buttonByText(host, 'نزّل ملف السطور (1)')).not.toBeNull()
+    expect(testId('ledger-held')?.textContent).toContain('1')
+  })
+
   it('warns when the rows would run past row 595', async () => {
     const used = mov({ id: 'imp-r590', source: { kind: 'import', id: null, row: 590 } })
     setData({ movements: [used, ...Array.from({ length: 7 }, (_, i) => mov({ id: `n${i}` }))] })
@@ -192,6 +209,20 @@ describe('ExportBackup', () => {
     expect(mocks.downloadBackup).toHaveBeenCalledTimes(1)
     expect(mocks.markBackupDone).toHaveBeenCalledTimes(1)
     expect(testId('backup-done')).not.toBeNull()
+  })
+
+  it('gives a possibly incomplete backup, says so, and keeps the reminder', async () => {
+    for (const incomplete of ['unconfirmed', 'unsent'] as const) {
+      setData({ serverConfirmed: incomplete !== 'unconfirmed' })
+      mocks.unsent = incomplete === 'unsent' ? [{ id: 'e1' }] : []
+      await mount(<ExportBackup />)
+      click(buttonByText(host, 'نزّل نسخة احتياطية'))
+      await flush()
+      expect(host.querySelector('[role="alert"]')?.textContent).toContain('ناقصة')
+      expect(testId('backup-done')).toBeNull()
+    }
+    expect(mocks.downloadBackup).toHaveBeenCalledTimes(2)
+    expect(mocks.markBackupDone).not.toHaveBeenCalled()
   })
 
   it('does not record a backup that failed to build', async () => {

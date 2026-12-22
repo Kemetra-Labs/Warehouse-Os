@@ -1,0 +1,75 @@
+/* The quieter lists on the home screen: one flat panel, a hairline between the rows. */
+.panel {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.title {
+  margin: var(--space-2) 0 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-weight: 700;
+}
+
+.rows {
+  margin: 0;
+  padding: 0;
+  border-radius: var(--radius-md);
+  background: var(--panel);
+  list-style: none;
+}
+
+.rows > li + li {
+  border-block-start: 1px solid var(--hair);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-block-size: 52px;
+  padding: var(--space-2) 14px;
+  color: var(--bone);
+  text-decoration: none;
+}
+
+.row:hover b {
+  text-decoration: underline;
+}
+
+.row small {
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+
+.row small[data-due] {
+  color: var(--attn);
+  font-weight: 800;
+}
+
+.icon {
+  flex: none;
+  inline-size: 20px;
+  block-size: 20px;
+  fill: none;
+  stroke: var(--count-ink);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.text {
+  display: grid;
+  flex: 1;
+  min-inline-size: 0;
+}
+
+.text b {
+  font-size: var(--text-md);
+  font-weight: 700;
+}
+
+.cancelled {
+  color: var(--short-ink);
+  font-weight: 800;
+}

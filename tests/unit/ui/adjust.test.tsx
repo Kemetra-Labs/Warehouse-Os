@@ -5,7 +5,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ManualAttempt } from '../../../src/data/posting'
 import type { ItemRow } from '../../../src/data/deriveLedger'
 import type { ManualInput } from '../../../src/domain/adjust'
-import { batchBalances } from '../../../src/domain/ledger'
 import { AdjustView } from '../../../src/ui/screens/Adjust'
 import { initialForm, toManualInput } from '../../../src/ui/screens/adjustForm'
 import { buttonByText, click, flush, inputByLabel, type } from '../../helpers/dom'
@@ -41,14 +40,6 @@ const rowOf = (balance: number): ItemRow => ({
   changedSinceSeen: false,
 })
 
-// Added 4 in batch N1, issued 6 from the item (no batch). Balance is -2.
-const MOVES = [
-  { type: 'إضافة', qty: 4, itemCode: 'SCR-01', batchNo: 'N1', expiry: '2027-01' },
-  // Issues carry no batch: they draw on the item total.
-  { type: 'صرف', qty: 6, itemCode: 'SCR-01', batchNo: null, expiry: null },
-] as const
-const batches = batchBalances(MOVES, 'SCR-01')
-
 const ok: ManualAttempt = { ok: true, committed: Promise.resolve('acked') }
 
 async function mount(el: ReactElement): Promise<void> {
@@ -57,23 +48,22 @@ async function mount(el: ReactElement): Promise<void> {
 }
 
 const view = (balance: number, onSave: (i: ManualInput) => Promise<ManualAttempt>) => (
-  <AdjustView row={rowOf(balance)} batches={batches} today={TODAY} onSave={onSave} />
+  <AdjustView row={rowOf(balance)} today={TODAY} onSave={onSave} />
 )
 
 const field = (label: string) => inputByLabel(host, label)
-const select = () => host.querySelector('select') as HTMLSelectElement
 const save = (text: string) => buttonByText(host, text)
 
 describe('the adjust form state', () => {
   it('opens a pending settlement as the adjustment that clears the item total, with no batch', () => {
-    const form = initialForm(-2, batches, TODAY)
+    const form = initialForm(-2, TODAY)
     expect(form).toMatchObject({
       kind: 'adjust',
       direction: 'up',
       qtyText: '2',
       reason: 'تسوية رصيد سالب',
     })
-    const result = toManualInput(form, { itemCode: 'SCR-01', priceMinor: 1250 }, batches)
+    const result = toManualInput(form, { itemCode: 'SCR-01', priceMinor: 1250 })
     expect(result).toMatchObject({
       ok: true,
       input: { kind: 'adjust', qty: 2, batchNo: null, expiry: null },
@@ -81,38 +71,30 @@ describe('the adjust form state', () => {
   })
 
   it('opens an item with stock as an empty return', () => {
-    expect(initialForm(3, batches, TODAY)).toMatchObject({
+    expect(initialForm(3, TODAY)).toMatchObject({
       kind: 'return',
       qtyText: '',
       reason: '',
     })
   })
 
-  it('signs a decrease, and reads a new batch with its expiry', () => {
+  it('signs a decrease, and never names a batch', () => {
     const form = {
-      ...initialForm(3, batches, TODAY),
+      ...initialForm(3, TODAY),
       kind: 'adjust' as const,
       direction: 'down' as const,
       qtyText: '2',
-      batch: '__new__',
-      newBatchNo: ' Z9 ',
-      newExpiry: '03/2031',
     }
-    expect(toManualInput(form, { itemCode: 'SCR-01', priceMinor: 1 }, batches)).toMatchObject({
+    expect(toManualInput(form, { itemCode: 'SCR-01', priceMinor: 1 })).toMatchObject({
       ok: true,
-      input: { qty: -2, batchNo: 'Z9', expiry: '2031-03' },
+      input: { qty: -2, batchNo: null, expiry: null },
     })
   })
 
-  it('reports text that is not a quantity or an expiry', () => {
-    const base = { ...initialForm(3, batches, TODAY), batch: '__new__' }
+  it('reports text that is not a quantity', () => {
+    const base = initialForm(3, TODAY)
     const target = { itemCode: 'SCR-01', priceMinor: 1 }
-    expect(toManualInput({ ...base, qtyText: '1.5' }, target, batches)).toMatchObject({ ok: false })
-    expect(
-      toManualInput({ ...base, qtyText: '1', newExpiry: '13/2031' }, target, batches),
-    ).toMatchObject({
-      ok: false,
-    })
+    expect(toManualInput({ ...base, qtyText: '1.5' }, target)).toMatchObject({ ok: false })
   })
 })
 
@@ -128,7 +110,6 @@ describe('AdjustView', () => {
     const onSave = vi.fn(() => Promise.resolve(ok))
     await mount(view(-2, onSave))
     expect(field('الكمية')?.value).toBe('2')
-    expect(select().value).toBe('\u0000')
     expect(host.querySelector('[data-testid="adjust-preview"]')?.textContent).toContain(
       'الرصيد بعد الحركة 0',
     )

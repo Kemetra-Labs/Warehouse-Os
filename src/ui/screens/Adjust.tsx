@@ -9,20 +9,11 @@ import { postManualMovement } from '../../data/repos/movements'
 import { useLedger } from '../../data/useLedger'
 import { validateManual, type ManualInput, type ManualProblem } from '../../domain/adjust'
 import { cairoToday } from '../../domain/dates'
-import { formatExpiry } from '../../domain/fieldInput'
-import type { BatchBalance } from '../../domain/ledger'
 import { formatMoney } from '../../domain/money'
 import { Bdi } from '../components/Bdi'
 import { Button } from '../components/Button'
 import styles from './Adjust.module.css'
-import {
-  NEW_BATCH,
-  batchKey,
-  initialForm,
-  toManualInput,
-  type AdjustFormState,
-  type Direction,
-} from './adjustForm'
+import { initialForm, toManualInput, type AdjustFormState, type Direction } from './adjustForm'
 
 const RETURN_PRESETS = ['رجع من المندوب', 'مرتجع من المستشفى'] as const
 const ADJUST_PRESETS = ['جرد', 'تسوية رصيد سالب', 'تالف', 'فرق عدّ'] as const
@@ -32,7 +23,6 @@ const signedQty = (n: number): string => (n > 0 ? `+${n}` : String(n))
 
 interface FieldsProps {
   readonly form: AdjustFormState
-  readonly batches: readonly BatchBalance[]
   readonly today: string
   readonly onChange: (patch: Partial<AdjustFormState>) => void
 }
@@ -61,57 +51,7 @@ function Choice<T extends string>(props: {
   )
 }
 
-function batchLabel(b: BatchBalance): string {
-  const expiry = b.expiry === null ? '' : ` · صلاحية ${formatExpiry(b.expiry)}`
-  return `${b.label}${expiry} · الرصيد ${b.balance}`
-}
-
-function BatchPicker({ form, batches, onChange }: FieldsProps) {
-  return (
-    <>
-      <label className={styles.field}>
-        <span>التشغيلة</span>
-        <select value={form.batch} onChange={(e) => onChange({ batch: e.target.value })}>
-          {batches.map((b) => (
-            <option key={batchKey(b)} value={batchKey(b)}>
-              {batchLabel(b)}
-            </option>
-          ))}
-          <option value={NEW_BATCH}>تشغيلة تانية</option>
-        </select>
-      </label>
-      {form.batch === NEW_BATCH ? (
-        <div className={styles.pair}>
-          <label className={styles.field}>
-            <span>رقم التشغيلة</span>
-            <input
-              type="text"
-              dir="ltr"
-              autoComplete="off"
-              value={form.newBatchNo}
-              onChange={(e) => onChange({ newBatchNo: e.target.value })}
-            />
-          </label>
-          <label className={styles.field}>
-            <span>الصلاحية</span>
-            <input
-              type="text"
-              dir="ltr"
-              inputMode="numeric"
-              placeholder="03/2031"
-              autoComplete="off"
-              value={form.newExpiry}
-              onChange={(e) => onChange({ newExpiry: e.target.value })}
-            />
-          </label>
-        </div>
-      ) : null}
-    </>
-  )
-}
-
-function Fields(props: FieldsProps) {
-  const { form, today, onChange } = props
+function Fields({ form, today, onChange }: FieldsProps) {
   const presets = form.kind === 'return' ? RETURN_PRESETS : ADJUST_PRESETS
   return (
     <>
@@ -146,7 +86,6 @@ function Fields(props: FieldsProps) {
           onChange={(e) => onChange({ qtyText: e.target.value })}
         />
       </label>
-      <BatchPicker {...props} />
       <label className={styles.field}>
         <span>تاريخ الحركة</span>
         <input
@@ -179,7 +118,6 @@ function Fields(props: FieldsProps) {
 
 export interface AdjustViewProps {
   readonly row: ItemRow
-  readonly batches: readonly BatchBalance[]
   /** Today in Cairo, `YYYY-MM-DD`. */
   readonly today: string
   /** Queues the movement. It works offline: the answer comes as soon as the outbox holds it. */
@@ -190,14 +128,12 @@ export interface AdjustViewProps {
 function currentProblems(
   form: AdjustFormState,
   row: ItemRow,
-  batches: readonly BatchBalance[],
   today: string,
 ): { input: ManualInput | null; problems: readonly ManualProblem[] } {
-  const result = toManualInput(
-    form,
-    { itemCode: row.item.code, priceMinor: row.item.priceMinor },
-    batches,
-  )
+  const result = toManualInput(form, {
+    itemCode: row.item.code,
+    priceMinor: row.item.priceMinor,
+  })
   if (!result.ok) return { input: null, problems: result.problems }
   const problems = validateManual(result.input, today)
   return { input: problems.length === 0 ? result.input : null, problems }
@@ -216,17 +152,14 @@ function Done({ saved, code }: { readonly saved: ManualInput; readonly code: str
 }
 
 /** A return (مرتجع) or a signed adjustment (تسوية) of one item: a new movement, with a reason. */
-export function AdjustView({ row, batches, today, onSave }: AdjustViewProps) {
-  const [form, setForm] = useState(() => initialForm(row.balance, batches, today))
+export function AdjustView({ row, today, onSave }: AdjustViewProps) {
+  const [form, setForm] = useState(() => initialForm(row.balance, today))
   const [saved, setSaved] = useState<ManualInput | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const { item } = row
 
-  const { input, problems } = useMemo(
-    () => currentProblems(form, row, batches, today),
-    [form, row, batches, today],
-  )
+  const { input, problems } = useMemo(() => currentProblems(form, row, today), [form, row, today])
   const change = (patch: Partial<AdjustFormState>): void =>
     setForm((prev) => ({ ...prev, ...patch }))
 
@@ -244,7 +177,7 @@ export function AdjustView({ row, batches, today, onSave }: AdjustViewProps) {
   }
 
   return (
-    <section className={styles.screen} aria-labelledby="adjust-title">
+    <section data-column="form" className={styles.screen} aria-labelledby="adjust-title">
       <nav aria-label="تنقل">
         <Link to={`/items/${item.code}`}>كارت الصنف</Link>
       </nav>
@@ -262,7 +195,7 @@ export function AdjustView({ row, batches, today, onSave }: AdjustViewProps) {
         <Done saved={saved} code={item.code} />
       ) : (
         <>
-          <Fields form={form} batches={batches} today={today} onChange={change} />
+          <Fields form={form} today={today} onChange={change} />
           <p className={styles.preview} data-testid="adjust-preview">
             السعر <Bdi>{formatMoney(item.priceMinor)}</Bdi> ج
             {input ? (
@@ -302,11 +235,10 @@ export function Adjust() {
   const { outbox } = useData()
   const { state } = useAuth()
   const row = ledger.byCode.get(code)
-  const batches = useMemo(() => ledger.batchBalancesFor(code), [ledger, code])
 
   if (!row) {
     return (
-      <section className={styles.screen}>
+      <section data-column="form" className={styles.screen}>
         <h1 className={styles.title}>الصنف ده مش موجود</h1>
         <p className={styles.meta}>
           مفيش صنف بالكود <Bdi>{code}</Bdi>. <Link to="/items">ارجع لقائمة الأصناف</Link>
@@ -324,5 +256,5 @@ export function Adjust() {
     )
   }
   // The form opens from the balance as it is now; a different item gets a fresh form.
-  return <AdjustView key={code} row={row} batches={batches} today={cairoToday()} onSave={save} />
+  return <AdjustView key={code} row={row} today={cairoToday()} onSave={save} />
 }

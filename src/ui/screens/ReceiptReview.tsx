@@ -64,7 +64,8 @@ interface ReasonTarget {
   readonly field: ReasonField
 }
 
-const DIFF_PRESETS = ['ناقص من المورد', 'زيادة من المورد', 'تالف', 'لم يصل'] as const
+const SHORT_PRESETS = ['ناقص من المورد', 'تالف', 'لم يصل'] as const
+const OVER_PRESETS = ['زيادة من المورد', 'الفاتورة مكتوبة غلط'] as const
 const POST_FAILED = 'ما قدرناش نعتمد الإذن. جرّب تاني.'
 const CANCEL_PRESETS = ['استلام بالغلط', 'الإذن اتكرر', 'الأصناف أو الكميات غلط'] as const
 const CANCEL_SUMMARY =
@@ -207,7 +208,7 @@ export function ReceiptReview(props: ReceiptReviewProps) {
   const sum = totals(draft)
 
   return (
-    <section className={styles.screen} aria-labelledby="receive-title">
+    <section data-column="work" className={styles.screen} aria-labelledby="receive-title">
       <ReceiveTopBar
         step={readOnly ? 3 : 2}
         title={readOnly ? 'إذن استلام' : 'مراجعة الإذن'}
@@ -334,7 +335,7 @@ export function ReceiptReview(props: ReceiptReviewProps) {
         open={reasonFor !== null}
         title={reasonFor?.field === 'expiredReason' ? 'ملاحظة الصلاحية' : 'سبب الفرق'}
         summary={reasonSummary(draft, reasonFor)}
-        presets={reasonFor?.field === 'expiredReason' ? [] : DIFF_PRESETS}
+        presets={reasonPresets(draft, reasonFor)}
         initial={reasonInitial(draft, reasonFor)}
         onSave={saveReason}
         onClose={() => setReasonFor(null)}
@@ -349,6 +350,13 @@ export function ReceiptReview(props: ReceiptReviewProps) {
       />
     </section>
   )
+}
+
+/** A shortage is never offered "the supplier sent more", nor the other way round. */
+function reasonPresets(draft: ReceiptDraft, target: ReasonTarget | null): readonly string[] {
+  if (target?.field !== 'diffReason') return []
+  const line = draft.lines.find((l) => l.n === target.n)
+  return line && lineDiff(line) > 0 ? OVER_PRESETS : SHORT_PRESETS
 }
 
 function reasonInitial(draft: ReceiptDraft, target: ReasonTarget | null): string {

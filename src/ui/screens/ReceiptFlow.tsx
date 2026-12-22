@@ -9,7 +9,8 @@ import type { CancelAttempt } from '../../data/posting'
 import type { PostResult } from '../../data/posting'
 import { cairoToday } from '../../domain/dates'
 import type { ReceiptDraft } from '../../domain/receipt'
-import { isBlankDraft } from '../../domain/receiptEdit'
+import { isBlankDraft, splitOpenLine } from '../../domain/receiptEdit'
+import { recentNames } from '../../domain/recentNames'
 import { downloadReceiptPrint } from './exportActions'
 import { Receive } from './Receive'
 import { ReceiptReview, type SealInfo } from './ReceiptReview'
@@ -41,7 +42,15 @@ function ReceiptEditor({ id, initial, sealed, isNew, onNew }: EditorProps) {
   const [params, setParams] = useSearchParams()
   const { state } = useAuth()
   const { items, receipts, outbox, movements } = useData()
-  const [draft, setDraft] = useState(initial)
+  // A receipt left with a line half filled in opens on that line, not on the review of it.
+  const [start] = useState(() =>
+    sealed || params.get('step') === 'review'
+      ? { draft: initial, open: null }
+      : splitOpenLine(initial),
+  )
+  const [draft, setDraft] = useState(start.draft)
+  // Only for the first opening of the counting step: coming back from the review has none.
+  const [open, setOpen] = useState(start.open)
   // Posting or cancelling here seals the receipt for the rest of this editor's life, so the
   // browser back from `?step=review` can never bring the editable receive screen back.
   const [seal, setSeal] = useState<SealInfo | null>(sealed)
@@ -51,6 +60,8 @@ function ReceiptEditor({ id, initial, sealed, isNew, onNew }: EditorProps) {
     () => receipts.map((r) => ({ id: r.id, deliveryNo: r.deliveryNo, status: r.status })),
     [receipts],
   )
+
+  const suppliers = useMemo(() => recentNames(receipts.map((r) => r.supplier)), [receipts])
 
   const update = (next: ReceiptDraft): void => {
     setDraft(next)
@@ -122,7 +133,13 @@ function ReceiptEditor({ id, initial, sealed, isNew, onNew }: EditorProps) {
       selfId={id}
       onChange={update}
       onOpenExisting={(otherId) => void navigate(`/receive/${otherId}`)}
-      onReview={() => setParams({ step: 'review' })}
+      initialOpen={open}
+      suppliers={suppliers}
+      onKeep={autosave.schedule}
+      onReview={() => {
+        setOpen(null)
+        setParams({ step: 'review' })
+      }}
       onExit={() => void navigate('/')}
     />
   )

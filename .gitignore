@@ -14,5 +14,6 @@ firestore.rules
 !tests/fixtures/mini-workbook.xlsx
 playwright-report/
 test-results/
+*-debug.log
 firestore-debug.log
 firebase-debug.log

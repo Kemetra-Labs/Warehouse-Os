@@ -11,7 +11,35 @@ export interface MoreLink {
   readonly icon: string
 }
 
-/** Everything that is not a daily place, in one list. */
+/** The office reports: what the workbook used to be opened for. */
+export const REPORT_LINKS: readonly MoreLink[] = [
+  {
+    to: '/reports/monthly',
+    label: 'كشف الحركة الشهري',
+    hint: 'أول المدة، الوارد، المنصرف، وآخر المدة',
+    icon: 'M4 5h16v15H4zM4 10h16M9 3v4M15 3v4',
+  },
+  {
+    to: '/reports/reorder',
+    label: 'كشف الطلبات',
+    hint: 'النافد واللي وصل حد الطلب، والكمية المقترحة',
+    icon: 'M5 4h14v16H5zM8 9h8M8 13h8M8 17h4',
+  },
+  {
+    to: '/reports/expiry',
+    label: 'الصلاحيات',
+    hint: 'تشغيلات انتهت أو قربت تنتهي',
+    icon: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 3',
+  },
+  {
+    to: '/reports/cards',
+    label: 'كروت تعريف الأصناف',
+    hint: 'كارت بالباركود لكل صنف على الرف',
+    icon: 'M3 6h18v12H3zM7 10v4M10 10v4M13 10v4M17 10v4',
+  },
+]
+
+/** Everything else that is not a daily place. */
 export const MORE_LINKS: readonly MoreLink[] = [
   {
     to: '/exports',
@@ -61,47 +89,59 @@ function Chevron() {
   )
 }
 
-/** The route `/more`: exports, import, settings, unsent documents and a new item. */
+function Links({
+  links,
+  unsent,
+  label,
+}: {
+  readonly links: readonly MoreLink[]
+  readonly unsent: number
+  readonly label: string
+}) {
+  return (
+    <ul className={styles.list} aria-label={label}>
+      {links.map((l) => {
+        const count = l.to === '/unsent' ? unsent : 0
+        return (
+          <li key={l.to}>
+            <Link
+              to={l.to}
+              className={styles.row}
+              aria-label={count > 0 ? `${l.label}: ${count} مستند` : undefined}
+            >
+              <svg viewBox="0 0 24 24" className={styles.icon} aria-hidden="true" focusable="false">
+                <path d={l.icon} />
+              </svg>
+              <span className={styles.text}>
+                <span className={styles.label}>{l.label}</span>
+                <small className={styles.hint}>{l.hint}</small>
+              </span>
+              {count > 0 ? (
+                <b className={styles.badge} data-testid="unsent-count">
+                  {count}
+                </b>
+              ) : null}
+              <Chevron />
+            </Link>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
+/** The route `/more`: the reports, then exports, import, settings, unsent and a new item. */
 export function More() {
   const unsent = useUnsentCount()
   return (
-    <section className={styles.screen} aria-labelledby="more-title">
+    <section data-column="form" className={styles.screen} aria-labelledby="more-title">
       <h1 id="more-title" className={styles.title}>
         المزيد
       </h1>
-      <ul className={styles.list}>
-        {MORE_LINKS.map((l) => {
-          const count = l.to === '/unsent' ? unsent : 0
-          return (
-            <li key={l.to}>
-              <Link
-                to={l.to}
-                className={styles.row}
-                aria-label={count > 0 ? `${l.label}: ${count} مستند` : undefined}
-              >
-                <svg
-                  viewBox="0 0 24 24"
-                  className={styles.icon}
-                  aria-hidden="true"
-                  focusable="false"
-                >
-                  <path d={l.icon} />
-                </svg>
-                <span className={styles.text}>
-                  <span className={styles.label}>{l.label}</span>
-                  <small className={styles.hint}>{l.hint}</small>
-                </span>
-                {count > 0 ? (
-                  <b className={styles.badge} data-testid="unsent-count">
-                    {count}
-                  </b>
-                ) : null}
-                <Chevron />
-              </Link>
-            </li>
-          )
-        })}
-      </ul>
+      <h2 className={styles.group}>الكشوف</h2>
+      <Links links={REPORT_LINKS} unsent={unsent} label="الكشوف" />
+      <h2 className={styles.group}>المخزن والملفات</h2>
+      <Links links={MORE_LINKS} unsent={unsent} label="المخزن والملفات" />
     </section>
   )
 }

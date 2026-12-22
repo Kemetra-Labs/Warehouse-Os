@@ -26,7 +26,8 @@
 }
 
 /* No network is a normal state in the store, not an alarm: muted text, a barred dashed ring. */
-.offline {
+.offline,
+.checking {
   color: var(--muted);
 }
 

@@ -11,6 +11,14 @@
   font-weight: 800;
 }
 
+/* A name over each half of the list. */
+.group {
+  margin: var(--space-2) 0 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-weight: 700;
+}
+
 .list {
   display: grid;
   gap: var(--space-2);

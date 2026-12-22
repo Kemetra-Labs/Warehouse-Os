@@ -1,6 +1,6 @@
 import ExcelJS from 'exceljs'
 import type { MovementDoc } from '../data/deriveLedger'
-import { formatDay, formatExpiry } from '../domain/fieldInput'
+import { formatDay } from '../domain/fieldInput'
 import { postedTotals } from '../domain/issue'
 import { fromMinor } from '../domain/money'
 import type { IssueBatch, Item } from '../domain/types'
@@ -26,13 +26,12 @@ export const ISSUE_COLUMNS = [
   'ص',
   'الكود',
   'الصنف',
-  'التشغيلة',
   'الكمية',
   'سعر الوحدة',
   'القيمة',
   'بدل عن',
 ] as const
-const WIDTHS = [5, 5, 11, 32, 12, 9, 11, 12, 26]
+const WIDTHS = [5, 5, 11, 40, 9, 11, 12, 30]
 const SIGNATURES = ['أمين المخزن', 'المندوب'] as const
 const NUMBER = '0'
 const PERMITS_PER_LINE = 70
@@ -93,16 +92,13 @@ function addLines(
     putCell(sheet, row, 2, item?.page ?? null, { format: NUMBER })
     putCell(sheet, row, 3, line.itemCode)
     putCell(sheet, row, 4, item?.nameAr ?? '', { align: 'right', wrap: true })
-    putCell(sheet, row, 5, [line.batchNo, formatExpiry(line.expiry)].filter(Boolean).join(' · '), {
-      wrap: true,
-    })
-    putCell(sheet, row, 6, line.qty, { format: NUMBER })
-    putCell(sheet, row, 7, fromMinor(price), { format: MONEY_FORMAT })
-    putCell(sheet, row, 8, fromMinor(line.qty * price), { format: MONEY_FORMAT })
+    putCell(sheet, row, 5, line.qty, { format: NUMBER })
+    putCell(sheet, row, 6, fromMinor(price), { format: MONEY_FORMAT })
+    putCell(sheet, row, 7, fromMinor(line.qty * price), { format: MONEY_FORMAT })
     putCell(
       sheet,
       row,
-      9,
+      8,
       line.forItemCode === null ? '' : (requested?.nameAr ?? line.forItemCode),
       {
         align: 'right',

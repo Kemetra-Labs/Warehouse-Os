@@ -181,6 +181,10 @@ test.describe('no horizontal overflow at 412 px', () => {
     await visit(page, '/items/new', 'new item')
     await visit(page, '/movements', 'movements')
     await visit(page, '/more', 'more')
+    await visit(page, '/reports/monthly', 'monthly report')
+    await visit(page, '/reports/reorder', 'reorder list')
+    await visit(page, '/reports/expiry', 'expiry list')
+    await visit(page, '/reports/cards', 'item cards')
     await visit(page, '/exports', 'exports')
     await visit(page, '/import', 'import')
     await visit(page, '/settings', 'settings')
@@ -306,5 +310,15 @@ test.describe('a wide screen', () => {
       client: document.documentElement.clientWidth,
     }))
     expect(widths.scroll).toBeLessThanOrEqual(widths.client)
+
+    // The items are a table there, and a heading sorts it.
+    await nav.getByRole('link', { name: 'الأصناف', exact: true }).click()
+    const table = page.getByRole('table', { name: 'الأصناف' })
+    await table.getByRole('button', { name: 'الرصيد' }).click()
+    await expect(page).toHaveURL(/sort=balance/)
+    await expect(table.getByRole('columnheader', { name: 'الرصيد' })).toHaveAttribute(
+      'aria-sort',
+      'ascending',
+    )
   })
 })

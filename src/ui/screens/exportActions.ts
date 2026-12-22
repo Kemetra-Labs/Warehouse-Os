@@ -3,6 +3,7 @@ import type { BackupData } from '../../excel/backup'
 import type { LedgerExportPlan } from '../../excel/ledgerPlan'
 import type { IssuePrintInput } from '../../excel/printIssue'
 import type { ReceiptPrintInput } from '../../excel/printReceipt'
+import type { MonthlyPrintInput, ReorderPrintInput } from '../../excel/printReports'
 import { saveXlsx } from './saveDownload'
 
 /**
@@ -17,6 +18,16 @@ export async function downloadReceiptPrint(input: ReceiptPrintInput): Promise<vo
 export async function downloadIssuePrint(input: IssuePrintInput): Promise<void> {
   const { issuePrintFile } = await import('../../excel/printIssue')
   saveXlsx(await issuePrintFile(input))
+}
+
+export async function downloadMonthly(input: MonthlyPrintInput): Promise<void> {
+  const { monthlyFile } = await import('../../excel/printReports')
+  saveXlsx(await monthlyFile(input))
+}
+
+export async function downloadReorder(input: ReorderPrintInput): Promise<void> {
+  const { reorderFile } = await import('../../excel/printReports')
+  saveXlsx(await reorderFile(input))
 }
 
 export async function downloadLedgerRows(plan: LedgerExportPlan): Promise<void> {

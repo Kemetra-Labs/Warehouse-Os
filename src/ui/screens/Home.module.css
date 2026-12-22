@@ -137,6 +137,37 @@
   transform: scale(0.97);
 }
 
+/* A laptop: the board is a strip, and under it a desk of two columns. */
+@media (min-width: 900px) {
+  .tile {
+    flex-direction: row-reverse;
+    align-items: center;
+    min-block-size: 64px;
+    padding-inline: var(--space-4);
+  }
+
+  .tile b {
+    font-size: var(--text-2xl);
+  }
+
+  .tile span {
+    font-size: var(--text-md);
+  }
+
+  .desk {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr);
+    align-items: start;
+    gap: var(--space-5);
+  }
+
+  .column {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-3);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .tile:active,
   .action:active {

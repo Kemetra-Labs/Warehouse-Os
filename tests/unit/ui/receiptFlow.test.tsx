@@ -141,7 +141,7 @@ describe('ReceiptFlow', () => {
 
   it('starts another new draft when coming back to /receive, never reusing the first id', async () => {
     vi.useFakeTimers()
-    h.receipts = [{ id: 'B', deliveryNo: '555', status: 'posted' }]
+    h.receipts = [{ id: 'B', deliveryNo: '555', supplier: 'شركة س', status: 'posted' }]
     h.getReceipt.mockResolvedValue({
       id: 'B',
       status: 'posted',

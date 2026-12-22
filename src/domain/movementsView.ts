@@ -7,7 +7,7 @@
  * stays beside its original. Only the user's own filters narrow the list.
  */
 import { effect } from './ledger'
-import { normalizeArabic, normalizeDigits } from './search'
+import { searchHay, searchWords } from './search'
 import { MOVEMENT_TYPE_LIST, type Movement, type MovementSource } from './types'
 
 export type MovementType = (typeof MOVEMENT_TYPE_LIST)[number]
@@ -92,8 +92,6 @@ export interface MovementView {
   /** Item code and names, folded for search. */
   readonly searchText: string
 }
-
-const fold = (s: string): string => normalizeArabic(normalizeDigits(s))
 
 function nonEmpty(s: string | null | undefined): s is string {
   return s !== null && s !== undefined && s.trim() !== ''
@@ -205,7 +203,7 @@ export function buildMovementViews(
               docLabel: original ? (docs.get(original.id)?.label ?? null) : null,
             },
       postedMs: ms > 0 ? ms : Number.MAX_SAFE_INTEGER,
-      searchText: fold(`${m.itemCode} ${item?.nameAr ?? ''} ${item?.nameEn ?? ''}`),
+      searchText: searchHay(`${m.itemCode} ${item?.nameAr ?? ''} ${item?.nameEn ?? ''}`),
     }
   })
   return views.sort(compareNewestFirst)
@@ -257,7 +255,7 @@ export function activeFilterCount(q: MovementsQuery): number {
 
 /** Does a movement's item match the typed text: part of the code, or every word of the name. */
 export function matchesItem(view: Pick<MovementView, 'searchText'>, text: string): boolean {
-  const words = fold(text.trim()).split(/\s+/).filter(Boolean)
+  const words = searchWords(text)
   return words.every((w) => view.searchText.includes(w))
 }
 

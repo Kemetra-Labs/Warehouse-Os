@@ -107,7 +107,7 @@ export default function ImportParity() {
   const progress = stage.kind === 'writing' ? stage.progress : null
 
   return (
-    <section className={styles.screen} aria-labelledby="import-title">
+    <section data-column="form" className={styles.screen} aria-labelledby="import-title">
       <h1 id="import-title" className={styles.title}>
         استيراد ملف الإكسيل
       </h1>

@@ -61,6 +61,7 @@ export function Scanner({
   const [gate] = useState(() => createScanGate())
   const [status, setStatus] = useState<Status>('starting')
   const [paused, setPaused] = useState(false)
+  const [torch, setTorch] = useState<'none' | 'off' | 'on'>('none')
   const [flash, setFlash] = useState<{ kind: ScanFeedback; id: number } | null>(null)
 
   useEffect(() => {
@@ -96,6 +97,7 @@ export function Scanner({
         if (cancelled) return started.stop()
         session = started
         sessionRef.current = started
+        setTorch(started.setTorch ? 'off' : 'none')
         setStatus('ready')
       })
       .catch(giveUp)
@@ -112,6 +114,38 @@ export function Scanner({
     const t = setTimeout(() => setFlash(null), OUTLINE_MS)
     return () => clearTimeout(t)
   }, [flash])
+
+  // The screen stays on while boxes are being counted. The lock drops by itself when the app is
+  // left, so it is asked for again on the way back. A refusal changes nothing.
+  useEffect(() => {
+    let lock: { release(): Promise<void> } | null = null
+    let over = false
+    const hold = (): void => {
+      if (document.visibilityState !== 'visible') return
+      navigator.wakeLock
+        ?.request('screen')
+        .then((l) => {
+          if (over) return void l.release()
+          lock = l
+        })
+        .catch(() => undefined)
+    }
+    hold()
+    document.addEventListener('visibilitychange', hold)
+    return () => {
+      over = true
+      document.removeEventListener('visibilitychange', hold)
+      void lock?.release().catch(() => undefined)
+    }
+  }, [])
+
+  const toggleTorch = (): void => {
+    const on = torch !== 'on'
+    sessionRef.current
+      ?.setTorch?.(on)
+      .then(() => setTorch(on ? 'on' : 'off'))
+      .catch(() => setTorch('none'))
+  }
 
   const toggle = (): void => {
     const next = !pausedRef.current
@@ -147,6 +181,16 @@ export function Scanner({
           {paused ? 'المسح واقف. المس الشاشة عشان تكمّل' : 'وجّه الكاميرا على باركود العلبة'}
         </span>
       </button>
+      {torch === 'none' ? null : (
+        <button
+          type="button"
+          className={styles.torch}
+          aria-pressed={torch === 'on'}
+          onClick={toggleTorch}
+        >
+          الكشاف
+        </button>
+      )}
       <p className={styles.live} role="status">
         {flash ? LABELS[flash.kind] : ''}
       </p>
