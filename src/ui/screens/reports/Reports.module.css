@@ -467,6 +467,11 @@
     break-inside: avoid;
   }
 
+  /* Room to write in, by hand. */
+  .table .blankCol {
+    inline-size: 26mm;
+  }
+
   .table .nameCol {
     text-align: start;
   }
@@ -485,6 +490,7 @@
   .paperFoot {
     display: block;
     margin-block-start: 6mm;
+    break-before: avoid;
     break-inside: avoid;
   }
 

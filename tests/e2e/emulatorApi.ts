@@ -231,7 +231,7 @@ export const movementsOf = (entry: FirestoreDoc | null): Record<string, FieldVal
 /** The posted entry whose field has this value, once the server has it. */
 export async function waitForEntry(
   request: APIRequestContext,
-  field: 'receipt.deliveryNo' | 'issue.rep' | 'target',
+  field: 'receipt.deliveryNo' | 'issue.rep' | 'target' | 'kind',
   value: string,
 ): Promise<FirestoreDoc> {
   let found: FirestoreDoc | null = null

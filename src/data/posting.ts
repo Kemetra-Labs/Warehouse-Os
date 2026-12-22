@@ -14,7 +14,8 @@ import {
   type CancelProblem,
   type StoredMovement,
 } from '../domain/cancel'
-import { cancelEntry, issueEntry, manualEntry, receiptEntry } from '../domain/entry'
+import { countedLines, scopeLabel, type CountDraft } from '../domain/count'
+import { cancelEntry, countEntry, issueEntry, manualEntry, receiptEntry } from '../domain/entry'
 import {
   toPostBatch as toIssueBatch,
   validateForPost as validateIssue,
@@ -32,7 +33,7 @@ import {
   type ReceiptDraft,
   type ReceiptIssue,
 } from '../domain/receipt'
-import type { Receipt } from '../domain/types'
+import { MAX_COUNT_LINES, type Receipt } from '../domain/types'
 import { queueEntry, type PostDeps, type PostOutcome } from './post'
 
 export interface Author {
@@ -115,6 +116,27 @@ export async function postIssueEntry(
     },
     deps,
   )
+  return { ok: true, committed }
+}
+
+export type CountPostResult =
+  | { readonly ok: false; readonly message: string }
+  | { readonly ok: true; readonly committed: Promise<PostOutcome> }
+
+/** Posts a stock count. A count that found no difference is posted too: it says so. */
+export async function postCountEntry(
+  input: Author & { readonly id: string; readonly draft: CountDraft },
+  deps: PostDeps,
+): Promise<CountPostResult> {
+  const counted = countedLines(input.draft.lines).length
+  if (counted === 0) return { ok: false, message: 'لسه ما اتعدّش أي صنف.' }
+  if (counted > MAX_COUNT_LINES) {
+    return { ok: false, message: `الجرد الواحد آخره ${MAX_COUNT_LINES} صنف. اجرد فئة فئة.` }
+  }
+  const ctx = { uid: input.uid, deviceId: input.deviceId }
+  const entry = countEntry(input.id, input.draft, input.today, ctx)
+  const label = `جرد ${scopeLabel(input.draft.scope)}`
+  const { committed } = await queueEntry({ id: input.id, entry, label, gtinLinks: [] }, deps)
   return { ok: true, committed }
 }
 

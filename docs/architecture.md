@@ -60,6 +60,35 @@ comes back, pending entries are checked and sent again.
   missing. Suggested = max(reorder point, monthly demand × cover) − balance.
 - **Expiry.** Batches past their date, or within 90 or 180 days, of items with a balance.
 
+## Stock count
+
+`src/domain/count.ts`. A count of the store or of one category is a draft (`kind: 'count'`) until it
+is posted as one entry.
+
+- Each line keeps what was counted, the book balance at that moment, the price and the time.
+  The difference is counted minus that balance, posted as a signed `تسوية`, so what is issued or
+  received after an item was counted is never undone.
+- What the ledger wrote on an item after it was counted is read in `src/domain/countCheck.ts`. Goods
+  that moved keep the difference. A correction of the book (another count's `تسوية`, the cancel of
+  an older document) joins the line's book balance, so one shortage is not written off twice. A
+  `تسوية` by hand can be either: the review asks, and the count is not posted without an answer.
+  Which movements came after is told by the mark each line keeps of the ones it knew (`bookMark`),
+  not by clocks. When it cannot be told, or another
+  count found something else, the item must be counted again.
+- Two counts posted offline without seeing each other can still settle one item twice: both records
+  name those items, and a new count of them settles it.
+- What a device counted stays on it (`src/data/heldCounts.ts`) until the count is posted with it. If
+  the count was posted or deleted elsewhere, or its write was refused, a new count is offered.
+- What was not counted is not zero: its balance stays, and the review says how many there are.
+  An item counted as matching stays in the record and writes no movement.
+- The book balance is not shown while counting, only in the review.
+- Two devices can count one draft. It keeps the lines of each device apart, and a device writes only
+  its own; the latest line of an item is picked on reading, whatever order the writes arrived in. A
+  cleared line is kept as `countedQty: null`, so an older count cannot bring it back.
+- A cancel reverses the count's movements, as for a receipt or an issue.
+- The `count` key is sent for counts only. Rules deployed before counts existed refuse a count and
+  still take everything else: deploy the rules, then update both devices, before the first count.
+
 ## Loading and losing nothing
 
 - An empty snapshot from the cache alone is not an answer: the shell shows a loading screen until

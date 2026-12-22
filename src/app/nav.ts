@@ -25,11 +25,11 @@ export const QUICK_ACTIONS: readonly NavItem[] = [
 ]
 
 /**
- * A receipt or an issue in progress: the flow gets the whole screen, with no bottom bar and no +.
+ * A receipt, an issue or a count in progress: the flow gets the whole screen, with no bottom bar and no +.
  * The flow has its own way out.
  */
 export function isTaskPath(pathname: string): boolean {
-  return /^\/(receive|issue)(\/|$)/.test(pathname)
+  return /^\/((receive|issue)(\/|$)|count\/.)/.test(pathname)
 }
 
 export const HOSPITAL_NAME = 'مستشفى القناطر الخيرية'

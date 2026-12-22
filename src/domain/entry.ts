@@ -8,11 +8,13 @@
  * price in use) is projected from entries, drafts and items here, purely.
  */
 import { cancelEntryId, type CancelPlan } from './cancel'
+import { countBody, countMovements, latestLines, type CountDraft } from './count'
 import { cairoToday, toMillis } from './dates'
 import { toDraftDoc as issueDraftDoc, type IssueDraft, type IssuePostBatch } from './issue'
 import { toDraftDoc as receiptDraftDoc, type PostBatch, type ReceiptDraft } from './receipt'
 import {
   MOVEMENT_TYPES,
+  type CountBody,
   type DraftDoc,
   type Entry,
   type EntryMovement,
@@ -117,6 +119,20 @@ export function cancelEntry(
   }
 }
 
+/** A posted stock count: what was counted, and one تسوية per difference (maybe none). */
+export function countEntry(
+  id: string,
+  draft: CountDraft,
+  today: string,
+  ctx: EntryContext,
+): NewEntry {
+  const body = countBody(draft, today)
+  return {
+    ...base('count', body.businessDate, countMovements(body, { id, ...ctx }), ctx),
+    count: body,
+  }
+}
+
 /** One chunk of the workbook import. */
 export function importEntry(
   movements: readonly Planned[],
@@ -134,6 +150,15 @@ export type MovementRow = Movement & { readonly id: string }
 export type ReceiptRow = Receipt & { readonly id: string }
 export type IssueRow = IssueBatch & { readonly id: string }
 
+/** A stock count as the screens read it, whatever its status. */
+export type CountRow = CountBody & {
+  readonly id: string
+  readonly status: Receipt['status']
+  readonly postedAt: object | null
+  readonly cancelledAt: object | null
+  readonly cancelReason: string | null
+}
+
 export interface ProjectInput {
   readonly items: readonly Item[]
   readonly entries: readonly StoredEntry[]
@@ -146,6 +171,7 @@ export interface Projection {
   readonly movements: readonly MovementRow[]
   readonly receipts: readonly ReceiptRow[]
   readonly issueBatches: readonly IssueRow[]
+  readonly counts: readonly CountRow[]
 }
 
 /** When an entry was posted: the original time for a restored one. */
@@ -231,11 +257,23 @@ export function project(input: ProjectInput): Projection {
     }),
   ]
 
+  const counts: CountRow[] = [
+    ...entries.flatMap((e) =>
+      e.kind === 'count' && e.count ? [{ ...e.count, ...statusOf(e) }] : [],
+    ),
+    ...drafts.flatMap((d) => {
+      if (d.kind !== 'count' || posted.has(d.id)) return []
+      const { kind: _k, ...doc } = d
+      const lines = latestLines(Object.values(doc.lines).flatMap((l) => Object.values(l)))
+      return [{ ...doc, lines, postedAt: null, cancelledAt: null, cancelReason: null }]
+    }),
+  ]
+
   const prices = pricesInUse(input.items, movements)
   const items = input.items.map((i) => {
     const price = prices.get(i.code) ?? i.priceMinor
     return price === i.priceMinor ? i : { ...i, priceMinor: price }
   })
 
-  return { items, movements, receipts, issueBatches }
+  return { items, movements, receipts, issueBatches, counts }
 }

@@ -28,7 +28,7 @@ export function sameEntry(held: Readonly<Record<string, unknown>>, mine: NewEntr
   const pick = (e: Readonly<Record<string, unknown>>): unknown =>
     mine.kind === 'cancel'
       ? [e.kind, e.target, movementIds(e.movements)]
-      : [e.kind, e.businessDate, e.movements, e.receipt, e.issue]
+      : [e.kind, e.businessDate, e.movements, e.receipt, e.issue, e.count]
   const same = (v: unknown): string => JSON.stringify(canonical(v))
   return same(pick(held)) === same(pick({ ...mine }))
 }

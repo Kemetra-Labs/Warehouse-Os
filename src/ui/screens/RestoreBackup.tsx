@@ -91,9 +91,7 @@ export function RestoreBackup({ makeStore = createRestoreStore }: RestoreBackupP
 
   const ready = stage.kind === 'ready' ? stage : null
   const nothing =
-    ready !== null &&
-    ready.summary.itemsToWrite + ready.summary.movementsToWrite === 0 &&
-    ready.summary.settings === null
+    ready !== null && ready.summary.batchCount === 0 && ready.summary.settings === null
 
   return (
     <section className={styles.card} aria-labelledby="restore-title">
@@ -144,6 +142,9 @@ export function RestoreBackup({ makeStore = createRestoreStore }: RestoreBackupP
             <li>
               حركات هتتضاف: <b>{ready.summary.movementsToWrite}</b> (موجود قبل كده:{' '}
               {ready.summary.movementsSkipped})
+            </li>
+            <li>
+              مستندات هتتضاف: <b>{ready.summary.entriesToWrite}</b>
             </li>
             {ready.summary.settings ? <li>الإعدادات وسجل اللصق في الإكسيل هيرجعوا.</li> : null}
           </ul>

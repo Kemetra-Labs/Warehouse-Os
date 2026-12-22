@@ -13,13 +13,14 @@ import { MOVEMENT_TYPE_LIST, type Movement, type MovementSource } from './types'
 export type MovementType = (typeof MOVEMENT_TYPE_LIST)[number]
 export type SourceKind = MovementSource['kind']
 
-export const SOURCE_KINDS: readonly SourceKind[] = ['receipt', 'issue', 'manual', 'import']
+export const SOURCE_KINDS: readonly SourceKind[] = ['receipt', 'issue', 'manual', 'count', 'import']
 
 /** The words the storekeeper uses for where a movement came from. */
 export const SOURCE_LABELS: Readonly<Record<SourceKind, string>> = {
   receipt: 'استلام',
   issue: 'صرف',
   manual: 'يدوي',
+  count: 'جرد',
   import: 'استيراد',
 }
 
@@ -46,10 +47,17 @@ export interface ViewIssueBatch {
   readonly cancelReason: string | null
 }
 
+export interface ViewCount {
+  readonly id: string
+  readonly status: 'draft' | 'posted' | 'cancelled'
+  readonly cancelReason: string | null
+}
+
 export interface ViewContext {
   readonly items: readonly ViewItem[]
   readonly receipts: readonly ViewReceipt[]
   readonly issueBatches: readonly ViewIssueBatch[]
+  readonly counts?: readonly ViewCount[]
   /** Milliseconds of a posting time (`toMillis` from dates.ts). */
   readonly millisOf: (postedAt: unknown) => number
 }
@@ -105,6 +113,7 @@ function documentOf(
   m: ViewMovement,
   receipts: ReadonlyMap<string, ViewReceipt>,
   batches: ReadonlyMap<string, ViewIssueBatch>,
+  counts: ReadonlyMap<string, ViewCount>,
 ): {
   readonly label: string
   readonly link: string
@@ -129,6 +138,15 @@ function documentOf(
       link: source.id === null ? itemLink(m.itemCode) : `/issue/${encodeURIComponent(source.id)}`,
       cancelled: b?.status === 'cancelled',
       reason: b?.cancelReason ?? null,
+    }
+  }
+  if (source.kind === 'count') {
+    const c = source.id === null ? undefined : counts.get(source.id)
+    return {
+      label: ['جرد', m.reason].filter(nonEmpty).join(' · '),
+      link: source.id === null ? itemLink(m.itemCode) : `/count/${encodeURIComponent(source.id)}`,
+      cancelled: c?.status === 'cancelled',
+      reason: c?.cancelReason ?? null,
     }
   }
   if (source.kind === 'import') {
@@ -164,15 +182,16 @@ export function buildMovementViews(
   const items = new Map(ctx.items.map((i) => [i.code, i]))
   const receipts = new Map(ctx.receipts.map((r) => [r.id, r]))
   const batches = new Map(ctx.issueBatches.map((b) => [b.id, b]))
+  const counts = new Map((ctx.counts ?? []).map((c) => [c.id, c]))
   const byId = new Map(movements.map((m) => [m.id, m]))
   const reversalOf = new Map<string, ViewMovement>()
   for (const m of movements) if (m.reverses !== null) reversalOf.set(m.reverses, m)
 
-  const docs = new Map(movements.map((m) => [m.id, documentOf(m, receipts, batches)]))
+  const docs = new Map(movements.map((m) => [m.id, documentOf(m, receipts, batches, counts)]))
 
   const views = movements.map((m): MovementView => {
     const item = items.get(m.itemCode)
-    const doc = docs.get(m.id) ?? documentOf(m, receipts, batches)
+    const doc = docs.get(m.id) ?? documentOf(m, receipts, batches, counts)
     const signed = effect(m)
     const ms = ctx.millisOf(m.postedAt)
     const reversal = reversalOf.get(m.id)
@@ -327,7 +346,7 @@ const unique = <T>(xs: readonly T[]): T[] => [...new Set(xs)]
 /**
  * The query from the address. Unknown values are dropped, never an error:
  * `type` (إضافة|صرف|مرتجع|تسوية, repeatable), `from` and `to` (YYYY-MM-DD), `item` (name or
- * code), `source` (receipt|issue|manual|import or استلام|صرف|يدوي|استيراد, repeatable).
+ * code), `source` (receipt|issue|manual|count|import or استلام|صرف|يدوي|جرد|استيراد, repeatable).
  */
 export function queryFromParams(params: URLSearchParams): MovementsQuery {
   const day = (key: string): string | null => {

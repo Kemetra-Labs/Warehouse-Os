@@ -244,14 +244,15 @@ export function MovementsView({
  * document lands on the same list.
  */
 export function Movements() {
-  const { status, movements, items, receipts, issueBatches } = useData()
+  const { status, movements, items, receipts, issueBatches, counts } = useData()
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   const wide = useWide()
   const query = useMemo(() => queryFromParams(params), [params])
   const views = useMemo(
-    () => buildMovementViews(movements, { items, receipts, issueBatches, millisOf: toMillis }),
-    [movements, items, receipts, issueBatches],
+    () =>
+      buildMovementViews(movements, { items, receipts, issueBatches, counts, millisOf: toMillis }),
+    [movements, items, receipts, issueBatches, counts],
   )
   const [today] = useState(() => cairoToday())
   return (

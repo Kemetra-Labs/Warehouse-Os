@@ -21,15 +21,17 @@ function backupState(days: number | null): string {
 
 /** The desk jobs, on the laptop's home: what each one is waiting for, and the way to it. */
 export function OfficeWork() {
-  const { movements, settings } = useData()
+  const { movements, settings, counts } = useData()
   const backup = backupReminder(settings.lastBackupAt, useNow())
   const rows = useMemo(
     () => planLedgerExport(movements, settings.lastLedgerExportedIds, () => null).rows.length,
     [movements, settings.lastLedgerExportedIds],
   )
+  const openCount = counts.some((c) => c.status === 'draft')
   const jobs: readonly Job[] = [
     { to: '/reports/monthly', label: 'كشف الحركة الشهري', state: 'اعرض واطبع', due: false },
     { to: '/reports/reorder', label: 'كشف الطلبات', state: 'اعرض واطبع', due: false },
+    { to: '/count', label: 'الجرد', state: openCount ? 'مفتوح' : 'ابدأ أو راجع', due: false },
     {
       to: '/exports',
       label: 'سطور للإكسيل',

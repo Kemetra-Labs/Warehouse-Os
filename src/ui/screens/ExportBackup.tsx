@@ -23,8 +23,17 @@ export interface ExportBackupProps {
 
 /** FR-062: a full copy of items, movements and documents, and the 7-day reminder. */
 export function ExportBackup({ primary = false }: ExportBackupProps) {
-  const { items, movements, receipts, issueBatches, settings, stored, outbox, serverConfirmed } =
-    useData()
+  const {
+    items,
+    movements,
+    receipts,
+    issueBatches,
+    counts,
+    settings,
+    stored,
+    outbox,
+    serverConfirmed,
+  } = useData()
   const { entries: unsent } = useOutboxEntries(outbox)
   // Read from this device alone, the file may miss what another one posted; and a document still
   // waiting here could be refused. Such a file must not quiet the reminder.
@@ -42,7 +51,7 @@ export function ExportBackup({ primary = false }: ExportBackupProps) {
     setBusy(true)
     setError(null)
     setJustDone(false)
-    downloadBackup({ items, movements, receipts, issueBatches, stored })
+    downloadBackup({ items, movements, receipts, issueBatches, counts, stored })
       .then(() => {
         if (!complete) return setError(INCOMPLETE)
         setJustDone(true)
