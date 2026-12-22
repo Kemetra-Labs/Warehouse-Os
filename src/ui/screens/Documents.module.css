@@ -1,0 +1,159 @@
+.screen {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+}
+
+.head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.title {
+  margin: 0;
+  color: var(--bone);
+  font-size: var(--text-xl);
+  font-weight: 800;
+}
+
+.count {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+/* One row that scrolls sideways by itself, so the list starts higher. The ring is drawn inside
+   the pill: the scrolling row would cut it outside. */
+.tabs {
+  display: flex;
+  gap: var(--space-2);
+  margin-inline: calc(-1 * var(--space-4));
+  padding-inline: var(--space-4);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.tab {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  min-block-size: 48px;
+  padding-inline: var(--space-4);
+  border-radius: 99px;
+  background: var(--panel);
+  color: var(--bone);
+  font-size: var(--text-sm);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.tab:focus-visible {
+  outline-offset: -3px;
+}
+
+.tab[aria-current='page'] {
+  background: var(--panel-2);
+  box-shadow: inset 0 0 0 2px var(--bone);
+}
+
+.search {
+  inline-size: 100%;
+  min-inline-size: 0;
+  min-block-size: 52px;
+  padding-inline: var(--space-4);
+  border: 1px solid var(--control-line);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+  color: var(--bone);
+  font-family: inherit;
+  font-size: 17px;
+}
+
+.search::placeholder {
+  color: var(--muted);
+}
+
+.rows {
+  margin: 0;
+  padding: 0;
+  border-radius: var(--radius-md);
+  background: var(--panel);
+  list-style: none;
+}
+
+.rows > li + li {
+  border-block-start: 1px solid var(--hair);
+}
+
+.row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-3) 14px;
+  color: var(--bone);
+  text-decoration: none;
+}
+
+.row:hover b {
+  text-decoration: underline;
+}
+
+.icon {
+  flex: none;
+  inline-size: 22px;
+  block-size: 22px;
+  fill: none;
+  stroke: var(--count-ink);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.text {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-inline-size: 0;
+}
+
+.text b {
+  font-size: var(--text-md);
+  font-weight: 700;
+}
+
+.party,
+.numbers {
+  color: var(--muted);
+  font-size: var(--text-read);
+}
+
+.end {
+  display: grid;
+  flex: none;
+  gap: 2px;
+  justify-items: end;
+  color: var(--muted);
+  font-size: var(--text-read);
+}
+
+.cancelled {
+  color: var(--short-ink);
+}
+
+.draft {
+  color: var(--attn);
+}
+
+.empty {
+  margin: 0;
+  padding: var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+  color: var(--muted);
+}
+
+.empty a {
+  color: var(--count-ink);
+}

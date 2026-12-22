@@ -6,6 +6,7 @@ import {
   rankSubstitutes,
   type SubstituteCandidate,
 } from '../../domain/substitutes'
+import { searchHay } from '../../domain/search'
 import type { Item } from '../../domain/types'
 import { Bdi } from '../components/Bdi'
 import { BottomSheet } from '../components/BottomSheet'
@@ -34,13 +35,22 @@ interface ListProps {
   readonly candidates: readonly SubstituteCandidate[]
   readonly chosenCode: string | null
   readonly onChoose: (code: string) => void
+  /** The requested item's size: the ones that match it say so. */
+  readonly size: string
 }
 
-function Options({ candidates, chosenCode, onChoose }: ListProps) {
+/** A price worth stopping at: more than 5% above the requested item's. */
+const isDearer = (percent: number | null, minor: number): boolean =>
+  percent === null ? minor > 0 : percent > 5
+
+const sizeKey = (size: string): string => searchHay(size).replace(/\s/g, '')
+
+function Options({ candidates, chosenCode, onChoose, size }: ListProps) {
   return (
     <ul className={styles.list} role="radiogroup" aria-label="البدائل">
       {candidates.map((c) => {
-        const same = c.diffMinor === 0
+        const tone = isDearer(c.diffPercent, c.diffMinor) ? styles.off : styles.near
+        const sameSize = sizeKey(c.item.size) !== '' && sizeKey(c.item.size) === sizeKey(size)
         return (
           <li key={c.item.code}>
             <label
@@ -55,13 +65,14 @@ function Options({ candidates, chosenCode, onChoose }: ListProps) {
               <span className={styles.body}>
                 <span className={styles.name}>
                   <ItemName item={c.item} />
+                  {sameSize ? <b className={styles.sameSize}> نفس المقاس</b> : null}
                 </span>
                 <span className={styles.meta}>
                   ص {c.item.page} · <Bdi>{c.item.code}</Bdi> · الرصيد {c.balance} ·{' '}
                   {formatMoney(c.item.priceMinor)} ج
                 </span>
               </span>
-              <span className={`${styles.diff} ${same ? styles.same : styles.off}`}>
+              <span className={`${styles.diff} ${tone}`}>
                 <bdi dir="ltr">{formatDiffPercent(c.diffPercent, c.diffMinor)}</bdi>
                 <small>
                   <bdi dir="ltr">{formatDiffMinor(c.diffMinor)}</bdi> ج
@@ -109,6 +120,7 @@ function SheetBody(props: SubstituteSheetProps & { readonly requested: Item }) {
         <p className={styles.empty}>مفيش بدائل ليها رصيد. ممكن تصرف بالسالب مع السبب.</p>
       ) : (
         <Options
+          size={requested.size}
           candidates={candidates}
           chosenCode={chosen?.item.code ?? null}
           onChoose={setPicked}

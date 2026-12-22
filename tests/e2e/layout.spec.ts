@@ -105,11 +105,18 @@ async function measure(page: Page): Promise<Measure> {
     window.scrollTo(0, window.scrollY)
     const width = doc.clientWidth
     const out = new Set<Element>()
+    const inScroller = (el: Element): boolean => {
+      const parent = el.parentElement
+      if (!parent || parent === document.body) return false
+      return /auto|scroll/.test(getComputedStyle(parent).overflowX) || inScroller(parent)
+    }
     for (const el of document.body.querySelectorAll('*')) {
       const box = el.getBoundingClientRect()
       if (box.width === 0 || box.height === 0) continue
       // The screen-reader-only captions are clipped to 1 px on purpose.
       if (getComputedStyle(el).clipPath !== 'none') continue
+      // A row that scrolls sideways by itself (the filter chips) may hold more than it shows.
+      if (inScroller(el)) continue
       if (box.left < -1 || box.right > width + 1) out.add(el)
     }
     // Report the innermost elements only: every ancestor of a culprit overflows with it.
@@ -179,6 +186,7 @@ test.describe('no horizontal overflow at 412 px', () => {
     await visit(page, `/items/${code(2)}/edit`, 'item edit')
     await visit(page, `/items/${code(2)}/adjust`, 'adjust')
     await visit(page, '/items/new', 'new item')
+    await visit(page, '/documents', 'documents')
     await visit(page, '/movements', 'movements')
     await visit(page, '/more', 'more')
     await visit(page, '/reports/monthly', 'monthly report')
@@ -285,7 +293,11 @@ test.describe('no horizontal overflow at 412 px', () => {
 
   test('the + opens a sheet with receive and issue', async ({ page }) => {
     await signInAsOwner(page, OWNER_UID)
-    await page.getByRole('button', { name: 'عملية جديدة: استلام أو صرف' }).click()
+    // Home has the two jobs as buttons already.
+    const plus = page.getByRole('button', { name: 'عملية جديدة: استلام أو صرف' })
+    await expect(plus).toBeHidden()
+    await page.getByRole('link', { name: 'المستندات', exact: true }).click()
+    await plus.click()
     const sheet = page.getByRole('dialog', { name: 'عملية جديدة' })
     await expect(sheet.getByRole('link', { name: 'استلام' })).toBeVisible()
     await expectNoOverflow(page, 'the + sheet')
