@@ -1,18 +1,28 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { countOf } from '../../domain/arabicCount'
-import { isBlankDraft, patchLine, removeLine, restoreLine } from '../../domain/receiptEdit'
+import {
+  isBlankDraft,
+  lineDiff,
+  patchLine,
+  removeLine,
+  restoreLine,
+} from '../../domain/receiptEdit'
 import { itemLabel } from '../../domain/itemLabel'
-import type { ExistingReceipt, ReceiptDraft } from '../../domain/receipt'
+import { formatMoney } from '../../domain/money'
+import { receiptTotalMinor, type ExistingReceipt, type ReceiptDraft } from '../../domain/receipt'
+import { isBarcode } from '../../domain/search'
 import type { Item, ReceiptLine } from '../../domain/types'
 import { Scanner } from '../../scan/Scanner'
-import type { ScanSource } from '../../scan/types'
+import type { ScanFeedback, ScanSource } from '../../scan/types'
 import { Button } from '../components/Button'
 import { FieldValidityProvider } from '../components/FieldValidity'
 import { ItemPickerSheet } from '../components/ItemPickerSheet'
 import { SearchBox } from '../components/SearchBox'
 import { TaskBar } from '../components/TaskBar'
 import { UndoBar } from '../components/UndoBar'
-import { LineCard } from './LineCard'
+import { WorkSplit, type SummaryRow } from '../components/WorkSplit'
+import { LineCard, LineTableHead } from './LineCard'
+import { useDesk } from './movements/useWide'
 import styles from './Receive.module.css'
 import { headerStarted, ReceiveHeader, ReceiveHeaderStep } from './ReceiveHeader'
 import { RECEIVE_STEPS, receiveTitle } from './receive/steps'
@@ -58,6 +68,20 @@ function reviewLabel(draft: ReceiptDraft, pending: ReceiptLine | null): string {
   if (lines.length === 0) return 'راجع'
   const pieces = lines.reduce((sum, l) => sum + l.countedQty, 0)
   return `راجع · ${countOf(lines.length, 'line')}، ${countOf(pieces, 'piece')}`
+}
+
+/** What the receipt amounts to so far, for the panel beside the laptop's table. */
+function summaryRows(draft: ReceiptDraft, pending: ReceiptLine | null): SummaryRow[] {
+  const lines = pending ? [...draft.lines, pending] : draft.lines
+  const differing = lines.filter((l) => l.invoicedQty > 0 && lineDiff(l) !== 0).length
+  return [
+    { label: 'سطور', value: lines.length },
+    { label: 'قطع اتعدّت', value: lines.reduce((sum, l) => sum + l.countedQty, 0) },
+    ...(differing > 0
+      ? [{ label: 'فيها فرق عن الفاتورة', value: differing, tone: 'attn' as const }]
+      : []),
+    { label: 'القيمة (ج)', value: formatMoney(receiptTotalMinor(lines)) },
+  ]
 }
 
 /** What to fill in first on an open line that cannot join yet, in the order the card asks for it. */
@@ -120,6 +144,37 @@ export function Receive(props: ReceiveProps) {
   useEffect(() => {
     openLine.current?.scrollIntoView?.({ block: 'nearest' })
   }, [flow.pendingKey])
+  const desk = useDesk()
+  const search = useRef<HTMLInputElement>(null)
+  /** What a search by hand did, given anew each time: on a laptop the count is typed next. */
+  const [asked, setAsked] = useState<{ readonly got: ScanFeedback } | null>(null)
+  const focusMissing = useCallback((): void => {
+    const card = openLine.current
+    const missing = MISSING.map((q) => card?.querySelector<HTMLElement>(q)).find((el) => el)
+    missing?.focus()
+  }, [])
+  useEffect(() => {
+    if (desk && counting) search.current?.focus({ preventScroll: true })
+  }, [desk, counting])
+  useEffect(() => {
+    if (!desk || asked === null) return
+    if (asked.got === 'blocked') return focusMissing()
+    if (asked.got !== 'known') return
+    const counted = openLine.current?.querySelector('input')
+    counted?.focus()
+    counted?.select()
+  }, [desk, asked, focusMissing])
+  /** Enter goes through the open line's fields, and from the last one back to the search. */
+  const onLineKey = (e: KeyboardEvent<HTMLDivElement>): void => {
+    const from = e.target
+    if (!desk || e.key !== 'Enter' || !(from instanceof HTMLInputElement)) return
+    e.preventDefault()
+    if (from.getAttribute('aria-invalid') === 'true') return
+    const fields = [...e.currentTarget.querySelectorAll('input')]
+    const next = fields[fields.indexOf(from) + 1] ?? search.current
+    next?.focus()
+    next?.select()
+  }
   const exit = props.onExit ?? (() => undefined)
   const savedAsDraft = !isBlankDraft(draft)
 
@@ -158,148 +213,162 @@ export function Receive(props: ReceiveProps) {
       return
     }
     if (flow.problem === null) return
-    const card = openLine.current
-    const missing = MISSING.map((q) => card?.querySelector<HTMLElement>(q)).find((el) => el)
-    missing?.focus()
+    focusMissing()
   }
   // Newest on top: the receipt's lines in reverse, under the open line.
   const newestFirst = [...draft.lines].reverse()
+  const camera = cameraOff ? (
+    <p className={styles.note}>الكاميرا مش شغالة. اكتب الرقم أو اسم الصنف في الخانة.</p>
+  ) : (
+    <div className={styles.camera} data-large={largeCamera ? 'true' : undefined}>
+      <Scanner
+        fill
+        source={scanSource}
+        onCode={flow.onCode}
+        onUnavailable={() => setCameraOff(true)}
+        onEnlarge={largeCamera ? undefined : () => setLargeCamera(true)}
+      />
+      {largeCamera ? (
+        <button type="button" className={styles.shrink} onClick={() => setLargeCamera(false)}>
+          صغّر
+        </button>
+      ) : null}
+    </div>
+  )
+  const next = (
+    <>
+      {offered ? (
+        <UndoBar
+          key={offered.key}
+          text={`اتمسح: ${itemNameOf(itemOf(offered.line))}`}
+          onUndo={() => undo(offered)}
+          onClose={() => setRemoved(null)}
+        />
+      ) : null}
+      <Button
+        variant="primary"
+        size="main"
+        disabled={draft.lines.length === 0 && pending === null}
+        data-testid="to-review"
+        onClick={goReview}
+      >
+        {flow.problem === null ? reviewLabel(draft, pending) : `كمّل السطر: ${flow.problem}`}
+      </Button>
+    </>
+  )
 
   return (
     <FieldValidityProvider value={reportValidity}>
       <section
+        data-column="desk"
         className={styles.screen}
         aria-labelledby="receive-title"
         data-camera={cameraOff ? 'off' : 'on'}
       >
-        <TaskBar
-          titleId="receive-title"
-          title={receiveTitle(draft)}
-          sub={
-            <ReceiveHeader
-              draft={draft}
-              existing={props.existing}
-              selfId={props.selfId}
-              suppliers={props.suppliers}
-              onChange={onChange}
-              onOpenExisting={props.onOpenExisting}
-            />
-          }
-          steps={RECEIVE_STEPS}
-          stepsLabel="خطوات الاستلام"
-          step={1}
-          saved={savedAsDraft}
-          onExit={exit}
+        <WorkSplit
+          action={next}
+          top={camera}
+          summary={{ title: 'ملخص الاستلام', rows: summaryRows(draft, pending) }}
         >
-          <SearchBox
-            clearOnSubmit
-            onResolve={flow.onSearch}
-            suggestFrom={items}
-            onPickItem={flow.pickChosen}
-          />
-          {cameraOff ? (
-            <p className={styles.note}>الكاميرا مش شغالة. اكتب الرقم أو اسم الصنف في الخانة.</p>
-          ) : (
-            <div className={styles.camera} data-large={largeCamera ? 'true' : undefined}>
-              <Scanner
-                fill
-                source={scanSource}
-                onCode={flow.onCode}
-                onUnavailable={() => setCameraOff(true)}
-                onEnlarge={largeCamera ? undefined : () => setLargeCamera(true)}
+          <TaskBar
+            titleId="receive-title"
+            title={receiveTitle(draft)}
+            sub={
+              <ReceiveHeader
+                draft={draft}
+                existing={props.existing}
+                selfId={props.selfId}
+                suppliers={props.suppliers}
+                onChange={onChange}
+                onOpenExisting={props.onOpenExisting}
               />
-              {largeCamera ? (
-                <button
-                  type="button"
-                  className={styles.shrink}
-                  onClick={() => setLargeCamera(false)}
-                >
-                  صغّر
-                </button>
-              ) : null}
-            </div>
-          )}
-        </TaskBar>
-
-        <div ref={list} className={styles.list}>
-          {flow.notice ? (
-            <p className={styles.notice} role="status" data-testid="notice">
-              {flow.notice}
-            </p>
-          ) : null}
-          {pending ? (
-            <div ref={openLine} className={styles.openLine}>
-              <LineCard
-                key={flow.pendingKey}
-                mode="pending"
-                line={pending}
-                item={itemOf(pending)}
-                businessDate={draft.businessDate}
-                onChange={flow.patchPending}
-                onCountedValidChange={flow.setCountedValid}
-                onInvoicedValidChange={flow.setInvoicedValid}
-                onPickItem={() => flow.askResolve({ kind: 'pending' })}
-                onDiscard={() => {
-                  offerUndo(pending, null)
-                  flow.discardPending()
-                }}
-              />
-            </div>
-          ) : null}
-          {badFields ? (
-            <p className={styles.notice} role="alert" data-testid="bad-fields">
-              فيه خانة مكتوب فيها رقم مش صحيح (باللون الأحمر). صلّحها الأول وبعدين راجع.
-            </p>
-          ) : null}
-
-          {newestFirst.map((line) => (
-            <LineCard
-              key={lineKeys.keyOf(line.n)}
-              mode="saved"
-              line={line}
-              item={itemOf(line)}
-              businessDate={draft.businessDate}
-              onChange={(patch) => onChange(patchLine(draft, line.n, patch))}
-              onPickItem={() => flow.askResolve({ kind: 'line', n: line.n })}
-              onRemove={() => {
-                offerUndo(line, lineKeys.remove(line.n))
-                onChange(removeLine(draft, line.n))
-              }}
-              onAddBatch={() => {
-                const item = itemOf(line)
-                if (item) flow.startBatch(item)
-              }}
-            />
-          ))}
-
-          {pending === null && draft.lines.length === 0 ? (
-            <p className={styles.empty}>
-              {cameraOff
-                ? 'دوّر على أول صنف في الخانة اللي فوق.'
-                : 'وجّه الكاميرا على باركود أول علبة، أو دوّر على الصنف.'}
-            </p>
-          ) : null}
-        </div>
-
-        <footer className={styles.footer}>
-          {offered ? (
-            <UndoBar
-              key={offered.key}
-              text={`اتمسح: ${itemNameOf(itemOf(offered.line))}`}
-              onUndo={() => undo(offered)}
-              onClose={() => setRemoved(null)}
-            />
-          ) : null}
-          <Button
-            variant="primary"
-            size="main"
-            disabled={draft.lines.length === 0 && pending === null}
-            data-testid="to-review"
-            onClick={goReview}
+            }
+            steps={RECEIVE_STEPS}
+            stepsLabel="خطوات الاستلام"
+            step={1}
+            saved={savedAsDraft}
+            onExit={exit}
           >
-            {flow.problem === null ? reviewLabel(draft, pending) : `كمّل السطر: ${flow.problem}`}
-          </Button>
-        </footer>
+            <SearchBox
+              clearOnSubmit
+              inputRef={search}
+              onResolve={(cls) => {
+                const got = flow.onSearch(cls)
+                // A handheld reader types a barcode and Enter: the next one must not land in a count.
+                if (!isBarcode(cls)) setAsked({ got })
+              }}
+              suggestFrom={items}
+              onPickItem={(item) => setAsked({ got: flow.pickChosen(item) })}
+            />
+            {desk ? null : camera}
+          </TaskBar>
+
+          <div ref={list} className={styles.list}>
+            {flow.notice ? (
+              <p className={styles.notice} role="status" data-testid="notice">
+                {flow.notice}
+              </p>
+            ) : null}
+            {pending ? (
+              <div ref={openLine} className={styles.openLine} onKeyDown={onLineKey}>
+                <LineCard
+                  key={flow.pendingKey}
+                  mode="pending"
+                  line={pending}
+                  item={itemOf(pending)}
+                  businessDate={draft.businessDate}
+                  onChange={flow.patchPending}
+                  onCountedValidChange={flow.setCountedValid}
+                  onInvoicedValidChange={flow.setInvoicedValid}
+                  onPickItem={() => flow.askResolve({ kind: 'pending' })}
+                  onDiscard={() => {
+                    offerUndo(pending, null)
+                    flow.discardPending()
+                  }}
+                />
+              </div>
+            ) : null}
+            {badFields ? (
+              <p className={styles.notice} role="alert" data-testid="bad-fields">
+                فيه خانة مكتوب فيها رقم مش صحيح (باللون الأحمر). صلّحها الأول وبعدين راجع.
+              </p>
+            ) : null}
+
+            {newestFirst.length > 0 ? (
+              <div className={desk ? styles.table : styles.list}>
+                {desk ? <LineTableHead /> : null}
+                {newestFirst.map((line) => (
+                  <LineCard
+                    key={lineKeys.keyOf(line.n)}
+                    mode="saved"
+                    desk={desk}
+                    line={line}
+                    item={itemOf(line)}
+                    businessDate={draft.businessDate}
+                    onChange={(patch) => onChange(patchLine(draft, line.n, patch))}
+                    onPickItem={() => flow.askResolve({ kind: 'line', n: line.n })}
+                    onRemove={() => {
+                      offerUndo(line, lineKeys.remove(line.n))
+                      onChange(removeLine(draft, line.n))
+                    }}
+                    onAddBatch={() => {
+                      const item = itemOf(line)
+                      if (item) flow.startBatch(item)
+                    }}
+                  />
+                ))}
+              </div>
+            ) : null}
+
+            {pending === null && draft.lines.length === 0 ? (
+              <p className={styles.empty}>
+                {cameraOff
+                  ? 'دوّر على أول صنف في الخانة اللي فوق.'
+                  : 'وجّه الكاميرا على باركود أول علبة، أو دوّر على الصنف.'}
+              </p>
+            ) : null}
+          </div>
+        </WorkSplit>
 
         <ItemPickerSheet
           open={flow.chooseItems !== null}
@@ -307,7 +376,7 @@ export function Receive(props: ReceiveProps) {
           note="الرقم ده يطابق أكتر من صنف. اختار الصنف الصح."
           items={items}
           candidates={flow.chooseItems ?? []}
-          onPick={flow.pickChosen}
+          onPick={(item) => setAsked({ got: flow.pickChosen(item) })}
           onClose={flow.closeChoose}
         />
         <ItemPickerSheet

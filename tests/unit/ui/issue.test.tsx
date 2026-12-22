@@ -6,7 +6,7 @@ import { toDraftDoc, type IssueDraft } from '../../../src/domain/issue'
 import { addRequested, addSubstitute } from '../../../src/domain/issueEdit'
 import { Issue } from '../../../src/ui/screens/Issue'
 import type { SealedBatch } from '../../../src/ui/screens/useIssueLoad'
-import { buttonByText, click, flush, inputByLabel, submit, type } from '../../helpers/dom'
+import { buttonByText, click, flush, inputByLabel, press, submit, type } from '../../helpers/dom'
 import { draftOf, priced, stockOf, TODAY } from '../../helpers/issueFixtures'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -14,7 +14,12 @@ import { draftOf, priced, stockOf, TODAY } from '../../helpers/issueFixtures'
 const NAL_01 = priced('NAL-01', 289_570, { page: 8, nameAr: 'نخاعي للفخذ', category: 'نخاعي' })
 const NAL_07 = priced('NAL-07', 289_570, { page: 7, nameAr: 'نخاعي للساق', category: 'نخاعي' })
 const NAL_11 = priced('NAL-11', 506_413, { page: 6, nameAr: 'نخاعي متعدد', category: 'نخاعي' })
-const SCR_01 = priced('SCR-01', 120_000, { page: 10, nameAr: 'مسمار قشري', category: 'مسامير' })
+const SCR_01 = priced('SCR-01', 120_000, {
+  page: 10,
+  nameAr: 'مسمار قشري',
+  category: 'مسامير',
+  gtins: ['6221234567894'],
+})
 const DHS_01 = priced('DHS-01', 289_000, { page: 12, nameAr: 'طقم DHS', category: 'DHS' })
 const TWO_01 = priced('TWO-01', 1_000, { page: 20, nameAr: 'صنف بتشغيلتين', category: 'تانية' })
 const OLD_01 = priced('OLD-01', 1_000, { page: 30, nameAr: 'صنف موقوف', active: false })
@@ -712,5 +717,34 @@ describe('Issue: a duplicate batch number (R10)', () => {
   it('stays quiet when the number is its own', async () => {
     await mount(shortDraft())
     expect(host.querySelector('[data-testid="duplicate-number"]')).toBeNull()
+  })
+})
+
+describe('Issue: on a laptop', () => {
+  const GTIN = '6221234567894'
+  beforeEach(() => {
+    vi.stubGlobal('matchMedia', (q: string) => ({
+      matches: true,
+      media: q,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }))
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('types the quantity after an item asked for by hand, then the next item', async () => {
+    await mount(shortDraft())
+    search('10')
+    const qty = qtyOf('مسمار قشري')
+    expect(document.activeElement).toBe(qty)
+    press(qty, 'Enter')
+    expect(document.activeElement).toBe(box())
+  })
+
+  it('stays in the search after a barcode, so the next one is not typed as a quantity', async () => {
+    await mount(shortDraft())
+    search(GTIN)
+    expect(card('مسمار قشري')).not.toBeNull()
+    expect(document.activeElement).toBe(box())
   })
 })

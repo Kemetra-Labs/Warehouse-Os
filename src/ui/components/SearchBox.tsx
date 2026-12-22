@@ -6,6 +6,7 @@ import {
   type FocusEvent,
   type FormEvent,
   type KeyboardEvent,
+  type RefObject,
 } from 'react'
 import {
   classify,
@@ -33,6 +34,8 @@ export interface SearchBoxProps {
   readonly onPickItem?: (item: Item) => void
   /** With it, each suggestion shows the item's balance. */
   readonly balanceOf?: (itemCode: string) => number
+  /** The field itself, for a screen that brings the hand back to it. */
+  readonly inputRef?: RefObject<HTMLInputElement | null>
 }
 
 const KIND_LABELS: Readonly<Record<SearchClass['kind'], string>> = {
@@ -69,6 +72,7 @@ export function SearchBox({
   suggestFrom,
   onPickItem,
   balanceOf,
+  inputRef,
 }: SearchBoxProps) {
   const [value, setValue] = useState(initialValue)
   const [open, setOpen] = useState(true)
@@ -77,7 +81,8 @@ export function SearchBox({
   const listId = useId()
   const hint = hintFor(value)
   const suggesting = suggestFrom !== undefined && onPickItem !== undefined
-  const input = useRef<HTMLInputElement>(null)
+  const ownRef = useRef<HTMLInputElement>(null)
+  const input = inputRef ?? ownRef
   const [showAll, setShowAll] = useState(false)
   const found = useMemo(
     () => (suggestFrom ? groupByName(suggestItems(suggestFrom, value, suggestFrom.length)) : []),

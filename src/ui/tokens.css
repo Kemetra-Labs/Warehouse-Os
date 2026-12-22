@@ -163,8 +163,16 @@
     --column: 640px;
   }
 
-  [data-column='work'] {
+  [data-column='work'],
+  [data-column='desk'] {
     --column: 860px;
+  }
+}
+
+/* A table with its summary beside it (WorkSplit) takes the whole board once there is room. */
+@media screen and (min-width: 1200px) {
+  [data-column='desk'] {
+    --column: 1200px;
   }
 }
 

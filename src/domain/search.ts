@@ -98,6 +98,10 @@ function collectRaw(s: string): Map<string, string> {
   return out
 }
 
+/** The text was a barcode number, which a handheld reader types by itself. */
+export const isBarcode = (cls: SearchClass): boolean =>
+  cls.kind === 'gtin' || cls.kind === 'ambiguous'
+
 /** Parses a GS1 element string (raw with GS separators, or the parenthesised form). */
 export function parseGs1(input: string): Gs1Parsed | null {
   const s = input.trim().replace(/^\][A-Za-z]\d/, '')

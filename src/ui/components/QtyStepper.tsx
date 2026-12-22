@@ -16,6 +16,8 @@ export interface QtyStepperProps {
   readonly onValidChange?: (valid: boolean) => void
   /** At one piece the − becomes a bin with this name, which takes the item off. */
   readonly remove?: { readonly label: string; readonly run: () => void }
+  /** Enter on a whole number: done with this count. */
+  readonly onEnter?: () => void
 }
 
 type ParseQty = (text: string) => number | null
@@ -103,7 +105,8 @@ function Bin() {
  * input, so typing a number stays possible; text that is not a whole number, or no text yet, is
  * kept as typed and marked invalid, and nothing is committed.
  */
-export function QtyStepper({ value, label, onCommit, onValidChange, remove }: QtyStepperProps) {
+export function QtyStepper(props: QtyStepperProps) {
+  const { value, label, onCommit, onValidChange, remove, onEnter } = props
   const { text, valid, set, type } = useQtyText(
     value,
     onCommit,
@@ -144,6 +147,11 @@ export function QtyStepper({ value, label, onCommit, onValidChange, remove }: Qt
           value={text}
           aria-invalid={!valid}
           onChange={(e) => type(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key !== 'Enter' || !valid || !onEnter) return
+            e.preventDefault()
+            onEnter()
+          }}
         />
       </label>
       <button

@@ -52,7 +52,7 @@ export interface ReceiveFlow {
   /** The line whose GTIN is being linked to an item; null when no resolver is open. */
   readonly resolving: ResolveTarget | null
   onCode(code: ScanCode): ScanFeedback
-  onSearch(cls: SearchClass): void
+  onSearch(cls: SearchClass): ScanFeedback
   patchPending(patch: Partial<ReceiptLine>): void
   /** The counted field now holds a whole number (true) or text that is not one (false). */
   setCountedValid(valid: boolean): void
@@ -63,7 +63,7 @@ export interface ReceiveFlow {
   reopen(line: ReceiptLine): void
   review(): void
   startBatch(item: Item): void
-  pickChosen(item: Item): void
+  pickChosen(item: Item): ScanFeedback
   askResolve(target: ResolveTarget): void
   pickResolved(item: Item): void
   closeChoose(): void
@@ -211,7 +211,7 @@ export function useReceiveFlow(input: ReceiveFlowInput): ReceiveFlow {
     chooseItems,
     resolving,
     onCode: (code) => applyOutcome(interpretScan(items, code)),
-    onSearch: (cls) => void applyOutcome(interpretClass(items, cls, 'typed')),
+    onSearch: (cls) => applyOutcome(interpretClass(items, cls, 'typed')),
     patchPending: (patch) => setPending((p) => (p ? { ...p, ...patch } : p)),
     setCountedValid,
     setInvoicedValid,
@@ -242,7 +242,14 @@ export function useReceiveFlow(input: ReceiveFlowInput): ReceiveFlow {
     },
     pickChosen(item) {
       setChooseItems(null)
-      applyHit({ kind: 'item', item, gtin: null, authorityCode: null, batchNo: null, expiry: null })
+      return applyHit({
+        kind: 'item',
+        item,
+        gtin: null,
+        authorityCode: null,
+        batchNo: null,
+        expiry: null,
+      })
     },
     askResolve: setResolving,
     pickResolved(item) {

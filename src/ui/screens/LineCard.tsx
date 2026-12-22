@@ -1,12 +1,13 @@
 import { useState } from 'react'
 import { formatMoney } from '../../domain/money'
+import { formatExpiry } from '../../domain/fieldInput'
 import { priceChanged } from '../../domain/receipt'
-import { isExpired } from '../../domain/receiptEdit'
+import { isExpired, lineDiff } from '../../domain/receiptEdit'
 import type { Item, ReceiptLine } from '../../domain/types'
 import { Bdi } from '../components/Bdi'
 import { Button } from '../components/Button'
 import { FieldValidityProvider, useValidityScope } from '../components/FieldValidity'
-import { ItemName } from '../components/ItemName'
+import { ItemName, SizeBadge } from '../components/ItemName'
 import { QtyBox, QtyStepper } from '../components/QtyStepper'
 import { ExpiredChip, ExpiredReason, LineFields } from './LineFields'
 import styles from './LineCard.module.css'
@@ -18,6 +19,8 @@ export interface LineCardProps {
   readonly businessDate: string
   /** `pending` is being filled in and joins the receipt by itself; `saved` is on it. */
   readonly mode: 'pending' | 'saved'
+  /** On a laptop: a saved line is a row of the table. */
+  readonly desk?: boolean
   readonly onChange: (patch: Partial<ReceiptLine>) => void
   /** Pending only: whether the counted field now holds a whole number (false: text that is not one). */
   readonly onCountedValidChange?: (valid: boolean) => void
@@ -138,43 +141,124 @@ function BadFieldNote() {
   )
 }
 
+/** How the count stands against the invoice, in words. */
+function DiffText({ line }: { readonly line: ReceiptLine }) {
+  if (line.invoicedQty === 0) return <span className={styles.differs}>من غير فاتورة</span>
+  const diff = lineDiff(line)
+  if (diff === 0) return <span className={styles.matches}>مطابق</span>
+  return <span className={styles.differs}>{diff < 0 ? `ناقص ${-diff}` : `زيادة ${diff}`}</span>
+}
+
+/** What the columns of the laptop's table are. */
+export function LineTableHead() {
+  return (
+    <div className={`${styles.deskRow} ${styles.deskHead}`} aria-hidden="true">
+      <span>الصنف</span>
+      <span>المقاس</span>
+      <span>التشغيلة</span>
+      <span>الصلاحية</span>
+      <span>الفاتورة</span>
+      <span>اتعدّ</span>
+      <span>الحالة</span>
+    </div>
+  )
+}
+
+/** The saved line across the table's columns, each named for a screen reader. */
+function DeskCells({ line, item, businessDate }: LineCardProps) {
+  return (
+    <>
+      <span>
+        <span className={styles.name}>
+          {item ? (
+            item.nameAr
+          ) : (
+            <>
+              باركود <Bdi>{line.scannedGtin ?? '؟'}</Bdi> مش معروف
+            </>
+          )}
+        </span>
+        <span className={styles.code}>
+          {item ? (
+            <>
+              ص {item.page} · <Bdi>{item.code}</Bdi>
+            </>
+          ) : (
+            'اختار الصنف'
+          )}
+        </span>
+        {isExpired(line, businessDate) ? <ExpiredChip /> : null}
+      </span>
+      <span>{item ? <SizeBadge size={item.size} /> : null}</span>
+      <span>
+        <span className={styles.sr}>تشغيلة </span>
+        <Bdi>{line.batchNo ?? '—'}</Bdi>
+      </span>
+      <span>
+        <span className={styles.sr}>صلاحية </span>
+        <Bdi>{line.expiry === null ? '—' : formatExpiry(line.expiry)}</Bdi>
+      </span>
+      <span className={styles.number}>
+        <span className={styles.sr}>في الفاتورة </span>
+        {line.invoicedQty}
+      </span>
+      <b className={`${styles.count} ${styles.number}`}>
+        <span className={styles.sr}>اتعدّ </span>
+        {line.countedQty}
+      </b>
+      <DiffText line={line} />
+    </>
+  )
+}
+
 /** A line already on the receipt: one row, and tapping it opens its fields and its actions. */
 function SavedBody(props: LineCardProps) {
-  const { line, item, businessDate, onChange } = props
+  const { line, item, businessDate, onChange, desk = false } = props
   const [open, setOpen] = useState(false)
   const scope = useValidityScope()
   const complete = line.invoicedQty > 0 && line.countedQty === line.invoicedQty
   const toggle = (): void => (open ? void (scope.leave() && setOpen(false)) : setOpen(true))
   return (
     <>
-      <button type="button" className={styles.row} aria-expanded={open} onClick={toggle}>
-        <i
-          className={`${styles.mark} ${complete ? styles.markOk : styles.markAttn}`}
-          aria-hidden="true"
-        />
-        <span>
-          <span className={styles.name}>
-            {item ? (
-              <ItemName item={item} />
-            ) : (
-              <>
-                باركود <Bdi>{line.scannedGtin ?? '؟'}</Bdi> مش معروف
-              </>
-            )}
-          </span>
-          <span className={styles.code}>
-            {item ? <Bdi>{item.code}</Bdi> : 'اختار الصنف'}
-            {line.batchNo ? (
-              <>
-                {' · '}
-                <Bdi>{line.batchNo}</Bdi>
-              </>
-            ) : null}
-            {complete ? null : ` · في الفاتورة ${line.invoicedQty}`}
-          </span>
-          {isExpired(line, businessDate) ? <ExpiredChip /> : null}
-        </span>
-        <b className={styles.count}>{line.countedQty}</b>
+      <button
+        type="button"
+        className={desk ? styles.deskRow : styles.row}
+        aria-expanded={open}
+        onClick={toggle}
+      >
+        {desk ? (
+          <DeskCells {...props} />
+        ) : (
+          <>
+            <i
+              className={`${styles.mark} ${complete ? styles.markOk : styles.markAttn}`}
+              aria-hidden="true"
+            />
+            <span>
+              <span className={styles.name}>
+                {item ? (
+                  <ItemName item={item} />
+                ) : (
+                  <>
+                    باركود <Bdi>{line.scannedGtin ?? '؟'}</Bdi> مش معروف
+                  </>
+                )}
+              </span>
+              <span className={styles.code}>
+                {item ? <Bdi>{item.code}</Bdi> : 'اختار الصنف'}
+                {line.batchNo ? (
+                  <>
+                    {' · '}
+                    <Bdi>{line.batchNo}</Bdi>
+                  </>
+                ) : null}
+                {complete ? null : ` · في الفاتورة ${line.invoicedQty}`}
+              </span>
+              {isExpired(line, businessDate) ? <ExpiredChip /> : null}
+            </span>
+            <b className={styles.count}>{line.countedQty}</b>
+          </>
+        )}
       </button>
       {item ? null : <Button onClick={props.onPickItem}>اختار الصنف</Button>}
       {open ? (
@@ -204,7 +288,9 @@ export function LineCard(props: LineCardProps) {
   const { line, item, mode } = props
   return (
     <section
-      className={`${styles.card} ${mode === 'pending' ? styles.pending : styles.saved}`}
+      className={`${styles.card} ${mode === 'pending' ? styles.pending : styles.saved} ${
+        mode === 'saved' && props.desk ? styles.deskCard : ''
+      }`}
       data-testid={`${mode}-line`}
     >
       {mode === 'pending' ? (

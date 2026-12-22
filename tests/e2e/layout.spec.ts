@@ -337,4 +337,78 @@ test.describe('a wide screen', () => {
       'ascending',
     )
   })
+
+  test('issues from the keyboard into a table, with the summary beside it', async ({ page }) => {
+    await ensureOwnerAccount(page.request, OWNER_UID)
+    await seedItems(page.request, ITEMS)
+    await signInAsOwner(page, OWNER_UID)
+    const nav = page.getByRole('navigation', { name: 'التنقل الرئيسي' })
+    await nav.getByRole('link', { name: 'صرف' }).click()
+    // The rail stays beside the task, without the two jobs.
+    await expect(nav.getByRole('link', { name: 'الأصناف', exact: true })).toBeVisible()
+    await expect(nav.getByRole('link', { name: 'صرف' })).toHaveCount(0)
+    await fillBatchHeader(page, `مندوب ${RUN}`)
+
+    const search = page.getByRole('search').getByRole('combobox')
+    await expect(search).toBeFocused()
+    for (const n of [2, 3]) {
+      await page.keyboard.type(String(PAGE_BASE + n))
+      await expect(page.getByRole('option').filter({ hasText: code(n) })).toBeVisible()
+      await page.keyboard.press('Enter')
+      const row = page.getByTestId('issue-item').filter({ hasText: code(n) })
+      await expect(row.getByLabel(/الكمية المطلوبة/)).toBeFocused()
+      await page.keyboard.type('3')
+      await page.keyboard.press('Enter')
+      await expect(row.getByLabel(/الكمية المطلوبة/)).toHaveValue('3')
+      await expect(search).toBeFocused()
+    }
+    const summary = page.getByRole('region', { name: 'ملخص الدفعة' })
+    await expect(summary).toContainText('أصناف مطلوبة2')
+
+    for (const width of [1200, 1366]) {
+      await page.setViewportSize({ width, height: 768 })
+      const m = await measure(page)
+      expect(m.offenders, `at ${width}`).toEqual([])
+      // Beside the table (to its left, in Arabic), not under it.
+      const [panel, row] = await Promise.all([
+        summary.boundingBox(),
+        page.getByTestId('issue-item').first().boundingBox(),
+      ])
+      expect((panel?.x ?? 0) + (panel?.width ?? 0)).toBeLessThanOrEqual(row?.x ?? 0)
+    }
+  })
+
+  test('counts a receipt from the keyboard', async ({ page }) => {
+    await ensureOwnerAccount(page.request, OWNER_UID)
+    await seedItems(page.request, ITEMS)
+    await signInAsOwner(page, OWNER_UID)
+    await page
+      .getByRole('navigation', { name: 'التنقل الرئيسي' })
+      .getByRole('link', { name: 'استلام' })
+      .click()
+    await page.getByLabel('رقم الإذن').fill(`DK-${RUN}`)
+    await page.getByRole('button', { name: 'ابدأ العدّ' }).click()
+    const search = page.getByRole('search').getByRole('combobox')
+    await expect(search).toBeFocused()
+    await page.keyboard.type(String(PAGE_BASE + 1))
+    await expect(page.getByRole('option').filter({ hasText: code(1) })).toBeVisible()
+    await page.keyboard.press('Enter')
+    const card = page.getByTestId('pending-line')
+    await expect(field(card, 'اللي اتعدّ')).toBeFocused()
+    for (const text of ['5', '6', 'LOT-1', '03/2031']) {
+      await page.keyboard.type(text)
+      await page.keyboard.press('Enter')
+    }
+    await expect(search).toBeFocused()
+    await expect(field(card, 'الكمية في الفاتورة')).toHaveValue('6')
+    await expect(page.getByRole('region', { name: 'ملخص الاستلام' })).toContainText(
+      'فيها فرق عن الفاتورة1',
+    )
+    // The next item sends the line to the table.
+    await page.keyboard.type(String(PAGE_BASE + 2))
+    await expect(page.getByRole('option').filter({ hasText: code(2) })).toBeVisible()
+    await page.keyboard.press('Enter')
+    await expect(page.getByTestId('saved-line')).toContainText('ناقص 1')
+    expect((await measure(page)).offenders).toEqual([])
+  })
 })

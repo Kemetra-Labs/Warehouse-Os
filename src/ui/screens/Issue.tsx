@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { CancelAttempt, IssuePostResult } from '../../data/posting'
 import { countOf } from '../../domain/arabicCount'
 import { formatDay } from '../../domain/fieldInput'
@@ -22,6 +22,7 @@ import {
   setRequestedQty,
 } from '../../domain/issueEdit'
 import { availableOf, balanceOf, linesNeedingReason, type StockView } from '../../domain/issueStock'
+import { formatMoney } from '../../domain/money'
 import type { Item } from '../../domain/types'
 import { Button } from '../components/Button'
 import { BATCH_NOUN, CancelAction, CancelledNote, CorrectAction } from '../components/CancelAction'
@@ -31,12 +32,14 @@ import { ReasonSheet } from '../components/ReasonSheet'
 import { Seal } from '../components/Seal'
 import { TaskBar } from '../components/TaskBar'
 import { UndoBar } from '../components/UndoBar'
+import { WorkSplit, type SummaryRow } from '../components/WorkSplit'
 import { postedHaptic } from '../haptics'
 import styles from './Issue.module.css'
 import { IssueAdd } from './IssueAdd'
 import { IssueHeader, IssueHeaderChip } from './IssueHeader'
-import { IssueItemCard, type IssueItemActions } from './IssueItemCard'
-import { IssueRecord, IssueReview } from './IssueReview'
+import { IssueItemCard, IssueTableHead, type IssueItemActions } from './IssueItemCard'
+import { batchCounts, IssueRecord, IssueReview } from './IssueReview'
+import { useDesk } from './movements/useWide'
 import { PaperButton } from './PermitPaper'
 import { SubstituteSheet } from './SubstituteSheet'
 import type { IssueSeal, SealedBatch } from './useIssueLoad'
@@ -97,6 +100,20 @@ const NO_OVERDRAW: ReadonlySet<string> = new Set()
 function overdrawnItems(draft: IssueDraft, stock: StockView): Set<string> {
   const lines = linesNeedingReason(draft.issued, stock)
   return new Set(draft.issued.filter((l) => lines.has(l.n)).map((l) => l.itemCode))
+}
+
+/** What the batch amounts to so far, for the panel beside the laptop's table. */
+function summaryRows(draft: IssueDraft, totals: BatchTotals, beyond: number): SummaryRow[] {
+  const c = batchCounts(draft)
+  const short = coverage(draft).filter((r) => r.shortQty > 0).length
+  return [
+    { label: 'أصناف مطلوبة', value: c.items },
+    { label: 'قطع هتخرج', value: c.pieces },
+    ...(c.substitutes > 0 ? [{ label: 'بدايل', value: c.substitutes }] : []),
+    ...(short > 0 ? [{ label: 'أصناف ناقصة', value: short, tone: 'short' as const }] : []),
+    ...(beyond > 0 ? [{ label: 'أكتر من الرصيد', value: beyond, tone: 'attn' as const }] : []),
+    { label: 'القيمة (ج)', value: formatMoney(totals.issuedMinor) },
+  ]
 }
 
 interface Removed {
@@ -195,6 +212,15 @@ export function Issue(props: IssueProps) {
   // Set once this screen cancels the batch: the editor keeps its own copy from a one-time load.
   const [cancelledNow, setCancelledNow] = useState<string | null>(null)
 
+  const desk = useDesk()
+  const search = useRef<HTMLInputElement>(null)
+  const toSearch = (): void => search.current?.focus({ preventScroll: true })
+  const adding = sealed === null && phase.kind === 'edit' && view === 'items' && !detailsOpen
+  // On a laptop the keyboard does the work: the page number, Enter, the quantity, Enter, the next.
+  useEffect(() => {
+    if (desk && adding) search.current?.focus({ preventScroll: true })
+  }, [desk, adding])
+
   const flow = useIssueRequest({ draft, items, stock, onChange })
   const readOnly = sealed !== null || phase.kind === 'done'
   const itemOf = (code: string | null): Item | null => items.find((i) => i.code === code) ?? null
@@ -273,6 +299,7 @@ export function Issue(props: IssueProps) {
       flow.setQtyValid(code, true)
       setRemoved((last) => ({ code, before: draft, key: (last?.key ?? 0) + 1 }))
       edit(removeRequested(draft, code))
+      if (desk) toSearch()
     },
     onSubstitute: setSubstituteFor,
     onReason: setReasonFor,
@@ -315,122 +342,154 @@ export function Issue(props: IssueProps) {
   const reasonItem = itemOf(reasonFor)
   const removedItem = itemOf(removed?.code ?? null)
   // Under the form while the details are open; docked in the task bar once they are closed.
-  const add = <IssueAdd items={items} flow={flow} balanceOf={(code) => balanceOf(stock, code)} />
-
-  return (
-    <section data-column="work" className={styles.screen} aria-labelledby="issue-title">
-      <TaskBar
-        titleId="issue-title"
-        title={title}
-        sub={
-          view === 'review' ? (
-            draft.rep.trim()
-          ) : detailsOpen ? null : (
-            <IssueHeaderChip draft={draft} onEdit={() => setDetailsOpen(true)} />
-          )
-        }
-        steps={STEPS}
-        stepsLabel="خطوات الصرف"
-        step={view === 'review' ? 2 : detailsOpen ? 0 : 1}
-        saved={!isBlankIssueDraft(draft)}
-        onExit={props.onExit ? exit : undefined}
-      >
-        {view === 'items' && !detailsOpen ? add : null}
-      </TaskBar>
-      {props.duplicateNumber ? <DuplicateWarning number={draft.number} /> : null}
-
-      {(props.servedBefore ?? []).length > 0 ? (
-        <p className={styles.warning} role="status" data-testid="served-before">
-          {(props.servedBefore ?? [])
-            .map((s) => `الإذن ${s.permit} اتصرف قبل كده في دفعة ${s.batch}`)
-            .join('، ')}
-          . راجعه قبل الاعتماد.
-        </p>
-      ) : null}
-
-      {view === 'review' ? (
-        <IssueReview
+  const add = (
+    <IssueAdd
+      items={items}
+      flow={flow}
+      balanceOf={(code) => balanceOf(stock, code)}
+      inputRef={search}
+    />
+  )
+  const list = (
+    <ul className={desk ? styles.rows : styles.list} aria-label="الأصناف المطلوبة">
+      {rows.map((row) => (
+        <IssueItemCard
+          key={row.itemCode}
+          row={row}
           draft={draft}
           items={items}
-          totals={draftTotals(draft, priceOf)}
+          balance={balanceOf(stock, row.itemCode)}
           overdrawn={overdrawn}
-          problems={problems}
-          errors={errors}
-          posting={phase.kind === 'posting'}
-          onBack={() => setView('items')}
-          onPost={post}
+          last={flow.lastAdded === row.itemCode}
+          desk={desk}
+          typeQty={desk && flow.typed?.code === row.itemCode ? flow.typed : null}
+          onQtyEnter={desk ? toSearch : undefined}
+          actions={actions}
         />
-      ) : (
-        <>
-          {detailsOpen ? (
-            <>
-              <IssueHeader
-                draft={draft}
-                onChange={edit}
-                permitText={permitText}
-                onPermitText={setPermitText}
-                onDone={closeDetails}
-                reps={props.reps}
-              />
-              <h2 className={styles.step}>الأصناف</h2>
-              {add}
-            </>
-          ) : null}
-          {rows.length === 0 ? (
-            <p className={styles.note}>
-              ابحث عن صنف بالمقاس أو الصفحة أو الاسم. كل صنف بيتضاف بقطعة، وزوّد الكمية من الأزرار.
-            </p>
-          ) : (
-            <ul className={styles.list} aria-label="الأصناف المطلوبة">
-              {rows.map((row) => (
-                <IssueItemCard
-                  key={row.itemCode}
-                  row={row}
+      ))}
+    </ul>
+  )
+
+  const next = (
+    <>
+      {removed ? (
+        <UndoBar
+          key={removed.key}
+          text={`اتمسح: ${removedItem ? itemLabel(removedItem) : removed.code}`}
+          onUndo={() => {
+            setRemoved(null)
+            edit(restoreRequested(draft, removed.before, removed.code, stock))
+          }}
+          onClose={() => setRemoved(null)}
+        />
+      ) : null}
+      {badQty.length > 0 ? (
+        <p className={styles.blocked} role="status">
+          كمّل الكمية: رقم صحيح، 1 أو أكتر.
+        </p>
+      ) : null}
+      <Button
+        variant="primary"
+        size="main"
+        data-main
+        disabled={!canReview}
+        onClick={() => {
+          setRemoved(null)
+          if (closeDetails()) setView('review')
+        }}
+      >
+        راجع
+        {rows.length > 0 ? (
+          <span className={styles.count}> · {countOf(rows.length, 'item')}</span>
+        ) : null}
+      </Button>
+    </>
+  )
+
+  return (
+    <section
+      data-column={view === 'items' ? 'desk' : 'work'}
+      className={styles.screen}
+      aria-labelledby="issue-title"
+    >
+      <WorkSplit
+        action={view === 'items' ? next : null}
+        summary={{
+          title: 'ملخص الدفعة',
+          rows: summaryRows(draft, draftTotals(draft, priceOf), overdrawn.size),
+        }}
+      >
+        <TaskBar
+          titleId="issue-title"
+          title={title}
+          sub={
+            view === 'review' ? (
+              draft.rep.trim()
+            ) : detailsOpen ? null : (
+              <IssueHeaderChip draft={draft} onEdit={() => setDetailsOpen(true)} />
+            )
+          }
+          steps={STEPS}
+          stepsLabel="خطوات الصرف"
+          step={view === 'review' ? 2 : detailsOpen ? 0 : 1}
+          saved={!isBlankIssueDraft(draft)}
+          onExit={props.onExit ? exit : undefined}
+        >
+          {view === 'items' && !detailsOpen ? add : null}
+        </TaskBar>
+        {props.duplicateNumber ? <DuplicateWarning number={draft.number} /> : null}
+
+        {(props.servedBefore ?? []).length > 0 ? (
+          <p className={styles.warning} role="status" data-testid="served-before">
+            {(props.servedBefore ?? [])
+              .map((s) => `الإذن ${s.permit} اتصرف قبل كده في دفعة ${s.batch}`)
+              .join('، ')}
+            . راجعه قبل الاعتماد.
+          </p>
+        ) : null}
+
+        {view === 'review' ? (
+          <IssueReview
+            draft={draft}
+            items={items}
+            totals={draftTotals(draft, priceOf)}
+            overdrawn={overdrawn}
+            problems={problems}
+            errors={errors}
+            posting={phase.kind === 'posting'}
+            onBack={() => setView('items')}
+            onPost={post}
+          />
+        ) : (
+          <>
+            {detailsOpen ? (
+              <>
+                <IssueHeader
                   draft={draft}
-                  items={items}
-                  balance={balanceOf(stock, row.itemCode)}
-                  overdrawn={overdrawn}
-                  last={flow.lastAdded === row.itemCode}
-                  actions={actions}
+                  onChange={edit}
+                  permitText={permitText}
+                  onPermitText={setPermitText}
+                  onDone={closeDetails}
+                  reps={props.reps}
                 />
-              ))}
-            </ul>
-          )}
-          <footer className={styles.footer}>
-            {removed ? (
-              <UndoBar
-                key={removed.key}
-                text={`اتمسح: ${removedItem ? itemLabel(removedItem) : removed.code}`}
-                onUndo={() => {
-                  setRemoved(null)
-                  edit(restoreRequested(draft, removed.before, removed.code, stock))
-                }}
-                onClose={() => setRemoved(null)}
-              />
+                <h2 className={styles.step}>الأصناف</h2>
+                {add}
+              </>
             ) : null}
-            {badQty.length > 0 ? (
-              <p className={styles.blocked} role="status">
-                كمّل الكمية: رقم صحيح، 1 أو أكتر.
+            {rows.length === 0 ? (
+              <p className={styles.note}>
+                ابحث عن صنف بالمقاس أو الصفحة أو الاسم. كل صنف بيتضاف بقطعة، وزوّد الكمية من
+                الأزرار.
               </p>
-            ) : null}
-            <Button
-              variant="primary"
-              size="main"
-              data-main
-              disabled={!canReview}
-              onClick={() => {
-                setRemoved(null)
-                if (closeDetails()) setView('review')
-              }}
-            >
-              راجع
-              {rows.length > 0 ? (
-                <span className={styles.count}> · {countOf(rows.length, 'item')}</span>
-              ) : null}
-            </Button>
-          </footer>
-        </>
-      )}
+            ) : (
+              <div className={desk ? styles.table : undefined}>
+                {desk ? <IssueTableHead /> : null}
+                {list}
+              </div>
+            )}
+          </>
+        )}
+      </WorkSplit>
 
       <SubstituteSheet
         open={substituteFor !== null}
