@@ -379,7 +379,7 @@ export function Issue(props: IssueProps) {
           <footer className={styles.footer}>
             {badQty.length > 0 ? (
               <p className={styles.blocked} role="status">
-                صلّح الكمية: لازم تكون رقم صحيح.
+                كمّل الكمية: رقم صحيح، 1 أو أكتر.
               </p>
             ) : null}
             <Button

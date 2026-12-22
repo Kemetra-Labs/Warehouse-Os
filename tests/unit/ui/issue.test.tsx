@@ -258,7 +258,7 @@ describe('Issue: step 2, adding items', () => {
     search('10')
     type(qtyOf('مسمار قشري'), '2.5')
     expect(reviewButton()?.disabled).toBe(true)
-    expect(host.querySelector('footer')?.textContent).toContain('صلّح الكمية')
+    expect(host.querySelector('footer')?.textContent).toContain('كمّل الكمية')
     expect(latest.requested[0]?.qty).toBe(1)
     type(qtyOf('مسمار قشري'), '4')
     expect(reviewButton()?.disabled).toBe(false)
@@ -468,6 +468,21 @@ describe('Issue: issuing beyond the balance', () => {
 })
 
 describe('Issue: راجع only ever goes to the review', () => {
+  it('emptying a quantity to retype it keeps the item, its substitutes, and stays on the items', async () => {
+    await mount(coveredDraft())
+    for (const unfinished of ['', '0']) {
+      type(qtyOf('نخاعي للفخذ'), unfinished)
+      expect(latest.requested.map((r) => r.qty)).toEqual([6])
+      expect(latest.issued.at(-1)).toMatchObject({ itemCode: 'NAL-07', forItemCode: 'NAL-01' })
+      expect(qtyOf('نخاعي للفخذ')?.getAttribute('aria-invalid')).toBe('true')
+      expect((reviewButton() as HTMLButtonElement).disabled).toBe(true)
+    }
+    type(qtyOf('نخاعي للفخذ'), '5')
+    expect(latest.requested.map((r) => r.qty)).toEqual([5])
+    toReview()
+    expect(host.querySelector('[data-testid="issue-review"]')).not.toBeNull()
+  })
+
   it('keeps its label, and posts nothing', async () => {
     onPost.mockResolvedValue({ ok: true, committed: Promise.resolve('acked') })
     await mount(coveredDraft())

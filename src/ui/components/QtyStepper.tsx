@@ -18,11 +18,14 @@ export interface QtyStepperProps {
   readonly remove?: { readonly label: string; readonly run: () => void }
 }
 
+type ParseQty = (text: string) => number | null
+
 /** The text of a whole-number input that follows its committed value but keeps what was typed. */
 function useQtyText(
   value: number,
   onCommit: (value: number) => void,
   onValidChange?: (valid: boolean) => void,
+  parse: ParseQty = parseQtyInput,
 ) {
   const [text, setText] = useState(String(value))
   const [synced, setSynced] = useState(value)
@@ -38,14 +41,14 @@ function useQtyText(
   }
   const type = (next: string): void => {
     setText(next)
-    const n = parseQtyInput(next)
+    const n = parse(next)
     onValidChange?.(n !== null)
     if (n !== null) {
       setSynced(n)
       onCommit(n)
     }
   }
-  return { text, valid: parseQtyInput(text) !== null, set, type }
+  return { text, valid: parse(text) !== null, set, type }
 }
 
 export interface QtyBoxProps {
@@ -81,6 +84,12 @@ export function QtyBox({ value, label, onCommit, onValidChange }: QtyBoxProps) {
   )
 }
 
+/** An emptied field is one being retyped, not a zero. */
+const parseCount: ParseQty = (text) => (text.trim() === '' ? null : parseQtyInput(text))
+
+/** Where a bin takes the item off, only the bin does: typing never removes it. */
+const parseAtLeastOne: ParseQty = (text) => parseCount(text) || null
+
 function Bin() {
   return (
     <svg className={styles.bin} viewBox="0 0 16 16" aria-hidden="true" focusable="false">
@@ -91,11 +100,16 @@ function Bin() {
 
 /**
  * A count with −/+ around it, small enough to sit on the item's own line. The numeral is a real
- * input, so typing a number stays possible; text that is not a whole number is kept as typed and
- * marked invalid, nothing is committed.
+ * input, so typing a number stays possible; text that is not a whole number, or no text yet, is
+ * kept as typed and marked invalid, and nothing is committed.
  */
 export function QtyStepper({ value, label, onCommit, onValidChange, remove }: QtyStepperProps) {
-  const { text, valid, set, type } = useQtyText(value, onCommit, onValidChange)
+  const { text, valid, set, type } = useQtyText(
+    value,
+    onCommit,
+    onValidChange,
+    remove ? parseAtLeastOne : parseCount,
+  )
 
   return (
     <div className={styles.stepper}>
