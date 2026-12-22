@@ -240,7 +240,9 @@ export default function Unsent() {
       <UnreadableDocs docs={invalidDocs} />
       {loaded && open.length === 0 && invalidDocs.length === 0 ? (
         <p className={styles.ok} role="status">
-          مفيش حاجة متعلّقة. كل المستندات اتبعتت.
+          {views.length === 0
+            ? 'مفيش حاجة متعلّقة. كل المستندات اتبعتت.'
+            : 'مفيش حاجة متعلّقة. المستندات اللي تحت راجعتها وما اتبعتتش.'}
         </p>
       ) : null}
       <ul className={styles.list} aria-label="المستندات اللي ما اتبعتتش">

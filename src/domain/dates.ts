@@ -17,11 +17,15 @@ export function isRealDay(value: string): boolean {
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === value
 }
 
+/** An earlier expiry year is a typo (`01/0999`), whether typed, imported or already stored. */
+export const MIN_EXPIRY_YEAR = 2000
+
 /**
  * The last day an expiry covers: `YYYY-MM-DD` as is, `YYYY-MM` -> the last day of that month.
- * Null for a value that is not a date, or a day that does not exist.
+ * Null for a value that is not a date, a day that does not exist, or a year before 2000.
  */
 export function expiryEndDay(expiry: string): string | null {
+  if (Number(expiry.slice(0, 4)) < MIN_EXPIRY_YEAR) return null
   if (isRealDay(expiry)) return expiry
   const month = /^(\d{4})-(\d{2})$/.exec(expiry)
   if (!month) return null

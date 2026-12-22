@@ -1,3 +1,4 @@
+import { MIN_EXPIRY_YEAR } from './dates'
 import { toMinor } from './money'
 import { normalizeDigits } from './search'
 
@@ -12,9 +13,6 @@ function validDay(year: number, month: number, day: number): boolean {
   const d = new Date(Date.UTC(year, month - 1, day))
   return d.getUTCFullYear() === year && d.getUTCMonth() === month - 1 && d.getUTCDate() === day
 }
-
-/** An earlier year is a typo (`01/0999`), and would be stored in a form the app cannot read. */
-const MIN_EXPIRY_YEAR = 2000
 
 function monthYear(month: number, year: number): ExpiryInput {
   return year >= MIN_EXPIRY_YEAR && month >= 1 && month <= 12

@@ -213,6 +213,30 @@ describe('ReceiptReview: a price of zero', () => {
   })
 })
 
+describe('ReceiptReview: accepting the warnings', () => {
+  it('a warning that appears after the tick has to be accepted too', async () => {
+    const unknown = {
+      ...unresolvedLine(2, '6221234567891', {}),
+      invoicedQty: 1,
+      countedQty: 1,
+    }
+    const free = item('AAA-09', { nameAr: 'صنف من غير سعر', priceMinor: 0 })
+    await mount(draftWith([goodLine(1, ITEM_A, { priceMinor: 0 }), unknown]), {
+      items: [...ITEMS, free],
+    })
+    click(host.querySelector('input[type="checkbox"]'))
+    click(buttonByText(host, 'اختار الصنف'))
+    const dialog = host.querySelector('[role="dialog"]')!
+    type(dialog.querySelector('input'), 'من غير سعر')
+    click(buttonByText(dialog, 'صنف من غير سعر'))
+    expect(latest.lines[1]).toMatchObject({ itemCode: 'AAA-09', priceMinor: 0 })
+    expect(host.querySelector<HTMLInputElement>('input[type="checkbox"]')?.checked).toBe(false)
+    expect(post()?.disabled).toBe(true)
+    click(host.querySelector('input[type="checkbox"]'))
+    expect(post()?.disabled).toBe(false)
+  })
+})
+
 describe('ReceiptReview: posting', () => {
   it('posts, then shows the seal with the date and the delivery number', async () => {
     const onPost = vi.fn(() => Promise.resolve(okResult()))

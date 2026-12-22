@@ -65,4 +65,10 @@ it('a reviewed document stays listed and exportable, and no longer counts as uns
   expect(host.querySelector('[data-status="reviewed"]')).not.toBeNull()
   expect(buttonByText(host, 'تصدير لإكسيل')).toBeTruthy()
   expect(host.textContent).toContain('مفيش حاجة متعلّقة')
+  expect(host.textContent).not.toContain('كل المستندات اتبعتت')
+})
+
+it('with nothing listed, it says everything was sent', async () => {
+  await mount([])
+  expect(host.textContent).toContain('كل المستندات اتبعتت')
 })

@@ -88,6 +88,13 @@ export function planSettings(
   return Object.keys(patch).length === 1 && patch.addExportedIds.length === 0 ? null : patch
 }
 
+/** The patch without the fields that got a value since it was planned. */
+export function stillMissing(patch: SettingsPatch, fields: ReadonlySet<string>): SettingsPatch {
+  const { addExportedIds, ...values } = patch
+  const missing = Object.entries(values).filter(([name]) => !fields.has(name))
+  return { ...Object.fromEntries(missing), addExportedIds }
+}
+
 function itemOp(item: BackupItem): PlannedOp {
   const { priceSetAtMs, ...rest } = item
   return {

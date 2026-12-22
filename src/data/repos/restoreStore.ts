@@ -1,14 +1,17 @@
-import { arrayUnion, doc, getDocFromServer, setDoc } from 'firebase/firestore'
+import { arrayUnion, doc, getDocFromServer, runTransaction } from 'firebase/firestore'
 import { getFirebase } from '../firebase'
-import type { ExistingSettings, RestoreStore } from '../restoreWriter'
+import { stillMissing, type ExistingSettings, type RestoreStore } from '../restoreWriter'
 import { commitOps, serverIds } from './importStore'
+
+const filledFields = (data: Record<string, unknown>): ReadonlySet<string> =>
+  new Set(Object.keys(data).filter((k) => data[k] !== null))
 
 async function serverSettings(): Promise<ExistingSettings> {
   const snap = await getDocFromServer(doc(getFirebase().db, 'settings', 'app'))
   const data = snap.data() ?? {}
   const ids: unknown = data.lastLedgerExportedIds
   return {
-    fields: new Set(Object.keys(data).filter((k) => data[k] !== null)),
+    fields: filledFields(data),
     exportedIds: new Set(Array.isArray(ids) ? ids.map(String) : []),
   }
 }
@@ -29,10 +32,18 @@ export function createRestoreStore(): RestoreStore {
       return { itemCodes, entryIds, draftIds, settings }
     },
     commit: commitOps,
-    async mergeSettings({ addExportedIds, ...fields }) {
-      const ids =
-        addExportedIds.length > 0 ? { lastLedgerExportedIds: arrayUnion(...addExportedIds) } : {}
-      await setDoc(doc(getFirebase().db, 'settings', 'app'), { ...fields, ...ids }, { merge: true })
+    /** A transaction: a setting another device saved since the plan is kept, not overwritten. */
+    async mergeSettings(patch) {
+      const { db } = getFirebase()
+      const ref = doc(db, 'settings', 'app')
+      await runTransaction(db, async (tx) => {
+        const current = (await tx.get(ref)).data() ?? {}
+        const { addExportedIds, ...fields } = stillMissing(patch, filledFields(current))
+        const ids =
+          addExportedIds.length > 0 ? { lastLedgerExportedIds: arrayUnion(...addExportedIds) } : {}
+        const data = { ...fields, ...ids }
+        if (Object.keys(data).length > 0) tx.set(ref, data, { merge: true })
+      })
     },
   }
 }
