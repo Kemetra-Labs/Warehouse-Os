@@ -14,6 +14,8 @@ export interface RestorePlan {
   readonly entriesToWrite: number
   readonly movementsToWrite: number
   readonly photosToWrite: number
+  /** Photos left out because the database's rules do not take them yet. */
+  readonly photosRefused: number
   readonly itemsSkipped: number
   readonly movementsSkipped: number
   /** Written before the documents; null when there is nothing to add. */
@@ -143,7 +145,7 @@ function photoOps(photos: readonly SmallPhoto[], input: RestoreInput): PlannedOp
     .map((p) => ({
       collection: 'photos',
       id: p.itemCode,
-      data: { itemCode: p.itemCode, small: p.small },
+      data: { ...p },
       stamp: 'updatedAt',
       movements: 0,
     }))
@@ -184,6 +186,7 @@ export function planRestore(input: RestoreInput): RestorePlan {
     entriesToWrite: plain.length + cancels.length,
     movementsToWrite,
     photosToWrite: photos.length,
+    photosRefused: existing.photoCodes === null ? (input.photos ?? []).length : 0,
     itemsSkipped: items.length - itemOps.length,
     movementsSkipped: movementsInBackup - movementsToWrite,
     settings: planSettings(input.settings, existing.settings),

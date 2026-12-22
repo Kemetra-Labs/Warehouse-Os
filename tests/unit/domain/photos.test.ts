@@ -12,7 +12,8 @@ describe('fitWithin', () => {
 
 describe('smallPhotoSchema', () => {
   it('takes a JPEG data URL within the limit only', () => {
-    const ok = (small: string) => smallPhotoSchema.safeParse({ itemCode: 'A', small }).success
+    const ok = (small: string) =>
+      smallPhotoSchema.safeParse({ itemCode: 'A', version: 'v', small }).success
     expect(ok('data:image/jpeg;base64,AA')).toBe(true)
     expect(ok('javascript:alert(1)')).toBe(false)
     expect(ok(`data:image/jpeg;base64,${'A'.repeat(SMALL_LIMIT)}`)).toBe(false)

@@ -1,6 +1,7 @@
 import { useEffect, useState, type ChangeEvent } from 'react'
 import { usePhotos } from '../../data/PhotosProvider'
 import { deletePhoto, readLargePhoto, savePhoto } from '../../data/repos/photos'
+import type { SmallPhoto } from '../../domain/photos'
 import { settleQuickly } from '../../data/settle'
 import { PhotoError, shrinkPhoto } from '../../data/shrinkPhoto'
 import { BottomSheet } from '../components/BottomSheet'
@@ -8,24 +9,29 @@ import { Button } from '../components/Button'
 import { useWide } from './movements/useWide'
 import styles from './ItemPhoto.module.css'
 
-const SAVE_FAILED = 'السيرفر رفض حفظ الصورة. لازم نسخة البرنامج الجديدة تتنشر الأول.'
+const SAVE_FAILED = 'السيرفر رفض حفظ الصورة. جرّب تاني.'
+const NOT_YET = 'الصور هتشتغل بعد ما نسخة البرنامج الجديدة تتنشر على السيرفر.'
 const DELETE_FAILED = 'ما قدرناش نمسح الصورة. جرّب تاني.'
 const FAILED = 'حصلت مشكلة في الصورة. جرّب تاني.'
 
 /** The large photo, once it is read; the small one stands in until then, and offline. */
-function useLarge(code: string, small: string | undefined): string | undefined {
-  const [large, setLarge] = useState<{ readonly of: string; readonly url: string } | null>(null)
+function useLarge(photo: SmallPhoto | undefined): string | undefined {
+  const [large, setLarge] = useState<{ readonly version: string; readonly url: string } | null>(
+    null,
+  )
+  const code = photo?.itemCode
+  const version = photo?.version
   useEffect(() => {
-    if (small === undefined) return
+    if (code === undefined || version === undefined) return
     let current = true
-    void readLargePhoto(code).then((url) => {
-      if (current && url !== null) setLarge({ of: small, url })
+    void readLargePhoto(code, version).then((url) => {
+      if (current && url !== null) setLarge({ version, url })
     })
     return () => {
       current = false
     }
-  }, [code, small])
-  return large !== null && large.of === small ? large.url : small
+  }, [code, version])
+  return large !== null && large.version === version ? large.url : photo?.small
 }
 
 interface PickProps {
@@ -63,10 +69,9 @@ export interface ItemPhotoProps {
 
 /** The item's photo on its card: take or choose one, see it large, change it or remove it. */
 export function ItemPhoto({ code, name }: ItemPhotoProps) {
-  const { photos } = usePhotos()
+  const { photos, denied } = usePhotos()
   const wide = useWide()
-  const small = photos.get(code)?.small
-  const shown = useLarge(code, small)
+  const shown = useLarge(photos.get(code))
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [confirming, setConfirming] = useState(false)
@@ -93,7 +98,10 @@ export function ItemPhoto({ code, name }: ItemPhotoProps) {
   const save = (file: File): void =>
     void run(async () => {
       const photo = await shrinkPhoto(file)
-      return (await settleQuickly(savePhoto(code, photo))) === 'failed' ? SAVE_FAILED : null
+      const write = savePhoto(code, photo)
+      // A photo takes longer to send than the wait below: a refusal after it is still told.
+      write.catch(() => setError(SAVE_FAILED))
+      return (await settleQuickly(write)) === 'failed' ? SAVE_FAILED : null
     })
 
   const remove = (): void =>
@@ -104,10 +112,10 @@ export function ItemPhoto({ code, name }: ItemPhotoProps) {
   const picks = (
     <div className={styles.picks}>
       {/* A laptop has no camera to point at a shelf. */}
-      {wide ? null : <Pick label="صوّر بالكاميرا" camera disabled={busy} onPick={save} />}
+      {wide ? null : <Pick label="صوّر بالكاميرا" camera disabled={busy || denied} onPick={save} />}
       <Pick
         label={wide ? 'اختار صورة من الجهاز' : 'اختار من الصور'}
-        disabled={busy}
+        disabled={busy || denied}
         onPick={save}
       />
     </div>
@@ -127,6 +135,7 @@ export function ItemPhoto({ code, name }: ItemPhotoProps) {
           <img src={shown} alt={`صورة ${name}`} data-testid="item-photo" />
         </button>
       )}
+      {denied ? <p className={styles.note}>{NOT_YET}</p> : null}
       {busy ? (
         <p className={styles.note} role="status">
           بيحفظ الصورة...

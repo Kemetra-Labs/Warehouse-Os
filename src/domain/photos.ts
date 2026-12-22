@@ -9,12 +9,23 @@ export const LARGE_LIMIT = 400_000
 
 const jpeg = (limit: number) => z.string().startsWith(JPEG).max(limit)
 
+/** Shared by the two sizes of one photo: a large one left in the cache from before never matches. */
+const version = z.string().min(1).max(40)
+
 /** The photo of the lists. Every device holds all of them, so they show offline. */
-export const smallPhotoSchema = z.object({ itemCode: z.string().min(1), small: jpeg(SMALL_LIMIT) })
+export const smallPhotoSchema = z.object({
+  itemCode: z.string().min(1),
+  small: jpeg(SMALL_LIMIT),
+  version,
+})
 export type SmallPhoto = z.infer<typeof smallPhotoSchema>
 
 /** The photo of the item card, read when it is opened. */
-export const largePhotoSchema = z.object({ itemCode: z.string().min(1), large: jpeg(LARGE_LIMIT) })
+export const largePhotoSchema = z.object({
+  itemCode: z.string().min(1),
+  large: jpeg(LARGE_LIMIT),
+  version,
+})
 
 export interface PhotoPair {
   readonly small: string

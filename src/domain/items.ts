@@ -432,7 +432,7 @@ export function filterCounts(rows: readonly ListRow[]): FilterCounts {
 
 export interface CategorySummary {
   readonly name: string
-  /** Its active items. */
+  /** Its items that are active (or stopped, when those are listed). */
   readonly count: number
   /** Those out of stock, below zero or to be ordered. */
   readonly needs: number
@@ -440,10 +440,10 @@ export interface CategorySummary {
   readonly codes: readonly string[]
 }
 
-/** The categories with something active in them, in the page order of the paper file. */
-export function categorySummaries(rows: readonly SortableRow[]): CategorySummary[] {
+/** The categories of the active items (or of the stopped ones), in the page order of the paper file. */
+export function categorySummaries(rows: readonly SortableRow[], active = true): CategorySummary[] {
   const groups = new Map<string, SortableRow[]>()
-  for (const r of [...rows].filter((x) => x.item.active).sort(COMPARE.page)) {
+  for (const r of [...rows].filter((x) => x.item.active === active).sort(COMPARE.page)) {
     groups.set(r.item.category, [...(groups.get(r.item.category) ?? []), r])
   }
   return [...groups].map(([name, list]) => ({

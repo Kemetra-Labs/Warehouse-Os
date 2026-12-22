@@ -8,14 +8,15 @@ import { buttonByText, click, flush } from '../../helpers/dom'
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
 const mocks = vi.hoisted(() => ({
-  photos: new Map<string, { itemCode: string; small: string }>(),
+  photos: new Map<string, { itemCode: string; small: string; version: string }>(),
+  denied: false,
   save: vi.fn(),
   remove: vi.fn(),
   large: vi.fn(),
   shrink: vi.fn(),
 }))
 vi.mock('../../../src/data/PhotosProvider', () => ({
-  usePhotos: () => ({ photos: mocks.photos, loaded: true }),
+  usePhotos: () => ({ photos: mocks.photos, loaded: true, denied: mocks.denied }),
 }))
 vi.mock('../../../src/data/repos/photos', () => ({
   savePhoto: mocks.save,
@@ -33,6 +34,7 @@ let root: Root
 
 beforeEach(() => {
   mocks.photos = new Map()
+  mocks.denied = false
   mocks.save.mockReset().mockResolvedValue(undefined)
   mocks.remove.mockReset().mockResolvedValue(undefined)
   mocks.large.mockReset().mockResolvedValue(PAIR.large)
@@ -80,7 +82,7 @@ describe('ItemPhoto', () => {
   })
 
   it('shows the small photo until the large one is read, and still shows it when it cannot be', async () => {
-    mocks.photos = new Map([['SCR-01', { itemCode: 'SCR-01', small: PAIR.small }]])
+    mocks.photos = new Map([['SCR-01', { itemCode: 'SCR-01', small: PAIR.small, version: 'v2' }]])
     mocks.large.mockResolvedValueOnce(null)
     await mount()
     const src = () => host.querySelector('[data-testid=item-photo]')?.getAttribute('src')
@@ -88,10 +90,30 @@ describe('ItemPhoto', () => {
     act(() => root.render(null))
     await mount()
     expect(src()).toBe(PAIR.large)
+    expect(mocks.large).toHaveBeenLastCalledWith('SCR-01', 'v2')
+  })
+
+  it('tells of a refusal that comes after the wait', async () => {
+    let refuse: (e: Error) => void = () => undefined
+    mocks.save.mockReturnValueOnce(new Promise((_, reject) => (refuse = reject)))
+    await mount()
+    await pick()
+    await act(() => new Promise((r) => setTimeout(r, 900)))
+    expect(host.querySelector('[role=alert]')).toBeNull()
+    refuse(new Error('denied'))
+    await flush()
+    expect(host.querySelector('[role=alert]')?.textContent).toContain('السيرفر رفض')
+  })
+
+  it('takes no photo while the rules refuse them, and says why', async () => {
+    mocks.denied = true
+    await mount()
+    expect(host.querySelectorAll('input:disabled')).toHaveLength(2)
+    expect(host.textContent).toContain('الصور هتشتغل بعد')
   })
 
   it('removes a photo only after asking', async () => {
-    mocks.photos = new Map([['SCR-01', { itemCode: 'SCR-01', small: PAIR.small }]])
+    mocks.photos = new Map([['SCR-01', { itemCode: 'SCR-01', small: PAIR.small, version: 'v2' }]])
     await mount()
     click(host.querySelector('button'))
     click(buttonByText(host, 'امسح الصورة'))

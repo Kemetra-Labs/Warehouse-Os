@@ -112,7 +112,11 @@ describe('planRestore', () => {
   })
 
   it('puts back the photo of an item that has none, last, and only where photos are taken', () => {
-    const photo = (itemCode: string) => ({ itemCode, small: 'data:image/jpeg;base64,x' })
+    const photo = (itemCode: string) => ({
+      itemCode,
+      version: 'v1',
+      small: 'data:image/jpeg;base64,x',
+    })
     const plan = (photoCodes: ReadonlySet<string> | null) =>
       planRestore({
         items: [item('SCR-01'), item('SCR-02')],
@@ -128,7 +132,8 @@ describe('planRestore', () => {
     expect(some.batches.at(-1)).toEqual([
       expect.objectContaining({ collection: 'photos', id: 'SCR-01', stamp: 'updatedAt' }),
     ])
-    expect(plan(null).photosToWrite).toBe(0)
+    expect(some.photosRefused).toBe(0)
+    expect(plan(null)).toMatchObject({ photosToWrite: 0, photosRefused: 3 })
   })
 
   it('keeps when an entry was first posted, authored by the restorer, as the rules allow', () => {

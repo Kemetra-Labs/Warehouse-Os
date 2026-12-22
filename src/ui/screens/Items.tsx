@@ -49,9 +49,19 @@ export interface ItemsViewProps {
  * The items list: search, the status filters, the categories, then one row per item (US4). On a
  * laptop the rows are a table whose headings sort.
  */
-export function ItemsView({ rows: ledgerRows, query, onQueryChange, onOpen }: ItemsViewProps) {
+export function ItemsView({
+  rows: ledgerRows,
+  query: asked,
+  onQueryChange,
+  onOpen,
+}: ItemsViewProps) {
   const wide = useWide()
   const { photos, loaded } = usePhotos()
+  // Which items lack a photo is not known until the photos are: the list is whole until then.
+  const query: ListQuery = useMemo(
+    () => (asked.filter === 'nophoto' && !loaded ? { ...asked, filter: 'all' } : asked),
+    [asked, loaded],
+  )
   const rows = useMemo(
     () =>
       loaded ? ledgerRows.map((r) => ({ ...r, hasPhoto: photos.has(r.item.code) })) : ledgerRows,
@@ -61,7 +71,10 @@ export function ItemsView({ rows: ledgerRows, query, onQueryChange, onOpen }: It
   const sort = wide ? (query.sort ?? null) : null
   const shown = useMemo(() => sortRows(filterItems(rows, query), sort), [rows, query, sort])
   const counts = useMemo(() => filterCounts(rows), [rows])
-  const categories = useMemo(() => categorySummaries(rows), [rows])
+  const categories = useMemo(
+    () => categorySummaries(rows, query.filter !== 'inactive'),
+    [rows, query.filter],
+  )
 
   // On a phone the items start under the tiles: once a category is chosen, only its tile stays, and
   // while searching without one the results come first.

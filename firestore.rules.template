@@ -69,8 +69,9 @@ service cloud.firestore {
     // A JPEG as a data URL. Kept out of the item, so an item stays small and an app that does not
     // know photos still reads it.
     function validPhoto(d, code, field, limit) {
-      return d.keys().hasOnly(['itemCode', field, 'updatedAt'])
+      return d.keys().hasOnly(['itemCode', field, 'version', 'updatedAt'])
         && d.itemCode == code
+        && d.get('version', null) is string && d.version.size() <= 40
         && d.get(field, null) is string
         && d[field].size() <= limit
         && d[field][0:23] == 'data:image/jpeg;base64,'

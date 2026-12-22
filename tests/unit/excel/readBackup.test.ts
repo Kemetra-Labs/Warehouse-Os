@@ -127,7 +127,11 @@ describe('readBackup', () => {
   })
 
   it('reads back the small photos, and refuses one that is not a photo', async () => {
-    const photo = { itemCode: 'SCR-01', small: `data:image/jpeg;base64,${'A'.repeat(35_000)}` }
+    const photo = {
+      itemCode: 'SCR-01',
+      version: 'v1',
+      small: `data:image/jpeg;base64,${'A'.repeat(35_000)}`,
+    }
     const withPhotos = (photos: (typeof photo)[]) => ({
       ...FULL,
       stored: { ...FULL.stored, photos },

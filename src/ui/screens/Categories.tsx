@@ -18,6 +18,8 @@ export interface CategoriesViewProps {
   readonly items: readonly Item[]
   /** The categories an open stock count covers: their items stay put until it is posted. */
   readonly counting: ReadonlySet<string>
+  /** False until the open counts are known: nothing moves before that. */
+  readonly countsKnown?: boolean
   /** Puts the items in the category; false when it was refused. */
   readonly onMove: (codes: readonly string[], category: string) => Promise<boolean>
 }
@@ -26,7 +28,12 @@ export interface CategoriesViewProps {
  * Sorting the items into categories. A category is only a name its items share, so choosing items and
  * moving them does it all: a new name makes a category, moving every item renames or merges one.
  */
-export function CategoriesView({ items, counting, onMove }: CategoriesViewProps) {
+export function CategoriesView({
+  items,
+  counting,
+  countsKnown = true,
+  onMove,
+}: CategoriesViewProps) {
   const categories = useMemo(() => categoriesOf(items), [items])
   const [picked, setPicked] = useState<string | null>(null)
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set())
@@ -45,7 +52,7 @@ export function CategoriesView({ items, counting, onMove }: CategoriesViewProps)
   const all = codes.length === shown.length
   const to = target.trim()
   const blocked = [from, to].find((c) => counting.has(c))
-  const ready = codes.length > 0 && to !== '' && to !== from && blocked === undefined
+  const ready = countsKnown && codes.length > 0 && to !== '' && to !== from && blocked === undefined
 
   const toggle = (code: string): void =>
     setChosen((prev) => {
@@ -162,7 +169,7 @@ export function CategoriesView({ items, counting, onMove }: CategoriesViewProps)
 
 /** The route `/items/categories`. */
 export function Categories() {
-  const { counts } = useData()
+  const { counts, issueBatchesLoaded } = useData()
   const { rows } = useLedger()
   const items = useMemo(() => rows.map((r) => r.item), [rows])
   const counting = useMemo(
@@ -173,6 +180,7 @@ export function Categories() {
     <CategoriesView
       items={items}
       counting={counting}
+      countsKnown={issueBatchesLoaded}
       onMove={async (codes, category) =>
         (await settleQuickly(setCategory(codes, category))) !== 'failed'
       }

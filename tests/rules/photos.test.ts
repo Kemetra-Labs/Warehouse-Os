@@ -25,6 +25,7 @@ const JPEG = 'data:image/jpeg;base64,'
 const ofSize = (n: number): string => JPEG + 'A'.repeat(n - JPEG.length)
 const photo = (over: Record<string, unknown>) => ({
   itemCode: 'SCR-01',
+  version: 'v1',
   updatedAt: serverTimestamp(),
   ...over,
 })
@@ -49,6 +50,7 @@ describe('item photos', () => {
     ['of another item', photo({ small: ofSize(100), itemCode: 'SCR-02' })],
     ['with another field', photo({ small: ofSize(100), extra: 1 })],
     ['with a time of its own', photo({ small: ofSize(100), updatedAt: new Date(0) })],
+    ['without a version', photo({ small: ofSize(100), version: null })],
     ['empty', photo({})],
   ])('refuses a photo that is %s', async (_name, data) => {
     await assertFails(setDoc(doc(ownerDb(env), 'photos/SCR-01'), data))

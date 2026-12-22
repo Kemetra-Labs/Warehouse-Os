@@ -161,6 +161,12 @@ export function RestoreBackup({ makeStore = createRestoreStore }: RestoreBackupP
               هتظهر تاني في التصدير. راجعها قبل ما تلصق عشان ما تتكررش.
             </p>
           ) : null}
+          {ready.summary.photosRefused > 0 ? (
+            <p className={styles.warning} role="alert">
+              في النسخة {ready.summary.photosRefused} صورة مش هترجع دلوقتي، لأن قواعد السيرفر قديمة.
+              انشر نسخة البرنامج الجديدة واعمل الاستعادة تاني، ومفيش حاجة هتتكرر.
+            </p>
+          ) : null}
           <div className={styles.actions}>
             <Button
               variant="secondary"
@@ -179,7 +185,8 @@ export function RestoreBackup({ makeStore = createRestoreStore }: RestoreBackupP
       ) : null}
       {stage.kind === 'done' ? (
         <p className={styles.done} role="status" data-testid="restore-done">
-          اتستعاد {stage.summary.itemsToWrite} صنف و{stage.summary.movementsToWrite} حركة.
+          اتستعاد {stage.summary.itemsToWrite} صنف و{stage.summary.movementsToWrite} حركة
+          {stage.summary.photosToWrite > 0 ? ` و${stage.summary.photosToWrite} صورة` : ''}.
         </p>
       ) : null}
     </section>

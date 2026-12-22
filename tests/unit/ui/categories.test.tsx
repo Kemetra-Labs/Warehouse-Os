@@ -55,6 +55,17 @@ describe('CategoriesView', () => {
     expect(onMove).toHaveBeenCalledWith(['PLT-01', 'PLT-02'], 'مسامير')
   })
 
+  it('moves nothing until the open counts are known', () => {
+    act(() =>
+      root.render(
+        <CategoriesView items={ITEMS} counting={new Set()} countsKnown={false} onMove={onMove} />,
+      ),
+    )
+    click(inputByLabel(host, 'كل الأصناف'))
+    type(inputByLabel(host, 'انقل لفئة'), 'مسامير')
+    expect(move()?.disabled).toBe(true)
+  })
+
   it('leaves a category alone while a count of it is open', () => {
     mount(['مسامير'])
     click(inputByLabel(host, 'كل الأصناف'))

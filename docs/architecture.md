@@ -77,12 +77,15 @@ batch says when more came back than went out. Each goes in at the issue's price.
   are shrunk on the device (`src/data/shrinkPhoto.ts`), which also drops the camera's location data.
 - The small photos have a listener of their own (`PhotosProvider`), so every list shows them offline.
   The large one is read when the card opens; offline, the small one stands in.
-- Nothing waits for photos: with rules deployed before they existed, reading them is refused and the
+- Both sizes of a photo carry one `version`: a large one cached from before a change never shows.
+- No screen waits for photos: with rules deployed before they existed, reading them is refused and the
   app works without them. Deploy the rules before adding the first one.
+- Writes are sent in order, so documents posted after many offline photos reach the server after them
+  (they stay in the outbox until then).
 - A backup holds the small photos only. An app older than photos refuses a backup that has them.
 - **A category is only the name its items share** (`items.category`). `/items/categories` moves items
   between names, which also makes, renames and merges categories. A category under an open stock
-  count is left alone, since the count finds its items by that name.
+  count this device knows of is left alone, since the count finds its items by that name.
 
 ## Stock count
 

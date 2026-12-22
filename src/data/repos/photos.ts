@@ -28,12 +28,15 @@ export function subscribePhotos(listener: Listener<SmallPhoto>): Unsubscribe {
   )
 }
 
-/** The large photo; null when there is none, or offline when this device never opened it. */
-export async function readLargePhoto(code: string): Promise<string | null> {
+/**
+ * The large photo of this version; null when there is none, or when the device is offline and holds
+ * none, or an older one.
+ */
+export async function readLargePhoto(code: string, version: string): Promise<string | null> {
   const { db } = getFirebase()
   try {
     const parsed = largePhotoSchema.safeParse((await getDoc(doc(db, 'photoFiles', code))).data())
-    return parsed.success ? parsed.data.large : null
+    return parsed.success && parsed.data.version === version ? parsed.data.large : null
   } catch {
     return null
   }
@@ -42,7 +45,7 @@ export async function readLargePhoto(code: string): Promise<string | null> {
 /** Both sizes together, in place of the ones before. Offline they wait on the device. */
 export function savePhoto(code: string, photo: PhotoPair): Promise<void> {
   const { db } = getFirebase()
-  const stamp = { itemCode: code, updatedAt: serverTimestamp() }
+  const stamp = { itemCode: code, version: crypto.randomUUID(), updatedAt: serverTimestamp() }
   const batch = writeBatch(db)
   batch.set(doc(db, 'photos', code), { ...stamp, small: photo.small })
   batch.set(doc(db, 'photoFiles', code), { ...stamp, large: photo.large })

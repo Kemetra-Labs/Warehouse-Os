@@ -36,12 +36,15 @@ export function ExportBackup({ primary = false }: ExportBackupProps) {
     outbox,
     serverConfirmed,
   } = useData()
-  const { photos } = usePhotos()
+  const { photos, confirmed: photosConfirmed, denied: noPhotos } = usePhotos()
   const { entries: unsent } = useOutboxEntries(outbox)
   // Read from this device alone, the file may miss what another one posted; and a document still
   // waiting here could be refused. Such a file must not quiet the reminder.
   const complete =
-    serverConfirmed && unsent.every((e) => e.status === 'reviewed') && navigator.onLine
+    serverConfirmed &&
+    (photosConfirmed || noPhotos) &&
+    unsent.every((e) => e.status === 'reviewed') &&
+    navigator.onLine
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [done, setDone] = useState<string | null>(null)
