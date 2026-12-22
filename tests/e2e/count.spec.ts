@@ -1,8 +1,9 @@
-import { expect, test, type Page } from '@playwright/test'
+import { devices, expect, test, type Page } from '@playwright/test'
 import {
   clearStore,
   EMULATORS,
   ensureOwnerAccount,
+  getDocFields,
   intOf,
   movementsOf,
   NEEDS_EMULATORS,
@@ -87,5 +88,82 @@ test.describe('stock count', () => {
     await sheet.getByRole('button', { name: 'تأكيد إلغاء الجرد' }).click()
     await expect(page.getByTestId('cancelled-note')).toBeVisible()
     expect(await waitForEntry(request, 'kind', 'cancel')).not.toBeNull()
+  })
+
+  test('two devices count one draft, one of them offline, and neither loses its items', async ({
+    browser,
+    request,
+  }) => {
+    test.setTimeout(120_000)
+    await clearStore(request)
+    await ensureOwnerAccount(request, OWNER_UID)
+    const items = [
+      { code: 'CNT-01', page: 501, nameAr: 'صنف الموبايل', priceMinor: 1_000 },
+      { code: 'CNT-02', page: 502, nameAr: 'صنف اللابتوب', priceMinor: 2_000 },
+    ]
+    const stock = (code: string, id: string, qty: number) => ({
+      id,
+      itemCode: code,
+      qty,
+      batchNo: 'C1',
+      expiry: '2031-01',
+      priceMinor: 1_000,
+    })
+    await seedItems(request, items)
+    await seedStock(request, [stock('CNT-01', 's1', 10), stock('CNT-02', 's2', 10)])
+    const open = async () => {
+      const context = await browser.newContext({ ...devices['Pixel 7'] })
+      const page = await context.newPage()
+      await signInAsOwner(page, OWNER_UID)
+      await page.goto('/count')
+      return { context, page }
+    }
+    const phone = await open()
+    const laptop = await open()
+    await phone.page.getByRole('button', { name: 'ابدأ الجرد' }).click()
+    await field(phone.page, 'صنف الموبايل').fill('1')
+    const resume = laptop.page.getByRole('list', { name: 'جرد مفتوح' }).getByRole('link')
+    await resume.click({ timeout: 30_000 })
+    await expect(field(laptop.page, 'صنف الموبايل')).toHaveValue('1')
+    const id = new URL(laptop.page.url()).pathname.split('/').pop() ?? ''
+
+    // The laptop counts offline and leaves; meanwhile the phone changes its own item.
+    await laptop.context.setOffline(true)
+    await field(laptop.page, 'صنف اللابتوب').fill('10')
+    await laptop.page.getByRole('button', { name: 'خروج' }).click()
+    await field(phone.page, 'صنف الموبايل').fill('10')
+    await phone.page.getByRole('button', { name: 'خروج' }).click()
+    const saved = async () => {
+      const lines = (await getDocFields(request, `drafts/${id}`))?.lines?.mapValue?.fields ?? {}
+      return Object.entries(lines)
+        .map(([code, l]) => `${code}=${intOf(l.mapValue?.fields?.countedQty)}`)
+        .sort()
+    }
+    await expect.poll(saved, { timeout: 30_000 }).toEqual(['CNT-01=10'])
+    await laptop.context.setOffline(false)
+    await expect.poll(saved, { timeout: 60_000 }).toEqual(['CNT-01=10', 'CNT-02=10'])
+
+    // A receipt from before the count arrives late: the item is held against the new balance.
+    await phone.page.getByRole('list', { name: 'جرد مفتوح' }).getByRole('link').click()
+    await phone.page.getByRole('button', { name: 'راجع الفروق' }).click()
+    await expect(phone.page.getByText('كل اللي اتعدّ مطابق للدفتر.')).toBeVisible()
+    await seedStock(request, [stock('CNT-02', 's3', 5)])
+    const row = phone.page.getByRole('list', { name: 'الفروق' }).getByRole('listitem')
+    await row.getByRole('button', { name: 'الحركة كانت قبل العدّ' }).click({ timeout: 30_000 })
+    await expect(row.locator('strong')).toContainText('5')
+    await expect(phone.page.getByTestId('moved')).toBeHidden()
+
+    // Deleted on one device while it is open on the other: it does not come back.
+    await resume.click({ timeout: 30_000 })
+    await expect(field(laptop.page, 'صنف اللابتوب')).toBeVisible()
+    await phone.page.getByRole('button', { name: 'ارجع للعدّ' }).click()
+    await phone.page.getByRole('button', { name: 'امسح الجرد ده' }).click()
+    await phone.page.getByRole('button', { name: 'أيوه، امسحه' }).click()
+    await expect(laptop.page.getByRole('alert')).toContainText('مش مفتوح', { timeout: 30_000 })
+    await laptop.page.getByRole('link', { name: 'ارجع للجرد' }).click()
+    await expect(laptop.page.getByRole('button', { name: 'ابدأ الجرد' })).toBeVisible()
+    expect(await getDocFields(request, `drafts/${id}`)).toBeNull()
+    await phone.context.close()
+    await laptop.context.close()
   })
 })

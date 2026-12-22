@@ -71,7 +71,8 @@ is posted as one entry.
 - What was not counted is not zero: its balance stays, and the review says how many there are.
   An item counted as matching stays in the record and writes no movement.
 - The book balance is not shown while counting, only in the review.
-- Two devices can count one draft: lines merge per item, and the latest count of an item wins. A
+- Two devices can count one draft. It keeps its lines by item code and a save writes only the items
+  that device changed, so work done offline adds to the draft. The latest count of an item wins. A
   cleared line is kept as `countedQty: null` so an older copy cannot bring it back.
 - A cancel reverses the count's movements, as for a receipt or an issue.
 - The `count` key is sent for counts only. Rules deployed before counts existed refuse a count and

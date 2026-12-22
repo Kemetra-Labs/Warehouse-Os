@@ -68,6 +68,12 @@ export function saveDraftDoc(id: string, draft: DraftDoc): Promise<void> {
   return watchWrite(setDoc(doc(db, 'drafts', id), stripUndefined(draft)))
 }
 
+/** Writes only the fields given, down to each key of a map; the rest of the draft stays. */
+export function mergeDraftDoc(id: string, draft: DraftDoc): Promise<void> {
+  const { db } = getFirebase()
+  return watchWrite(setDoc(doc(db, 'drafts', id), stripUndefined(draft), { merge: true }))
+}
+
 /** Removes a draft for good (nothing it holds was ever posted). */
 export function deleteDraftDoc(id: string): Promise<void> {
   const { db } = getFirebase()

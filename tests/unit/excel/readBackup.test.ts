@@ -139,7 +139,13 @@ describe('readBackup', () => {
     ]
     const count = { businessDate: '2026-10-11', scope: '', lines }
     const posted = entry('k1', { kind: 'count', movements: [], count })
-    const open: StoredDraft = { ...count, kind: 'count', status: 'draft', id: 'k2' }
+    const open: StoredDraft = {
+      ...count,
+      lines: { 'SCR-01': lines[0]! },
+      kind: 'count',
+      status: 'draft',
+      id: 'k2',
+    }
     const back = await read(data({ items: ITEMS, entries: [posted], drafts: [open] }))
     expect(back.errors).toEqual([])
     expect(back.entries[0]?.count).toEqual(count)

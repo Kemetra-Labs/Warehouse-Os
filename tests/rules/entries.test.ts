@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { afterAll, beforeAll, beforeEach, describe, it } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import {
   assertFails,
   assertSucceeds,
@@ -90,6 +90,15 @@ describe('stock counts', () => {
     await assertSucceeds(setDoc(doc(db, 'entries/cancel-k1'), cancelOf('k1')))
   })
 
+  it('a cancel is empty only when the count changed nothing', async () => {
+    const db = ownerDb(env)
+    await assertSucceeds(setDoc(doc(db, 'entries/k0'), countEntry()))
+    await assertSucceeds(setDoc(doc(db, 'entries/cancel-k0'), cancelOf('k0', { movements: [] })))
+    const movements = [entryMovement('k1-SCR-01', { type: 'تسوية', qty: -2 })]
+    await assertSucceeds(setDoc(doc(db, 'entries/k1'), countEntry({ movements })))
+    await assertFails(setDoc(doc(db, 'entries/cancel-k1'), cancelOf('k1', { movements: [] })))
+  })
+
   it('refuses a count without its body, and a body on another kind', async () => {
     const db = ownerDb(env)
     await assertFails(setDoc(doc(db, 'entries/k1'), countEntry({ count: null })))
@@ -103,9 +112,17 @@ describe('stock counts', () => {
 
   it('keeps an open count as a draft until it is posted', async () => {
     const db = ownerDb(env)
-    const draft = { ...body, kind: 'count', status: 'draft' }
+    const draft = { ...body, lines: {}, kind: 'count', status: 'draft' }
     await assertSucceeds(setDoc(doc(db, 'drafts/k1'), draft))
-    await assertFails(setDoc(doc(db, 'drafts/k2'), { ...draft, lines: null }))
+    await assertFails(setDoc(doc(db, 'drafts/k2'), { ...draft, lines: [] }))
+    // Each device writes its own items, and the others stay.
+    await assertSucceeds(
+      setDoc(doc(db, 'drafts/k1'), { ...draft, lines: { A: 1 } }, { merge: true }),
+    )
+    await assertSucceeds(
+      setDoc(doc(db, 'drafts/k1'), { ...draft, lines: { B: 2 } }, { merge: true }),
+    )
+    expect((await getDoc(doc(db, 'drafts/k1'))).data()?.lines).toEqual({ A: 1, B: 2 })
     await assertSucceeds(setDoc(doc(db, 'entries/k1'), countEntry()))
     await assertFails(setDoc(doc(db, 'drafts/k1'), draft))
   })

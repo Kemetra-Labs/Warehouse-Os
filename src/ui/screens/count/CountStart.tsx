@@ -6,6 +6,7 @@ import { countedLines, scopeLabel } from '../../../domain/count'
 import { postedDocuments } from '../../../domain/documents'
 import { formatDay } from '../../../domain/fieldInput'
 import { categoriesOf } from '../../../domain/items'
+import { MAX_COUNT_LINES } from '../../../domain/types'
 import { Bdi } from '../../components/Bdi'
 import { Button } from '../../components/Button'
 import styles from './Count.module.css'
@@ -60,11 +61,16 @@ export default function CountStart() {
         {size} صنف. اللي ما تعدّوش بيفضل رصيده زي ما هو، ومش بيتحسب صفر. تقدر تسيب الجرد وترجع
         تكمّله، والصرف والاستلام شغالين عادي.
       </p>
+      {size > MAX_COUNT_LINES ? (
+        <p className={styles.notice} role="alert">
+          الجرد الواحد آخره {MAX_COUNT_LINES} صنف. اختار فئة واجرد فئة فئة.
+        </p>
+      ) : null}
       <div className={styles.startActions}>
         <Button
           variant="primary"
           size="main"
-          disabled={size === 0}
+          disabled={size === 0 || size > MAX_COUNT_LINES}
           onClick={() =>
             void navigate(`/count/${crypto.randomUUID()}?${new URLSearchParams({ scope })}`)
           }

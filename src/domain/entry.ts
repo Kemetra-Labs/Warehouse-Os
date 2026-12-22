@@ -259,7 +259,8 @@ export function project(input: ProjectInput): Projection {
     ...drafts.flatMap((d) => {
       if (d.kind !== 'count' || posted.has(d.id)) return []
       const { kind: _k, ...doc } = d
-      return [{ ...doc, postedAt: null, cancelledAt: null, cancelReason: null }]
+      const lines = Object.values(doc.lines)
+      return [{ ...doc, lines, postedAt: null, cancelledAt: null, cancelReason: null }]
     }),
   ]
 

@@ -33,7 +33,7 @@ import {
   type ReceiptDraft,
   type ReceiptIssue,
 } from '../domain/receipt'
-import type { Receipt } from '../domain/types'
+import { MAX_COUNT_LINES, type Receipt } from '../domain/types'
 import { queueEntry, type PostDeps, type PostOutcome } from './post'
 
 export interface Author {
@@ -128,8 +128,10 @@ export async function postCountEntry(
   input: Author & { readonly id: string; readonly draft: CountDraft },
   deps: PostDeps,
 ): Promise<CountPostResult> {
-  if (countedLines(input.draft.lines).length === 0) {
-    return { ok: false, message: 'لسه ما اتعدّش أي صنف.' }
+  const counted = countedLines(input.draft.lines).length
+  if (counted === 0) return { ok: false, message: 'لسه ما اتعدّش أي صنف.' }
+  if (counted > MAX_COUNT_LINES) {
+    return { ok: false, message: `الجرد الواحد آخره ${MAX_COUNT_LINES} صنف. اجرد فئة فئة.` }
   }
   const entry = countEntry(input.id, input.draft, { uid: input.uid, deviceId: input.deviceId })
   const label = `جرد ${scopeLabel(input.draft.scope)}`

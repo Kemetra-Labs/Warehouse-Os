@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import { parseQtyInput } from '../../../domain/fieldInput'
 import styles from './Count.module.css'
 
@@ -6,9 +5,11 @@ export interface CountFieldProps {
   readonly name: string
   /** Null while the item is uncounted: the field is empty, never a zero. */
   readonly value: number | null
-  /** Null when the field is emptied. Text that is not a whole number is never sent. */
+  /** What was typed when it is not a whole number: kept here, marked, and never counted. */
+  readonly invalid: string | null
+  /** Null when the field is emptied. */
   readonly onCommit: (value: number | null) => void
-  readonly onValid: (valid: boolean) => void
+  readonly onInvalid: (text: string) => void
 }
 
 const textOf = (value: number | null): string => (value === null ? '' : String(value))
@@ -23,17 +24,7 @@ function focusNext(from: HTMLInputElement): void {
 }
 
 /** The count of one item. */
-export function CountField({ name, value, onCommit, onValid }: CountFieldProps) {
-  const [text, setText] = useState(() => textOf(value))
-  const [synced, setSynced] = useState(value)
-  if (value !== synced) {
-    // A scan, or the other device, changed it.
-    setSynced(value)
-    setText(textOf(value))
-  }
-  const read = (t: string): number | null => (t.trim() === '' ? null : parseQtyInput(t))
-  const valid = text.trim() === '' || read(text) !== null
-
+export function CountField({ name, value, invalid, onCommit, onInvalid }: CountFieldProps) {
   return (
     <input
       className={styles.qty}
@@ -43,18 +34,14 @@ export function CountField({ name, value, onCommit, onValid }: CountFieldProps) 
       dir="ltr"
       autoComplete="off"
       aria-label={`العدد الفعلي: ${name}`}
-      aria-invalid={!valid}
+      aria-invalid={invalid !== null}
       placeholder="؟"
-      value={text}
+      value={invalid ?? textOf(value)}
       onChange={(e) => {
-        const next = e.target.value
-        const n = read(next)
-        const ok = next.trim() === '' || n !== null
-        setText(next)
-        onValid(ok)
-        if (!ok || n === value) return
-        setSynced(n)
-        onCommit(n)
+        const text = e.target.value
+        const qty = text.trim() === '' ? null : parseQtyInput(text)
+        if (qty === null && text.trim() !== '') onInvalid(text)
+        else onCommit(qty)
       }}
       onKeyDown={(e) => {
         if (e.key !== 'Enter' || e.nativeEvent.isComposing) return

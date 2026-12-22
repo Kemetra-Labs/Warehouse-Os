@@ -332,6 +332,10 @@
   grid-column: 1 / -1;
 }
 
+.diffs li > button {
+  grid-column: 1 / -1;
+}
+
 .movedMark {
   color: var(--attn);
   font-weight: 800;

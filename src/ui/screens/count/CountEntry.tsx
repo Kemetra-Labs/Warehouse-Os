@@ -31,7 +31,7 @@ export function CountEntry(props: CountEntryProps) {
   const [query, setQuery] = useState('')
   const [camera, setCamera] = useState<'off' | 'on' | 'none'>('off')
   const [notice, setNotice] = useState<string | null>(null)
-  const [bad, setBad] = useState<ReadonlySet<string>>(new Set())
+  const [bad, setBad] = useState<ReadonlyMap<string, string>>(new Map())
   const [refused, setRefused] = useState(false)
   // "لسه" keeps the items that were left when it was pressed: a row must not vanish as it is typed.
   const [left, setLeft] = useState<ReadonlySet<string> | null>(null)
@@ -51,6 +51,19 @@ export function CountEntry(props: CountEntryProps) {
     )
   }, [rows, items, query, left])
 
+  const mark = (code: string, text: string | null): void => {
+    if (text === null && !bad.has(code)) return
+    const next = new Map(bad)
+    if (text === null) next.delete(code)
+    else next.set(code, text)
+    setBad(next)
+    if (next.size === 0) setRefused(false)
+  }
+  const commit = (code: string, qty: number | null): void => {
+    mark(code, null)
+    if (qty !== (counts.get(code) ?? null)) onCount(code, qty)
+  }
+
   const onCode = (code: ScanCode): ScanFeedback => {
     const hit = interpretScan(items, code)
     if (hit.kind !== 'item') {
@@ -58,17 +71,16 @@ export function CountEntry(props: CountEntryProps) {
       return 'unknown'
     }
     const next = (counts.get(hit.item.code) ?? 0) + 1
-    onCount(hit.item.code, next)
+    commit(hit.item.code, next)
     setNotice(`${hit.item.nameAr}: ${next}`)
     return 'known'
   }
-  const setValid = (code: string, valid: boolean): void => {
-    if (bad.has(code) === !valid) return
-    const next = new Set(bad)
-    if (valid) next.delete(code)
-    else next.add(code)
-    setBad(next)
-    if (next.size === 0) setRefused(false)
+  /** Refused text is shown, wherever the search or the filter had put it. */
+  const review = (): void => {
+    if (bad.size === 0) return props.onReview()
+    setRefused(true)
+    setQuery('')
+    setLeft(null)
   }
 
   return (
@@ -149,8 +161,9 @@ export function CountEntry(props: CountEntryProps) {
             <CountField
               name={item.nameAr}
               value={counts.get(item.code) ?? null}
-              onCommit={(qty) => onCount(item.code, qty)}
-              onValid={(valid) => setValid(item.code, valid)}
+              invalid={bad.get(item.code) ?? null}
+              onCommit={(qty) => commit(item.code, qty)}
+              onInvalid={(text) => mark(item.code, text)}
             />
           </li>
         ))}
@@ -167,12 +180,7 @@ export function CountEntry(props: CountEntryProps) {
             فيه خانة مكتوب فيها عدد مش صحيح (باللون الأحمر). صلّحها الأول.
           </p>
         ) : null}
-        <Button
-          variant="primary"
-          size="main"
-          disabled={done === 0}
-          onClick={() => (bad.size > 0 ? setRefused(true) : props.onReview())}
-        >
+        <Button variant="primary" size="main" disabled={done === 0} onClick={review}>
           راجع الفروق
         </Button>
       </footer>

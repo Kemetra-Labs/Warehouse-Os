@@ -53,6 +53,8 @@ export interface CountReviewProps {
   readonly rows: readonly ItemRow[]
   readonly balanceOf: (itemCode: string) => number
   readonly onReason: (itemCode: string, reason: string) => void
+  /** Holds what was counted of an item against its balance of now. */
+  readonly onRecount: (itemCode: string, qty: number) => void
   readonly onBack: () => void
   /** Settles when the count is queued; resolves to why it was refused, or null. */
   readonly onPost: () => Promise<string | null>
@@ -70,12 +72,13 @@ export function CountReview(props: CountReviewProps) {
 
   const names = new Map(rows.map((r) => [r.item.code, r.item]))
   const lines = countedLines(draft.lines)
-  const diffs = lines
-    .filter((l) => variance(l) !== 0)
+  const moved = movedSince(draft.lines, balanceOf)
+  const changes = lines.filter((l) => variance(l) !== 0).length
+  const shown = lines
+    .filter((l) => variance(l) !== 0 || moved.has(l.itemCode))
     .sort((a, b) => (names.get(a.itemCode)?.page ?? 0) - (names.get(b.itemCode)?.page ?? 0))
   const counted = new Set(lines.map((l) => l.itemCode))
   const uncounted = rows.filter((r) => !counted.has(r.item.code)).length
-  const moved = movedSince(draft.lines, balanceOf)
 
   const post = (): void => {
     if (sent.current) return
@@ -104,8 +107,8 @@ export function CountReview(props: CountReviewProps) {
       ) : null}
       {moved.size > 0 ? (
         <p className={styles.notice} data-testid="moved">
-          {moved.size} صنف اتسجّل عليه حركة بعد ما اتعدّ، ومتعلّم تحت. لو الحركة دي حصلت قبل العدّ،
-          ارجع واكتب عدده تاني.
+          {moved.size} صنف اتسجّل عليه حركة بعد ما اتعدّ، ومتعلّم تحت. لو الحركة كانت قبل العدّ، دوس
+          على زرارها عشان الفرق يتحسب على رصيد دلوقتي.
         </p>
       ) : null}
       {!online || sync.kind !== 'synced' ? (
@@ -114,11 +117,10 @@ export function CountReview(props: CountReviewProps) {
           ممكن يطلع غلط. الأحسن تستنى.
         </p>
       ) : null}
-      {diffs.length === 0 ? (
-        <p className={styles.match}>كل اللي اتعدّ مطابق للدفتر.</p>
-      ) : (
+      {changes === 0 ? <p className={styles.match}>كل اللي اتعدّ مطابق للدفتر.</p> : null}
+      {shown.length === 0 ? null : (
         <ul className={styles.diffs} aria-label="الفروق">
-          {diffs.map((l) => {
+          {shown.map((l) => {
             const item = names.get(l.itemCode)
             const reason = l.reason ?? DEFAULT_COUNT_REASON
             const reasons = COUNT_REASONS.includes(reason)
@@ -138,20 +140,27 @@ export function CountReview(props: CountReviewProps) {
                 <strong data-short={variance(l) < 0 ? 'true' : undefined}>
                   <Bdi>{signed(variance(l))}</Bdi>
                 </strong>
-                <label className={styles.reason}>
-                  <span>السبب</span>
-                  <select
-                    aria-label={`سبب الفرق: ${item?.nameAr ?? l.itemCode}`}
-                    value={reason}
-                    onChange={(e) => props.onReason(l.itemCode, e.target.value)}
-                  >
-                    {reasons.map((r) => (
-                      <option key={r} value={r}>
-                        {r}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                {variance(l) === 0 ? null : (
+                  <label className={styles.reason}>
+                    <span>السبب</span>
+                    <select
+                      aria-label={`سبب الفرق: ${item?.nameAr ?? l.itemCode}`}
+                      value={reason}
+                      onChange={(e) => props.onReason(l.itemCode, e.target.value)}
+                    >
+                      {reasons.map((r) => (
+                        <option key={r} value={r}>
+                          {r}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                {moved.has(l.itemCode) ? (
+                  <Button onClick={() => props.onRecount(l.itemCode, l.countedQty)}>
+                    الحركة كانت قبل العدّ
+                  </Button>
+                ) : null}
               </li>
             )
           })}
@@ -179,8 +188,8 @@ export function CountReview(props: CountReviewProps) {
       >
         <div className={styles.confirm}>
           <p>
-            <b>{lines.length}</b> صنف اتعدّ، و<b>{diffs.length}</b> رصيد هيتعدّل. بعد الاعتماد الجرد
-            مش هيتعدّل، ولو طلع فيه غلط تقدر تلغيه.
+            <b>{lines.length}</b> صنف اتعدّ، و<b>{changes}</b> رصيد هيتعدّل. بعد الاعتماد الجرد مش
+            هيتعدّل، ولو طلع فيه غلط تقدر تلغيه.
           </p>
           <Button variant="seal" onClick={post} disabled={busy}>
             {busy ? 'جاري الاعتماد...' : 'أيوه، اعتمد الجرد'}

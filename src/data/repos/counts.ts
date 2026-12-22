@@ -9,7 +9,7 @@ import {
   type CancelAttempt,
   type CountPostResult,
 } from '../posting'
-import { entryDeps, saveDraftDoc } from './entries'
+import { entryDeps, mergeDraftDoc } from './entries'
 
 type PostingOutbox = Pick<Outbox, 'put' | 'markAcked' | 'markFailed'>
 
@@ -18,15 +18,18 @@ export interface CountAuthor {
   readonly deviceId: string
 }
 
-/** Writes (or overwrites) a count that is still open. Rules refuse it once the count is posted. */
+/**
+ * Writes the lines of `draft` into an open count and leaves its other lines as they are, so a
+ * device that was offline cannot wipe what another one counted. Rules refuse it once posted.
+ */
 export function saveCountDraft(id: string, draft: CountDraft): Promise<void> {
   const { businessDate, scope, lines } = draft
-  return saveDraftDoc(id, {
+  return mergeDraftDoc(id, {
     kind: 'count',
     status: 'draft',
     businessDate,
     scope,
-    lines: [...lines],
+    lines: Object.fromEntries(lines.map((l) => [l.itemCode, l])),
   })
 }
 

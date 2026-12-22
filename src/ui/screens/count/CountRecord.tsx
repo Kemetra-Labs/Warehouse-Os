@@ -157,7 +157,7 @@ export function CountRecord({ count }: { readonly count: CountRow }) {
           </tr>
         </tfoot>
       </table>
-      {!cancelled && summary.differences > 0 ? (
+      {!cancelled ? (
         <div className={styles.screenOnly}>
           <CancelAction
             noun={COUNT_NOUN}

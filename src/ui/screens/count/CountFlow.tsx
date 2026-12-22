@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate, useParams, useSearchParams } from 'react-router'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { useAuth } from '../../../app/AuthProvider'
 import { useData } from '../../../data/DataProvider'
 import { getDeviceId } from '../../../data/deviceId'
@@ -7,9 +7,9 @@ import { postCount, saveCountDraft } from '../../../data/repos/counts'
 import { deleteDraftDoc } from '../../../data/repos/entries'
 import { useLedger } from '../../../data/useLedger'
 import {
-  hasNews,
   mergeCounts,
   newCountDraft,
+  newLines,
   scopeLabel,
   setCount,
   setCountReason,
@@ -29,6 +29,20 @@ import { scopeRows } from './scope'
 const COUNT_AUTOSAVE: AutosaveAdapter<CountDraft> = {
   save: saveCountDraft,
   isBlank: (d) => d.lines.length === 0,
+}
+
+/** The bottom bar is hidden on a count, so this has its own way back. */
+function Missing() {
+  return (
+    <section data-column="work" className={styles.screen}>
+      <p className={styles.notice} role="alert">
+        الجرد ده مش مفتوح على الجهاز ده. ممكن يكون اتمسح من جهاز تاني، أو لسه ما اتعملّوش مزامنة.
+      </p>
+      <Link to="/count" className={styles.link}>
+        ارجع للجرد
+      </Link>
+    </section>
+  )
 }
 
 interface EditorProps {
@@ -55,10 +69,23 @@ function CountEditor({ id, stored, scope }: EditorProps) {
   const rows = useMemo(() => scopeRows(ledger.rows, draft.scope), [ledger.rows, draft.scope])
   const balanceOf = (code: string): number => ledger.byCode.get(code)?.balance ?? 0
 
-  const { schedule } = autosave
+  // Deleted on the other device, or posted there: what is held here must not bring it back.
+  const [seen, setSeen] = useState(stored !== null)
+  if (stored && !seen) setSeen(true)
+  const gone = seen && !stored
+  const [posted, setPosted] = useState(false)
+
+  const { schedule, pause, resume } = autosave
+  const save = useCallback((): void => {
+    const lines = newLines(stored, draft)
+    if (!gone && lines.length > 0) schedule({ ...draft, lines })
+  }, [stored, draft, gone, schedule])
+  useEffect(save, [save])
   useEffect(() => {
-    if (stored ? hasNews(stored, draft) : draft.lines.length > 0) schedule(draft)
-  }, [stored, draft, schedule])
+    if (!gone) return
+    pause()
+    return resume
+  }, [gone, pause, resume])
 
   const review = params.get('step') === 'review' && draft.lines.length > 0
   // Each step starts at its top, and a screen reader hears its title.
@@ -73,26 +100,43 @@ function CountEditor({ id, stored, scope }: EditorProps) {
     else next.delete('step')
     setParams(next)
   }
+  const count = (code: string, qty: number | null): void =>
+    setOwn(
+      setCount(draft, code, qty, {
+        bookQty: balanceOf(code),
+        priceMinor: ledger.byCode.get(code)?.item.priceMinor ?? 0,
+        nowMs: Date.now(),
+      }),
+    )
   const post = async (): Promise<string | null> => {
     if (state.status !== 'signedIn') throw new Error('not signed in')
-    autosave.pause()
+    const keepEditing = (): void => {
+      resume()
+      save()
+    }
+    pause()
     try {
       const author = { uid: state.user.uid, deviceId: getDeviceId() }
       const result = await postCount({ id, draft, ...author }, outbox)
-      if (result.ok) return null
-      autosave.resume()
+      if (result.ok) {
+        setPosted(true)
+        return null
+      }
+      keepEditing()
       return result.message
     } catch (err) {
-      autosave.resume()
+      keepEditing()
       throw err
     }
   }
   const remove = (): void => {
-    autosave.pause()
+    pause()
     // Offline the delete waits in the queue like any write; a refusal shows in the sync pill.
     deleteDraftDoc(id).catch(() => undefined)
     void navigate('/count', { replace: true })
   }
+
+  if (gone && !posted) return <Missing />
 
   return (
     <section data-column="work" className={styles.screen} aria-labelledby="count-title">
@@ -114,6 +158,7 @@ function CountEditor({ id, stored, scope }: EditorProps) {
           rows={rows}
           balanceOf={balanceOf}
           onReason={(code, reason) => setOwn(setCountReason(draft, code, reason))}
+          onRecount={count}
           onBack={() => go('count')}
           onPost={post}
         />
@@ -121,15 +166,7 @@ function CountEditor({ id, stored, scope }: EditorProps) {
         <CountEntry
           draft={draft}
           rows={rows}
-          onCount={(code, qty) =>
-            setOwn(
-              setCount(draft, code, qty, {
-                bookQty: balanceOf(code),
-                priceMinor: ledger.byCode.get(code)?.item.priceMinor ?? 0,
-                nowMs: Date.now(),
-              }),
-            )
-          }
+          onCount={count}
           onReview={() => go('review')}
           onDelete={() => setDeleting(true)}
         />
@@ -154,15 +191,12 @@ export default function CountFlow() {
   const { counts, issueBatchesLoaded } = useData()
   const row = counts.find((c) => c.id === id)
   const scope = params.get('scope')
+  // The editor stays when its draft goes, so what it still holds is dropped and not saved again.
+  const [openId, setOpenId] = useState<string | null>(null)
+  if (row?.status === 'draft' && openId !== id) setOpenId(id)
   // Entries and drafts load together: the same flag says both have answered.
   if (!row && !issueBatchesLoaded) return <p className={styles.note}>جاري التحميل...</p>
   if (row && row.status !== 'draft') return <CountRecord count={row} />
-  if (!row && scope === null) {
-    return (
-      <p className={styles.notice} role="alert">
-        الجرد ده مش موجود على الجهاز ده. لو لسه متعملش عليه مزامنة، استنى النت وجرّب تاني.
-      </p>
-    )
-  }
+  if (!row && scope === null && openId !== id) return <Missing />
   return <CountEditor key={id} id={id} stored={row ?? null} scope={scope ?? ''} />
 }

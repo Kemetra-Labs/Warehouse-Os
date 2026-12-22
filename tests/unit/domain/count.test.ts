@@ -5,10 +5,10 @@ import {
   countedLines,
   countMovements,
   countSummary,
-  hasNews,
   mergeCounts,
   movedSince,
   newCountDraft,
+  newLines,
   setCount,
   setCountReason,
   type CountDraft,
@@ -103,14 +103,22 @@ describe('one count on two devices', () => {
   })
 
   it('writes only when it holds something the store does not', () => {
-    expect(hasNews(phone, mergeCounts(phone, laptop))).toBe(true)
-    expect(hasNews(mergeCounts(phone, laptop), phone)).toBe(false)
+    const both = mergeCounts(phone, laptop)
+    expect(newLines(null, phone)).toEqual(phone.lines)
+    expect(newLines(phone, both).map((l) => l.itemCode)).toEqual(['B'])
+    expect(newLines(both, phone)).toEqual([])
+  })
+
+  it('two counts with one timestamp settle on the same line everywhere', () => {
+    const other = setCount(start, 'A', 6, now(1, DAY))
+    expect(mergeCounts(phone, other).lines).toEqual(mergeCounts(other, phone).lines)
+    expect(newLines(phone, other).length + newLines(other, phone).length).toBe(1)
   })
 
   it('a change made with a slow clock still wins over what it replaces', () => {
     const slow = setCount(phone, 'A', 4, now(1, DAY - 1000))
     expect(mergeCounts(phone, slow).lines[0]?.countedQty).toBe(4)
-    expect(hasNews(phone, setCountReason(phone, 'A', 'تالف'))).toBe(true)
+    expect(newLines(phone, setCountReason(phone, 'A', 'تالف'))).toHaveLength(1)
   })
 })
 
@@ -152,7 +160,12 @@ describe('posting a count', () => {
 describe('a count on the screens', () => {
   const posted = stored('k1', countEntry('k1', counted, CTX))
   const draft: StoredDraft = {
-    ...draftSchema.parse({ ...counted, kind: 'count', status: 'draft' }),
+    ...draftSchema.parse({
+      ...counted,
+      kind: 'count',
+      status: 'draft',
+      lines: Object.fromEntries(counted.lines.map((l) => [l.itemCode, l])),
+    }),
     id: 'k2',
   }
 

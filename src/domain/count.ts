@@ -89,6 +89,13 @@ export function setCountReason(draft: CountDraft, itemCode: string, reason: stri
   }
 }
 
+/** The later of two lines of one item. A tie falls the same way on every device. */
+function isLater(a: CountLine, b: CountLine): boolean {
+  if (a.countedAtMs !== b.countedAtMs) return a.countedAtMs > b.countedAtMs
+  const key = (l: CountLine) => JSON.stringify([l.countedQty, l.bookQty, l.priceMinor, l.reason])
+  return key(a) > key(b)
+}
+
 /**
  * Two copies of one count, item by item, the later line of each: the phone and the laptop can
  * count different shelves of the same count without wiping each other's work.
@@ -97,15 +104,18 @@ export function mergeCounts(a: CountDraft, b: CountDraft): CountDraft {
   const lines = new Map(a.lines.map((l) => [l.itemCode, l]))
   for (const l of b.lines) {
     const known = lines.get(l.itemCode)
-    if (!known || l.countedAtMs > known.countedAtMs) lines.set(l.itemCode, l)
+    if (!known || isLater(l, known)) lines.set(l.itemCode, l)
   }
   return { ...a, lines: [...lines.values()] }
 }
 
-/** Whether `ahead` holds a line that `stored` does not have yet. */
-export function hasNews(stored: CountDraft, ahead: CountDraft): boolean {
-  const at = new Map(stored.lines.map((l) => [l.itemCode, l.countedAtMs]))
-  return ahead.lines.some((l) => l.countedAtMs > (at.get(l.itemCode) ?? 0))
+/** The lines of `ahead` that the store does not have yet: all that a save needs to write. */
+export function newLines(stored: CountDraft | null, ahead: CountDraft): CountLine[] {
+  const known = new Map(stored?.lines.map((l) => [l.itemCode, l]))
+  return ahead.lines.filter((l) => {
+    const old = known.get(l.itemCode)
+    return !old || isLater(l, old)
+  })
 }
 
 export interface CountSummary {
