@@ -206,14 +206,21 @@ describe('what the server did not take', () => {
     expect(byTestId('held-count')).toBeNull()
   })
 
-  it('is offered when the count was posted without lines the server had', async () => {
+  it('is not offered when the other device cleared it later', async () => {
     await typed()
-    getHeldCounts().markSaved('k', getHeldCounts().getState()['k']!.lines)
+    const line = getHeldCounts().getState()['k']!.lines[0]!
+    const cleared = { ...line, countedQty: null, countedAtMs: line.countedAtMs + 1 }
+    await open('/count/k', { counts: [row({ ...start, lines: [cleared] })] })
     await open('/count/k')
-    expect(byTestId('held-count')).toBeNull() // deleted: what it had went with it
-    const posted = row(count(start, ITEM_B.code, 10), { status: 'posted', postedAt: at(NOW) })
-    await open('/count/k', { counts: [posted] })
+    expect(byTestId('held-count')).toBeNull()
+  })
+
+  it('a count that is gone is not opened again by its address', async () => {
+    await typed()
+    mocks.save.mockClear()
+    await open('/count/k?scope=')
     expect(byTestId('held-count')).not.toBeNull()
+    expect(qty(ITEM_A.nameAr)).toBeNull()
   })
 
   it.each([

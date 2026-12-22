@@ -9,18 +9,13 @@ import type { CountRow } from '../../../domain/entry'
 import { Button } from '../../components/Button'
 import styles from './Count.module.css'
 
-/**
- * What this device counted and is in no count, by count: missing from one that was posted without
- * it, or never saved to one that is gone. (What was saved to a deleted count was deleted with it.)
- */
+/** What this device counted and is in no count: its count was posted without it, or is gone. */
 export function lostCounts(held: Held, counts: readonly CountRow[]): [string, CountDraft][] {
   const rows = new Map(counts.map((c) => [c.id, c]))
   return Object.entries(held).flatMap(([id, draft]): [string, CountDraft][] => {
     const row = rows.get(id)
     if (row?.status === 'draft') return [] // still open: its own screen writes them
-    const known = row
-      ? new Map(row.lines.map((l) => [l.itemCode, l.countedAtMs]))
-      : new Map(Object.entries(draft.saved))
+    const known = new Map(row?.lines.map((l) => [l.itemCode, l.countedAtMs]))
     const lines = countedLines(draft.lines).filter(
       (l) => l.countedAtMs > (known.get(l.itemCode) ?? -1),
     )
@@ -45,7 +40,7 @@ export function HeldCounts({ only }: { readonly only?: string }) {
   }
 
   return lost.map(([id, draft]) => (
-    <div key={id} className={styles.held} role="alert" data-testid="held-count">
+    <div key={id} className={styles.held} role="status" data-testid="held-count">
       <p>
         <b>{draft.lines.length}</b> صنف اتعدّوا على الجهاز ده ({scopeLabel(draft.scope)}) وما دخلوش
         الجرد: اتعتمد أو اتمسح من جهاز تاني، أو السيرفر ما قبلوش. العدد محفوظ هنا.

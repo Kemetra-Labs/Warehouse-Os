@@ -10,17 +10,16 @@ const two = setCount(one, 'B', 2, moment(2))
 describe('counts held on this device', () => {
   beforeEach(() => localStorage.clear())
 
-  it('survive the app closing, and know what the server took', () => {
+  it('survive the app closing, and follow what another device counted later', () => {
     createHeldCounts(localStorage, () => 1).hold('k', two)
     const store = createHeldCounts(localStorage, () => 1)
-    store.markSaved('k', one.lines)
     store.hold('k', setCount(one, 'A', 9, moment(3)))
+    store.follow('k', [...one.lines, ...setCount(two, 'B', null, moment(4)).lines.slice(1)])
     const held = createHeldCounts(localStorage, () => 1).getState()['k']
     expect(held?.lines.map((l) => [l.itemCode, l.countedQty])).toEqual([
       ['A', 9],
-      ['B', 2],
+      ['B', null],
     ])
-    expect(held?.saved).toEqual({ A: 1 })
     store.discard('k')
     expect(createHeldCounts(localStorage, () => 1).getState()).toEqual({})
   })
@@ -37,7 +36,7 @@ describe('counts held on this device', () => {
     store.hold('k', one)
     off()
     store.discard('k')
-    store.markSaved('gone', one.lines)
+    store.follow('gone', one.lines)
     expect(heard).toHaveBeenCalledTimes(1)
   })
 

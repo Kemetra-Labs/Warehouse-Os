@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { useAuth } from '../../../app/AuthProvider'
 import { useData } from '../../../data/DataProvider'
 import { getDeviceId } from '../../../data/deviceId'
-import { postCount, saveCountDraft } from '../../../data/repos/counts'
+import { postCount, saveCountDraft, type CountSave } from '../../../data/repos/counts'
 import { getHeldCounts } from '../../../data/heldCounts'
 import { deleteDraftDoc } from '../../../data/repos/entries'
 import { useLedger } from '../../../data/useLedger'
@@ -30,7 +30,7 @@ import { CountReview } from './CountReview'
 import { HeldCounts } from './HeldCounts'
 import { scopeRows } from './scope'
 
-const COUNT_AUTOSAVE: AutosaveAdapter<CountDraft> = {
+const COUNT_AUTOSAVE: AutosaveAdapter<CountSave> = {
   save: saveCountDraft,
   isBlank: (d) => d.lines.length === 0,
 }
@@ -90,9 +90,11 @@ function CountEditor({ id, stored, scope }: EditorProps) {
     const lines = newLines(stored, draft)
     if (gone || posted || lines.length === 0) return
     getHeldCounts().hold(id, { ...draft, lines })
-    schedule({ ...draft, lines })
+    schedule({ ...draft, lines, isOpen: stored !== null })
   }, [id, stored, draft, gone, posted, schedule])
   useEffect(save, [save])
+  // Counted or cleared later on the other device: what is held here is no longer the last word.
+  useEffect(() => getHeldCounts().follow(id, stored?.lines ?? []), [id, stored])
   useEffect(() => {
     if (!gone) return
     pause()
@@ -224,6 +226,8 @@ export default function CountFlow() {
   // The editor stays when its draft goes, so what it still holds is dropped and not saved again.
   const [openId, setOpenId] = useState<string | null>(null)
   if (row?.status === 'draft' && openId !== id) setOpenId(id)
+  // Held, and not a count: it was refused or deleted, and is offered, not opened as it was.
+  const wasHeld = useMemo(() => id in getHeldCounts().getState(), [id])
   // Entries and drafts load together: the same flag says both have answered.
   if (!row && !issueBatchesLoaded) return <p className={styles.note}>جاري التحميل...</p>
   if (row && row.status !== 'draft') {
@@ -234,6 +238,6 @@ export default function CountFlow() {
       </>
     )
   }
-  if (!row && scope === null && openId !== id) return <Missing id={id} />
+  if (!row && (scope === null || wasHeld) && openId !== id) return <Missing id={id} />
   return <CountEditor key={id} id={id} stored={row ?? null} scope={scope ?? ''} />
 }

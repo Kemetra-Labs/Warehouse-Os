@@ -59,7 +59,7 @@ function Question({ question, onAnswer, onClear }: QuestionProps) {
   if (question.kind === 'unclear') {
     return (
       <div className={styles.question}>
-        <p>اتسجّلت حركات كتير على الصنف ده من جهاز تاني، ومش باين كانت قبل العدّ ولا بعده.</p>
+        <p>الصنف ده اتسجّل عليه جرد تاني أو حركات كتير بعد ما اتعدّ، والفرق ما بقاش مؤكد.</p>
         <Button onClick={onClear}>هعدّه تاني</Button>
       </div>
     )

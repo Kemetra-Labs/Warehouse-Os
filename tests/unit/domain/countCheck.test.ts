@@ -84,6 +84,10 @@ describe('what the ledger wrote after an item was counted', () => {
     expect(after(moves, c)).toBe(8)
   })
 
+  it('two counts that found different numbers: the item is counted again', () => {
+    expect(check([move('k2-A', 'تسوية', -3, 2000, 'count')]).question).toEqual({ kind: 'unclear' })
+  })
+
   it('a count that was posted and cancelled since changes nothing', () => {
     const moves = [
       move('k2-A', 'تسوية', -2, 2000, 'count'),
@@ -135,16 +139,20 @@ describe('when devices were offline and their clocks differ', () => {
 
   it('finds what the line did not know, wherever the server put it', () => {
     // The own receipt was known; the other count arrived later but was posted before it.
-    const c = check([other, own], { bookQty: 12, ...bookMark([opening, own]) })
+    const c = check([other, own], { countedQty: 10, bookQty: 12, ...bookMark([opening, own]) })
     expect(c).toMatchObject({ corrected: -2, moved: false, question: null })
     const issue = move('i', 'صرف', 1, 950, 'issue')
-    const both = check([other, issue, own], { bookQty: 12, ...bookMark([opening, own]) })
+    const both = check([other, issue, own], {
+      countedQty: 10,
+      bookQty: 12,
+      ...bookMark([opening, own]),
+    })
     expect(both).toMatchObject({ corrected: -2, moved: true, question: null })
   })
 
   it('asks for a new count when it cannot tell', () => {
     const many = [1, 2, 3, 4].map((n) => move(`i${n}`, 'صرف', 1, 900 + n, 'issue'))
-    const c = check([...many, own], { bookQty: 12, ...bookMark([opening, own]) })
+    const c = check([...many, own], { countedQty: 10, bookQty: 12, ...bookMark([opening, own]) })
     expect(c.question).toEqual({ kind: 'unclear' })
     // More movements were known than have loaded.
     expect(check([], bookMark([opening, own])).question).toEqual({ kind: 'unclear' })
@@ -169,6 +177,12 @@ describe('settledTwice', () => {
     const b = count('b', 6000, { countedAtMs: 1200 })
     expect(settledTwice(a, [a, b])).toEqual(['A'])
     expect(settledTwice(b, [a, b])).toEqual(['A'])
+  })
+
+  it('is quiet once a later count settled the item', () => {
+    const b = count('b', 6000, { countedAtMs: 1200 })
+    const c = count('c', 9000, { countedAtMs: 8000, bookQty: 6 })
+    expect(settledTwice(a, [a, b, c])).toEqual([])
   })
 
   it('is quiet about a later count, a corrected line, a match and a cancelled count', () => {

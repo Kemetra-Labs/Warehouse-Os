@@ -73,11 +73,12 @@ is posted as one entry.
   an older document) joins the line's book balance, so one shortage is not written off twice. A
   `تسوية` by hand can be either: the review asks, and the count is not posted without an answer.
   Which movements came after is told by the mark each line keeps of the ones it knew (`bookMark`),
-  not by clocks. When it cannot be told, the item must be counted again.
+  not by clocks. When it cannot be told, or another
+  count found something else, the item must be counted again.
 - Two counts posted offline without seeing each other can still settle one item twice: both records
   say so, and one is cancelled.
 - What a device counted stays on it (`src/data/heldCounts.ts`) until the count is posted with it. If
-  the count was posted elsewhere without it, or its write was refused, a new count is offered.
+  the count was posted or deleted elsewhere, or its write was refused, a new count is offered.
 - What was not counted is not zero: its balance stays, and the review says how many there are.
   An item counted as matching stays in the record and writes no movement.
 - The book balance is not shown while counting, only in the review.

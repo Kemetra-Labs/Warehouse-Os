@@ -4,9 +4,8 @@ import { z } from 'zod'
 
 /**
  * What was counted on this device, until the count is posted with it. The database drops a write
- * that the server refuses (the count was posted or deleted on the other device meanwhile), and a
- * device that was offline can post the count without lines that the server already had: an hour of
- * counting must not go with either.
+ * that the server refuses, and a device that was offline can post or delete the count without
+ * lines that the server already had: an hour of counting must not go with either.
  */
 const KEY = 'warehouse.heldCounts.v1'
 
@@ -19,22 +18,17 @@ const heldSchema = z.record(
     businessDate: z.string(),
     scope: z.string(),
     lines: z.array(countLineSchema),
-    saved: z.record(z.string(), z.number()),
   }),
 )
 
-export interface HeldCount extends CountDraft {
-  /** `countedAtMs` of the lines that the server took into the open count, by item. */
-  readonly saved: Readonly<Record<string, number>>
-}
-export type HeldCounts = Readonly<Record<string, HeldCount>>
+export type HeldCounts = Readonly<Record<string, CountDraft>>
 
 export interface HeldCountStore {
   getState(): HeldCounts
   /** Keeps the lines of `draft`, over older ones of the same items. */
   hold(id: string, draft: CountDraft): void
-  /** The server took these lines into the open count. */
-  markSaved(id: string, lines: readonly CountLine[]): void
+  /** Lines of the open count: one that is later than what is held of its item takes its place. */
+  follow(id: string, lines: readonly CountLine[]): void
   discard(id: string): void
   subscribe(listener: () => void): () => void
 }
@@ -58,7 +52,7 @@ export function createHeldCounts(
 ): HeldCountStore {
   let state = load(storage, now())
   const listeners = new Set<() => void>()
-  const set = (id: string, held: HeldCount | null): void => {
+  const set = (id: string, held: CountDraft | null): void => {
     const { [id]: _old, ...rest } = state
     state = held ? { ...rest, [id]: held } : rest
     try {
@@ -73,13 +67,14 @@ export function createHeldCounts(
     hold(id, draft) {
       const { businessDate, scope } = draft
       const lines = latestLines([...(state[id]?.lines ?? []), ...draft.lines])
-      set(id, { businessDate, scope, lines, saved: state[id]?.saved ?? {} })
+      set(id, { businessDate, scope, lines })
     },
-    markSaved(id, lines) {
+    follow(id, lines) {
       const held = state[id]
       if (!held) return
-      const saved = Object.fromEntries(lines.map((l) => [l.itemCode, l.countedAtMs]))
-      set(id, { ...held, saved: { ...held.saved, ...saved } })
+      const known = new Map(held.lines.map((l) => [l.itemCode, l.countedAtMs]))
+      const later = lines.filter((l) => l.countedAtMs > (known.get(l.itemCode) ?? Infinity))
+      if (later.length > 0) set(id, { ...held, lines: latestLines([...held.lines, ...later]) })
     },
     discard(id) {
       if (state[id]) set(id, null)

@@ -23,7 +23,7 @@ export type CountMovement = Pick<
 export type CountQuestion =
   /** A تسوية by hand came after the counting: `qty` is what it did to the balance. */
   | { readonly kind: 'manual'; readonly key: string; readonly qty: number }
-  /** What came after the counting cannot be told: the item is counted again. */
+  /** What the difference is now cannot be told: the item is counted again. */
   | { readonly kind: 'unclear' }
 
 /** `book`: the ledger was put right. `stock`: the goods themselves changed after the counting. */
@@ -103,6 +103,12 @@ function checkLine(
   const key = byHand.map((m) => m.id).join()
   const answer = answers.get(key)
   const corrected = total(real.filter(isBook)) + (answer === 'book' ? qty : 0)
+  // Another count settled the item after this one saw it, and found something else: which of the
+  // two is right only the shelf can tell.
+  const recounted = real.some((m) => m.reverses === null && m.source.kind === 'count')
+  if (recounted && line.countedQty !== line.bookQty + corrected) {
+    return { line, corrected: 0, moved: true, question: { kind: 'unclear' } }
+  }
   return {
     line: { ...line, bookQty: line.bookQty + corrected },
     corrected,
@@ -137,6 +143,12 @@ export interface PostedCount {
 export function settledTwice(count: PostedCount, all: readonly PostedCount[]): string[] {
   if (count.status !== 'posted') return []
   const others = all.filter((c) => c.id !== count.id && c.status === 'posted')
+  /** Counted again after both: whatever was wrong is settled. */
+  const settled = (code: string, sinceMs: number): boolean =>
+    others.some((c) =>
+      countedLines(c.lines).some((l) => l.itemCode === code && l.countedAtMs > sinceMs),
+    )
+  const postedMs = toMillis(count.postedAt)
   const twice = (l: CountedLine): boolean =>
     l.countedQty !== l.bookQty &&
     others.some((other) =>
@@ -146,7 +158,8 @@ export function settledTwice(count: PostedCount, all: readonly PostedCount[]): s
           o.bookQty === l.bookQty &&
           o.countedQty !== o.bookQty &&
           l.countedAtMs <= toMillis(other.postedAt) &&
-          o.countedAtMs <= toMillis(count.postedAt),
+          o.countedAtMs <= postedMs &&
+          !settled(l.itemCode, Math.max(postedMs, toMillis(other.postedAt))),
       ),
     )
   return countedLines(count.lines)
