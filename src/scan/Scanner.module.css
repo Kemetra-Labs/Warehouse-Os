@@ -72,7 +72,7 @@
   animation: confirm var(--dur-scan) var(--ease-decelerate) both;
 }
 
-/* The result chip is a solid state fill with ink on it, as in the mock: green for read, red for unknown. */
+/* The result chip is a solid state fill with ink on it, as in the mock: green for read, red for unknown, amber for not counted. */
 .outline > span {
   margin-block-start: var(--space-1);
   padding: 4px var(--space-3);
@@ -90,6 +90,11 @@
 
 .unknown {
   --chip: var(--short);
+  color: var(--chip);
+}
+
+.blocked {
+  --chip: var(--attn);
   color: var(--chip);
 }
 

@@ -261,6 +261,10 @@ describe('return and adjustment', () => {
   it('refuses a date in the future or a malformed one', () => {
     expect(validateManual(manual({ businessDate: '2026-10-13' }), TODAY)[0]?.code).toBe('date')
     expect(validateManual(manual({ businessDate: '13/10/2026' }), TODAY)[0]?.code).toBe('date')
+    expect(validateManual(manual({ businessDate: '2026-02-30' }), TODAY)[0]?.code).toBe('date')
+    expect(validateManual(manual({ expiry: '999-01' }), TODAY)[0]?.code).toBe('date')
+    expect(validateManual(manual({ expiry: '2027-02-30' }), TODAY)[0]?.code).toBe('date')
+    expect(validateManual(manual({ expiry: '2031-03' }), TODAY)).toEqual([])
   })
 })
 

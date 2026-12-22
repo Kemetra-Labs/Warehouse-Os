@@ -65,7 +65,7 @@ describe('createDetector', () => {
 describe('createScanGate (continuous mode must not over-count)', () => {
   const make = () => {
     let t = 1000
-    const gate = createScanGate({ freezeMs: 250, repeatMs: 1500 }, () => t)
+    const gate = createScanGate({ freezeMs: 250, repeatMs: 1500, releaseMs: 500 }, () => t)
     return { gate, at: (ms: number) => (t = ms) }
   }
 
@@ -121,5 +121,20 @@ describe('createScanGate (continuous mode must not over-count)', () => {
     expect(gate.accept('A')).toBe(true)
     at(3500)
     expect(gate.accept('B')).toBe(true)
+  })
+
+  it('a read that was not used counts again soon after it left, and stays quiet while held', () => {
+    const { gate, at } = make()
+    expect(gate.accept('A')).toBe(true)
+    gate.release('A')
+    for (let ms = 1150; ms <= 3100; ms += 150) {
+      at(ms)
+      expect(gate.accept('A')).toBe(false)
+    }
+    at(3650)
+    expect(gate.accept('A')).toBe(true)
+    // Used this time: back to the full repeat time.
+    at(4300)
+    expect(gate.accept('A')).toBe(false)
   })
 })

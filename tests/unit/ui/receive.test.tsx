@@ -140,6 +140,22 @@ describe('Receive: scanning', () => {
     expect(field('اللي اتعدّ', pending()!)?.value).toBe('3')
   })
 
+  it('a box scanned while the open line is unfinished says it was not counted, and can be rescanned', async () => {
+    const cam = await mount()
+    const feedback = () => host.querySelector('[data-feedback]')?.getAttribute('data-feedback')
+    act(() => cam.emit(ean(GTIN_A))) // no invoiced quantity yet
+    later()
+    act(() => cam.emit(ean('6001234567891')))
+    expect(feedback()).toBe('blocked')
+    expect(pending()?.textContent).toContain('AAA-01')
+    type(field('الكمية في الفاتورة', pending()!), '1')
+    later(600)
+    act(() => cam.emit(ean('6001234567891')))
+    expect(feedback()).toBe('known')
+    expect(saved()).toHaveLength(1)
+    expect(pending()?.textContent).toContain('AAA-02')
+  })
+
   it('there is no add button: a ready line joins the receipt when the next item is scanned', async () => {
     const cam = await mount()
     act(() => cam.emit(ean(GTIN_A)))

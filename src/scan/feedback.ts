@@ -3,8 +3,13 @@ import type { ScanFeedback } from './types'
 const VIBRATION: Readonly<Record<ScanFeedback, number | number[]>> = {
   known: 40,
   unknown: [30, 60, 30],
+  blocked: [120, 60, 120],
 }
-const TONE_HZ: Readonly<Record<ScanFeedback, number>> = { known: 880, unknown: 330 }
+const TONE_HZ: Readonly<Record<ScanFeedback, number>> = {
+  known: 880,
+  unknown: 330,
+  blocked: 220,
+}
 const TONE_MS = 90
 
 let audio: AudioContext | null = null

@@ -137,7 +137,7 @@ export function useReceiveFlow(input: ReceiveFlowInput): ReceiveFlow {
     setNotice(null)
     if (step.kind === 'busy') {
       setNotice(busyNotice(step.problem))
-      return 'known'
+      return 'blocked'
     }
     const opened = commit(step)
     if (opened && hit.kind === 'unknown-gtin') setNotice(unknownNotice(hit.gtin))

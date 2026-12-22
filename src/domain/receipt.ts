@@ -1,5 +1,7 @@
-import { cairoToday, expiryEndDay } from './dates'
+import { cairoToday, expiryEndDay, isRealDay } from './dates'
+import { hasValidCheckDigit } from './items'
 import { lineTotalMinor } from './money'
+import { normalizeDigits } from './search'
 import {
   MOVEMENT_TYPES,
   type Item,
@@ -87,9 +89,16 @@ export type PostWarning =
       readonly message: string
     }
   | {
-      readonly kind: 'gtin-unsupported'
+      /** `gtin-checksum`: its last digit is wrong, so it was mistyped and no box would match it. */
+      readonly kind: 'gtin-unsupported' | 'gtin-checksum'
       readonly line: number
       readonly gtin: string
+      readonly message: string
+    }
+  | {
+      /** Goods came in at price 0: the ledger would keep 0 for good. */
+      readonly kind: 'zero-price'
+      readonly line: number
       readonly message: string
     }
 
@@ -103,7 +112,6 @@ export interface PostBatch {
   readonly warnings: readonly PostWarning[]
 }
 
-const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
 const STORED_GTIN = /^(\d{8}|\d{13})$/
 
 export function newLine(n: number): ReceiptLine {
@@ -178,8 +186,11 @@ export function receiptTotalMinor(
   return lines.reduce((sum, l) => sum + lineValueMinor(l, basis), 0)
 }
 
+/** One form for a typed and a scanned number: Western digits, no spaces or direction marks. */
 function normalizeNo(value: string): string {
-  return value.trim().toLowerCase()
+  return normalizeDigits(value)
+    .replace(/[\s\u200e\u200f]/g, '')
+    .toLowerCase()
 }
 
 /** FR-030b: the receipt that already holds this delivery number, whatever its status. */
@@ -196,12 +207,6 @@ export function findDuplicateDelivery(
       (r) => r.id !== excludeId && r.status !== 'cancelled' && normalizeNo(r.deliveryNo) === key,
     ) ?? null
   )
-}
-
-function validDay(value: string): boolean {
-  if (!DATE_PATTERN.test(value)) return false
-  const d = new Date(`${value}T00:00:00Z`)
-  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === value
 }
 
 function hasText(value: string | null): boolean {
@@ -229,7 +234,7 @@ function lineIssues(line: ReceiptLine): ReceiptIssue[] {
 
 function headerIssues(draft: ReceiptDraft, ctx: ValidationContext): ReceiptIssue[] {
   const out: ReceiptIssue[] = []
-  if (!validDay(draft.businessDate)) {
+  if (!isRealDay(draft.businessDate)) {
     out.push({ code: 'bad-date', message: 'تاريخ الاستلام مش صحيح' })
   } else if (draft.businessDate > ctx.today) {
     out.push({ code: 'future-date', message: 'تاريخ الاستلام مينفعش يكون في المستقبل' })
@@ -321,6 +326,15 @@ function planGtins(
       })
       continue
     }
+    if (!hasValidCheckDigit(gtin)) {
+      warnings.push({
+        kind: 'gtin-checksum',
+        line: line.n,
+        gtin,
+        message: `السطر ${line.n}: الباركود ${gtin} رقمه الأخير مش مظبوط، غالبًا فيه رقم غلط. مش هيتربط بالصنف`,
+      })
+      continue
+    }
     const heldBy = items.filter((i) => i.code !== item.code && i.gtins.includes(gtin))
     if (heldBy.length > 0) {
       const codes = heldBy.map((i) => i.code)
@@ -338,6 +352,24 @@ function planGtins(
   return { links, warnings }
 }
 
+function priceWarnings(resolved: readonly ResolvedLine[]): PostWarning[] {
+  return resolved
+    .filter(({ line }) => line.countedQty > 0 && line.priceMinor <= 0)
+    .map(({ line }) => ({
+      kind: 'zero-price',
+      line: line.n,
+      message: `السطر ${line.n}: السعر صفر، وهيتسجّل كده في الحركة. ارجع للعدّ واكتب السعر لو معاك`,
+    }))
+}
+
+/** Everything the storekeeper must acknowledge before posting. */
+function planWarnings(
+  resolved: readonly ResolvedLine[],
+  gtinWarnings: readonly PostWarning[],
+): PostWarning[] {
+  return [...priceWarnings(resolved), ...gtinWarnings]
+}
+
 /**
  * Pure plan of a post. Throws when a line has no known item: `validateForPost` must pass first.
  * Lines with counted 0 write no movement.
@@ -349,7 +381,7 @@ export function toPostBatch(draft: ReceiptDraft, ctx: PostContext): PostBatch {
   return {
     movements: received.map((r) => movementFor(draft, r.line, r.item.code, ctx)),
     gtinLinks: [...links].map(([code, addGtins]) => ({ code, addGtins })),
-    warnings,
+    warnings: planWarnings(resolved, warnings),
   }
 }
 
@@ -360,7 +392,7 @@ export interface PostPreview {
 
 /**
  * What the confirm step shows before anything is queued (FR-033: warn first): the blocking
- * issues plus the GTIN warnings, for the lines that already resolve to an item.
+ * issues plus the price and GTIN warnings, for the lines that already resolve to an item.
  */
 export function previewPost(
   draft: ReceiptDraft,
@@ -371,5 +403,8 @@ export function previewPost(
     const item = line.itemCode === null ? undefined : byCode.get(line.itemCode)
     return item ? [{ line, item }] : []
   })
-  return { issues: validateForPost(draft, ctx), warnings: planGtins(resolved, ctx.items).warnings }
+  return {
+    issues: validateForPost(draft, ctx),
+    warnings: planWarnings(resolved, planGtins(resolved, ctx.items).warnings),
+  }
 }

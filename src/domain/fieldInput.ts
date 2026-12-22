@@ -13,14 +13,17 @@ function validDay(year: number, month: number, day: number): boolean {
   return d.getUTCFullYear() === year && d.getUTCMonth() === month - 1 && d.getUTCDate() === day
 }
 
+/** An earlier year is a typo (`01/0999`), and would be stored in a form the app cannot read. */
+const MIN_EXPIRY_YEAR = 2000
+
 function monthYear(month: number, year: number): ExpiryInput {
-  return month >= 1 && month <= 12
+  return year >= MIN_EXPIRY_YEAR && month >= 1 && month <= 12
     ? { kind: 'ok', value: `${year}-${pad(month)}` }
     : { kind: 'bad' }
 }
 
 function fullDay(year: number, month: number, day: number): ExpiryInput {
-  return validDay(year, month, day)
+  return year >= MIN_EXPIRY_YEAR && validDay(year, month, day)
     ? { kind: 'ok', value: `${year}-${pad(month)}-${pad(day)}` }
     : { kind: 'bad' }
 }

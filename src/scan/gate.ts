@@ -3,13 +3,20 @@ export interface ScanGateOptions {
   readonly freezeMs: number
   /** The same code is counted again only after it was out of view for this long. */
   readonly repeatMs: number
+  /** The same, for a code whose read was not used. Longer than a frame or two that missed it. */
+  readonly releaseMs: number
 }
 
-export const DEFAULT_GATE: ScanGateOptions = { freezeMs: 250, repeatMs: 1500 }
+export const DEFAULT_GATE: ScanGateOptions = { freezeMs: 250, repeatMs: 1500, releaseMs: 500 }
 
 export interface ScanGate {
   /** True when this read should count. Call it for every detection, accepted or not. */
   accept(value: string): boolean
+  /**
+   * The read was not used: the code counts again as soon as it left the view for `releaseMs`,
+   * not `repeatMs`. Held still it stays quiet, so it neither buzzes on nor joins by itself.
+   */
+  release(value: string): void
 }
 
 /**
@@ -23,12 +30,18 @@ export function createScanGate(
   now: () => number = Date.now,
 ): ScanGate {
   const lastSeenAt = new Map<string, number>()
+  const released = new Set<string>()
   let lastAcceptAt = Number.NEGATIVE_INFINITY
 
   return {
     accept(value) {
       const t = now()
-      for (const [v, seen] of lastSeenAt) if (t - seen >= options.repeatMs) lastSeenAt.delete(v)
+      for (const [v, seen] of lastSeenAt) {
+        const wait = released.has(v) ? options.releaseMs : options.repeatMs
+        if (t - seen < wait) continue
+        lastSeenAt.delete(v)
+        released.delete(v)
+      }
       if (lastSeenAt.has(value)) {
         lastSeenAt.set(value, t)
         return false
@@ -37,6 +50,9 @@ export function createScanGate(
       lastSeenAt.set(value, t)
       lastAcceptAt = t
       return true
+    },
+    release(value) {
+      if (lastSeenAt.has(value)) released.add(value)
     },
   }
 }

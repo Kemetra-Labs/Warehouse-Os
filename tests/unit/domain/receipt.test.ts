@@ -76,7 +76,7 @@ describe('validateForPost', () => {
 
   it('blocks unresolved lines, with Arabic text and the line number', () => {
     const issues = validateForPost(
-      draft([line({ itemCode: null, scannedGtin: '6221234567890' })]),
+      draft([line({ itemCode: null, scannedGtin: '6221234567891' })]),
       vctx(),
     )
     expect(issues).toHaveLength(1)
@@ -172,6 +172,13 @@ describe('findDuplicateDelivery', () => {
   it('finds a draft or posted receipt by delivery number', () => {
     expect(findDuplicateDelivery(existing, ' 555 ')?.id).toBe('old')
   })
+  it('matches Arabic digits, inner spaces, direction marks and letter case', () => {
+    const known = [{ id: 'old', deliveryNo: 'dn 1234', status: 'posted' as const }]
+    for (const typed of ['DN١٢٣٤', 'DN۱۲۳۴', ' dn 12 34 ', '\u200fDN1234\u200e']) {
+      expect(findDuplicateDelivery(known, typed)?.id, typed).toBe('old')
+    }
+    expect(findDuplicateDelivery(known, 'DN١٢٣٥')).toBeNull()
+  })
   it('lets a cancelled delivery note be received again', () => {
     expect(findDuplicateDelivery(existing, '777')).toBeNull()
   })
@@ -249,27 +256,27 @@ describe('toPostBatch', () => {
   })
 
   it('links a scanned GTIN to the resolved item', () => {
-    const d = draft([line({ scannedGtin: '6221234567890', priceMinor: 1000 })])
+    const d = draft([line({ scannedGtin: '6221234567891', priceMinor: 1000 })])
     const batch = toPostBatch(d, pctx())
-    expect(batch.gtinLinks).toEqual([{ code: 'SCR-01', addGtins: ['6221234567890'] }])
+    expect(batch.gtinLinks).toEqual([{ code: 'SCR-01', addGtins: ['6221234567891'] }])
     expect(batch.warnings).toEqual([])
   })
 
   it('does not link a GTIN the item already holds', () => {
-    const ctx = pctx({ items: [item('SCR-01', { gtins: ['6221234567890'] })] })
-    const batch = toPostBatch(draft([line({ scannedGtin: '6221234567890' })]), ctx)
+    const ctx = pctx({ items: [item('SCR-01', { gtins: ['6221234567891'] })] })
+    const batch = toPostBatch(draft([line({ scannedGtin: '6221234567891' })]), ctx)
     expect(batch.gtinLinks).toEqual([])
   })
 
   it('warns when another item already holds the GTIN, and still links it to the chosen item', () => {
     const ctx = pctx({
-      items: [item('SCR-01'), item('SCR-02', { gtins: ['6221234567890'] })],
+      items: [item('SCR-01'), item('SCR-02', { gtins: ['6221234567891'] })],
     })
-    const batch = toPostBatch(draft([line({ scannedGtin: '6221234567890' })]), ctx)
+    const batch = toPostBatch(draft([line({ scannedGtin: '6221234567891' })]), ctx)
     expect(batch.warnings).toEqual([
       expect.objectContaining({ kind: 'gtin-held', line: 1, heldBy: ['SCR-02'] }),
     ])
-    expect(batch.gtinLinks[0]?.addGtins).toEqual(['6221234567890'])
+    expect(batch.gtinLinks[0]?.addGtins).toEqual(['6221234567891'])
   })
 
   it('skips a GTIN the item schema cannot hold (14 digits) with a warning', () => {
@@ -278,12 +285,28 @@ describe('toPostBatch', () => {
     expect(batch.warnings[0]).toMatchObject({ kind: 'gtin-unsupported', line: 1 })
   })
 
+  it('does not link a mistyped GTIN (wrong check digit), and says so', () => {
+    const batch = toPostBatch(draft([line({ scannedGtin: '6221234567890' })]), pctx())
+    expect(batch.gtinLinks).toEqual([])
+    expect(batch.warnings).toEqual([expect.objectContaining({ kind: 'gtin-checksum', line: 1 })])
+  })
+
+  it('warns about a received line at price 0, not about one that never arrived', () => {
+    const d = draft([
+      line({ n: 1, priceMinor: 0 }),
+      line({ n: 2, priceMinor: 0, countedQty: 0, diffReason: 'لم يصل' }),
+    ])
+    expect(toPostBatch(d, pctx()).warnings).toEqual([
+      expect.objectContaining({ kind: 'zero-price', line: 1 }),
+    ])
+  })
+
   it('links one GTIN once even when two lines scan it', () => {
     const d = draft([
-      line({ n: 1, scannedGtin: '6221234567890' }),
-      line({ n: 2, scannedGtin: '6221234567890', batchNo: 'B2' }),
+      line({ n: 1, scannedGtin: '6221234567891' }),
+      line({ n: 2, scannedGtin: '6221234567891', batchNo: 'B2' }),
     ])
-    expect(toPostBatch(d, pctx()).gtinLinks[0]?.addGtins).toEqual(['6221234567890'])
+    expect(toPostBatch(d, pctx()).gtinLinks[0]?.addGtins).toEqual(['6221234567891'])
   })
 
   it('links nothing for a line resolved by authority code (FR-017)', () => {
@@ -299,7 +322,7 @@ describe('toPostBatch', () => {
   })
 
   it('does not mutate its inputs', () => {
-    const d = draft([line({ priceMinor: 1100, scannedGtin: '6221234567890' })])
+    const d = draft([line({ priceMinor: 1100, scannedGtin: '6221234567891' })])
     const snapshot = JSON.stringify(d)
     const ctx = pctx()
     const ctxSnapshot = JSON.stringify(ctx)
@@ -314,7 +337,7 @@ describe('draft model and round trip', () => {
     const d = draft(
       [
         line({
-          scannedGtin: '6221234567890',
+          scannedGtin: '6221234567891',
           authorityCode: '70000409',
           mfgDate: '2026-01-15',
           batchNo: 'B7',
@@ -340,7 +363,7 @@ describe('draft model and round trip', () => {
     expect(parsed.lines[0]).toMatchObject({
       authorityCode: '70000409',
       mfgDate: '2026-01-15',
-      scannedGtin: '6221234567890',
+      scannedGtin: '6221234567891',
     })
     expect(parsed.invoiceDate).toBe('2026-10-01')
   })
@@ -411,13 +434,22 @@ describe('dates', () => {
     expect(expiryEndDay('2026-13')).toBeNull()
     expect(expiryEndDay('x')).toBeNull()
   })
+  it('expiryEndDay rejects a day that does not exist, so the receipt cannot post', () => {
+    for (const expiry of ['2027-13-45', '2027-02-30', '2027-02-29']) {
+      expect(expiryEndDay(expiry), expiry).toBeNull()
+      expect(validateForPost(draft([line({ expiry })]), vctx()).map((i) => i.code)).toContain(
+        'bad-expiry',
+      )
+    }
+    expect(expiryEndDay('2028-02-29')).toBe('2028-02-29')
+  })
 })
 
 describe('previewPost (FR-033: warn before posting)', () => {
   it('returns the issues and the gtin warnings without throwing on unresolved lines', () => {
-    const items = [item('SCR-01'), item('SCR-02', { gtins: ['6221234567890'] })]
+    const items = [item('SCR-01'), item('SCR-02', { gtins: ['6221234567891'] })]
     const d = draft([
-      line({ n: 1, scannedGtin: '6221234567890' }),
+      line({ n: 1, scannedGtin: '6221234567891' }),
       line({ n: 2, itemCode: null, scannedGtin: '6221111111111' }),
     ])
     const p = previewPost(d, { ...vctx(), items })
