@@ -1,6 +1,6 @@
 import ExcelJS from 'exceljs'
 import { formatDay, formatExpiry } from '../domain/fieldInput'
-import { itemLabel } from '../domain/itemLabel'
+import { itemLabel, ltr } from '../domain/itemLabel'
 import { fromMinor } from '../domain/money'
 import { lineValueMinor, receiptTotalMinor } from '../domain/receipt'
 import type { Item, Receipt } from '../domain/types'
@@ -34,8 +34,8 @@ const NUMBER = '0'
 function addInfoRows(sheet: ExcelJS.Worksheet, receipt: PrintableReceipt): void {
   const last = RECEIPT_COLUMNS.length
   putSpan(sheet, INFO_ROW, 1, 4, `الشركة: ${receipt.supplier}`, { bold: true, wrap: true })
-  putSpan(sheet, INFO_ROW, 5, 8, `رقم إذن التسليم: ${receipt.deliveryNo}`, { wrap: true })
-  putSpan(sheet, INFO_ROW, 9, last, `رقم الفاتورة: ${receipt.invoiceNo}`, { wrap: true })
+  putSpan(sheet, INFO_ROW, 5, 8, `رقم إذن التسليم: ${ltr(receipt.deliveryNo)}`, { wrap: true })
+  putSpan(sheet, INFO_ROW, 9, last, `رقم الفاتورة: ${ltr(receipt.invoiceNo)}`, { wrap: true })
   putSpan(sheet, INFO_ROW + 1, 1, 4, `التاريخ: ${formatDay(receipt.businessDate)}`)
   putSpan(sheet, INFO_ROW + 1, 5, last, `الحالة: ${statusLine(receipt)}`, { wrap: true })
 }

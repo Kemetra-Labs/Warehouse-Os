@@ -1,4 +1,4 @@
-import { classify, normalizeDigits, normalizeGtin, resolve } from './search'
+import { normalizeDigits, normalizeGtin, suggestItems } from './search'
 import { ITEM_CODE_PATTERN, STATUS_LABELS, type Item } from './types'
 
 /** The stored form of an item before the server stamps `updatedAt`. */
@@ -381,10 +381,10 @@ function matchesFilter(row: ListRow, filter: ItemListFilter): boolean {
   return true
 }
 
-/** Codes that match what was typed: by page, code, GTIN, authority code, or part of a name. */
+/** Codes that match what was typed: by page, size, code, GTIN, authority code, or part of a name. */
 function textMatches(items: readonly Item[], text: string): ReadonlySet<string> {
   const query = text.trim()
-  const hits = new Set(resolve(items, classify(query)).map((i) => i.code))
+  const hits = new Set(suggestItems(items, query, items.length).map((i) => i.code))
   const upper = normalizeDigits(query).toUpperCase()
   // A bare number is a page, GTIN or authority code; part of a code needs a letter or a dash.
   if (/[A-Z-]/.test(upper)) for (const i of items) if (i.code.includes(upper)) hits.add(i.code)

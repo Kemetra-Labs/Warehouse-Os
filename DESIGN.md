@@ -292,7 +292,7 @@ Home on a phone follows the working day: notices and the open document, the thre
 
 From 900 px up the items are a table with sortable headings and 42 px rows. A page of fields keeps a 640 px column (`data-column="form"`) and a job with a list keeps 860 px (`data-column="work"`), its fixed bar with it. A bottom sheet becomes a centred 560 px dialog. Every sheet has a ✕ and closes on back.
 
-Reports (`/reports/*`) are a list on a phone, a ruled table on a laptop, and the same table on A4 with the official heading and signatures; "اطبع" opens the browser's print window. A posted issue or receipt prints the same way (`PermitPaper`), portrait for the issue and landscape for the receipt; prices, codes and numbers never break over two lines. An item ID card is white paper in every palette.
+Reports (`/reports/*`) are a list on a phone, a ruled table on a laptop, and the same table on A4 with the official heading and signatures; "اطبع" opens the browser's print window. A posted issue or receipt prints the same way (`PermitPaper`), portrait for the issue and landscape for the receipt; prices, codes and numbers never break over two lines. The room a screen keeps for its fixed button is dropped on paper, or it prints an empty last page. An item ID card is white paper in every palette.
 
 The spacing scale is 4, 8, 12, 16, 24, 32, 48 (`--space-1` to `--space-7`). The 10 px gap between tiles and actions is a literal from the comp. Tap targets are at least 44 px (`--tap-min`), and the main action is 64 px (`--tap-main`). Grids use `minmax(0, 1fr)`, and form controls carry `min-inline-size: 0; max-inline-size: 100%`, so nothing scrolls sideways (`tests/e2e/layout.spec.ts`).
 
@@ -376,7 +376,7 @@ There are no side stripes and no gradients (gradients are banned by test).
 
 ### Item size (`SizeBadge`)
 
-Two items often share a name and differ only by size, so the size is a solid bone label with ground text beside the name wherever an item is listed, picked or reviewed, and it follows the name on paper. Search matches it. A bare number means the page first, then the size.
+Two items often share a name and differ only by size, so the size is a solid bone label with ground text beside the name wherever an item is listed, picked or reviewed, and it follows the name on paper. Search matches it. A bare number means the page first, then the size. In plain text (a sheet's title, the paper, Excel) use `itemLabel`, whose direction marks keep "4.5 × 9" from reading backwards.
 
 ### State tile (signature)
 

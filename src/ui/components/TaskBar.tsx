@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { Glyph } from './Glyph'
 import styles from './TaskBar.module.css'
 
@@ -28,14 +28,48 @@ function Tick() {
   )
 }
 
+const isTyping = (el: Element | null): boolean =>
+  el instanceof HTMLInputElement && el.type !== 'checkbox' && el.type !== 'radio'
+
+/**
+ * True from typing in the work below until the next scroll. Not only until the field is left: a
+ * tap on a button leaves the field first, and a bar that came back then would take the tap.
+ */
+function useReleased(bar: RefObject<HTMLElement | null>): boolean {
+  const [released, setReleased] = useState(false)
+  useEffect(() => {
+    const inBar = (): boolean => bar.current?.contains(document.activeElement) === true
+    const typingBelow = (): boolean =>
+      isTyping(document.activeElement) &&
+      !inBar() &&
+      bar.current?.parentElement?.contains(document.activeElement) === true
+    const onFocus = (): void => {
+      if (typingBelow()) setReleased(true)
+      else if (inBar()) setReleased(false)
+    }
+    const onScroll = (): void => {
+      if (!typingBelow()) setReleased(false)
+    }
+    document.addEventListener('focusin', onFocus)
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => {
+      document.removeEventListener('focusin', onFocus)
+      window.removeEventListener('scroll', onScroll)
+    }
+  }, [bar])
+  return released
+}
+
 /**
  * The top of every full-screen task (receiving, issuing): ✕ at the start, what is being worked on,
  * "اتحفظت" at the end, and the steps. It stays at the top while the work scrolls under it.
  */
 export function TaskBar(props: TaskBarProps) {
   const { titleId, title, sub, steps, stepsLabel, step, saved, onExit, children } = props
+  const bar = useRef<HTMLElement>(null)
+  const released = useReleased(bar)
   return (
-    <header className={styles.bar}>
+    <header ref={bar} className={styles.bar} data-released={released || undefined}>
       <div className={styles.row}>
         {onExit ? (
           <button

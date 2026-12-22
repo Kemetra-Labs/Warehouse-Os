@@ -9,6 +9,8 @@ import { Bdi } from '../../components/Bdi'
 import { downloadMonthly } from '../exportActions'
 import { ReportShell } from './ReportShell'
 import { signedOrDash, monthLabel, orDash } from './text'
+import { ItemName } from '../../components/ItemName'
+import { itemLabel } from '../../../domain/itemLabel'
 import styles from './Reports.module.css'
 
 /** Every month from the first movement to this one, newest first. */
@@ -114,7 +116,9 @@ export default function Monthly() {
               <li key={r.item.code}>
                 <Link to={`/items/${r.item.code}`} className={styles.card}>
                   <span className={styles.cardText}>
-                    <b>{r.item.nameAr}</b>
+                    <b>
+                      <ItemName item={r.item} />
+                    </b>
                     <small>
                       <Bdi>{r.item.code}</Bdi> · أول {r.opening} · وارد {r.received} · منصرف{' '}
                       {r.issued}
@@ -163,7 +167,7 @@ export default function Monthly() {
                   <td>
                     <Bdi>{r.item.code}</Bdi>
                   </td>
-                  <td className={styles.nameCol}>{r.item.nameAr}</td>
+                  <td className={styles.nameCol}>{itemLabel(r.item)}</td>
                   <td>{r.item.unit}</td>
                   <td>
                     <Bdi>{r.opening}</Bdi>

@@ -17,7 +17,7 @@
 }
 
 /* Typing in the work below (the keyboard is up): the bar lets go, so it never hides the field. */
-.bar:has(~ * input:not([type='checkbox'], [type='radio']):focus) {
+.bar[data-released] {
   position: static;
 }
 
@@ -56,13 +56,10 @@
 
 .title {
   margin: 0;
-  overflow: hidden;
   color: var(--bone);
   font-size: var(--text-lg);
   font-weight: 800;
   line-height: 1.4;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .sub {

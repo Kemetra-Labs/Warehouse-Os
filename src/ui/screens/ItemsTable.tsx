@@ -4,6 +4,7 @@ import type { ItemSort, ItemSortKey } from '../../domain/items'
 import { formatMoney } from '../../domain/money'
 import { Bdi } from '../components/Bdi'
 import { ItemMark, markOf } from '../components/ItemRow'
+import { ItemName } from '../components/ItemName'
 import styles from './ItemsTable.module.css'
 
 interface Column {
@@ -32,7 +33,7 @@ export interface ItemsTableProps {
   /** With both, the headings sort. */
   readonly sort?: ItemSort | null
   readonly onSort?: (key: ItemSortKey) => void
-  /** The short table: no size and no price. */
+  /** The short table: no price, and the size beside the name. */
   readonly short?: boolean
 }
 
@@ -87,7 +88,7 @@ export function ItemsTable({ rows, caption, onOpen, sort, onSort, short }: Items
             </td>
             <td>
               <Link to={`/items/${r.item.code}`} className={styles.name}>
-                {r.item.nameAr}
+                {short ? <ItemName item={r.item} /> : r.item.nameAr}
               </Link>
               {r.changedSinceSeen ? <span className={styles.changed}>اتغيّر</span> : null}
             </td>

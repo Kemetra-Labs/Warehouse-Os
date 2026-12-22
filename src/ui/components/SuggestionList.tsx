@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import type { Item } from '../../domain/types'
 import { Bdi } from './Bdi'
 import { ItemName } from './ItemName'
@@ -20,6 +21,11 @@ export interface SuggestionListProps {
 
 /** The matches under a search box: name, page and code. Tapping one picks it. */
 export function SuggestionList({ id, items, activeIndex, onPick, balanceOf }: SuggestionListProps) {
+  const active = useRef<HTMLLIElement>(null)
+  // Braces matter: newer browsers return a promise here, and an effect must return nothing.
+  useEffect(() => {
+    active.current?.scrollIntoView?.({ block: 'nearest' })
+  }, [activeIndex])
   if (items.length === 0) return <p className={styles.empty}>{NO_MATCH}</p>
   return (
     <ul id={id} role="listbox" aria-label="الأصناف المطابقة" className={styles.list}>
@@ -27,6 +33,7 @@ export function SuggestionList({ id, items, activeIndex, onPick, balanceOf }: Su
         <li
           key={item.code}
           id={optionId(id, i)}
+          ref={i === activeIndex ? active : null}
           role="option"
           aria-selected={i === activeIndex}
           className={styles.option}

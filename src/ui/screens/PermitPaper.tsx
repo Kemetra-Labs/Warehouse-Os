@@ -4,7 +4,7 @@ import type { MovementDoc } from '../../data/deriveLedger'
 import { cairoToday } from '../../domain/dates'
 import { formatDay, formatExpiry } from '../../domain/fieldInput'
 import { postedTotals } from '../../domain/issue'
-import { itemLabel } from '../../domain/itemLabel'
+import { itemLabel, ltr } from '../../domain/itemLabel'
 import { formatMoney } from '../../domain/money'
 import { lineValueMinor, receiptTotalMinor } from '../../domain/receipt'
 import type { IssueBatch, Item, Receipt } from '../../domain/types'
@@ -174,8 +174,8 @@ export function ReceiptPaper({ receipt, items }: ReceiptPaperProps) {
       cancelled={receipt.status === 'cancelled'}
       info={[
         `الشركة: ${receipt.supplier}`,
-        `رقم إذن التسليم: ${receipt.deliveryNo}`,
-        `رقم الفاتورة: ${receipt.invoiceNo}`,
+        `رقم إذن التسليم: ${ltr(receipt.deliveryNo)}`,
+        `رقم الفاتورة: ${ltr(receipt.invoiceNo)}`,
         `التاريخ: ${formatDay(receipt.businessDate)}`,
         `الحالة: ${statusLine(receipt)}`,
       ]}

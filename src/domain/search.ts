@@ -215,7 +215,21 @@ export function findByGtin<T extends Identifiable>(items: readonly T[], gtin: st
   return items.filter((i) => i.gtins.includes(gtin))
 }
 
-/** Resolves a classified input against the item list; every match is returned. */
+/** Items with this number in their size: "4.5 × 12" holds 4.5 and 12. */
+const withSizeNumber = <T extends { readonly size?: string | undefined }>(
+  items: readonly T[],
+  n: number,
+): T[] =>
+  items.filter((i) =>
+    searchHay(i.size ?? '')
+      .match(/\d+(\.\d+)?/g)
+      ?.includes(String(n)),
+  )
+
+/**
+ * Resolves a classified input against the item list; every match is returned. A bare number is a
+ * page; when no item is on that page, it is a size.
+ */
 export function resolve<
   T extends Identifiable & {
     readonly nameAr: string
@@ -233,14 +247,12 @@ export function resolve<
       return items.filter((i) => i.code === cls.code)
     case 'name':
       return searchItems(items, cls.query)
-    case 'page':
-      return items.filter((i) => i.page === cls.page)
+    case 'page': {
+      const onPage = items.filter((i) => i.page === cls.page)
+      return onPage.length > 0 ? onPage : withSizeNumber(items, cls.page)
+    }
   }
 }
-
-/** The numbers a size is made of: "4.5 × 12" gives 4.5 and 12. */
-const sizeNumbers = (size: string | undefined): readonly string[] =>
-  searchHay(size ?? '').match(/\d+(\.\d+)?/g) ?? []
 
 /** The longest list of suggestions shown under the search box. */
 export const SUGGESTION_LIMIT = 6
@@ -269,7 +281,7 @@ export function suggestItems<
     cls.kind === 'name' || cls.kind === 'code'
       ? items.filter((i) => i.code.toLowerCase().includes(needle))
       : cls.kind === 'page'
-        ? items.filter((i) => sizeNumbers(i.size).includes(String(cls.page)))
+        ? withSizeNumber(items, cls.page)
         : []
   const extra = near.filter((i) => !matched.includes(i))
   return [...matched, ...extra].slice(0, limit)

@@ -13,6 +13,7 @@ import { formatMoney } from '../../domain/money'
 import { Bdi } from '../components/Bdi'
 import { Button } from '../components/Button'
 import styles from './Adjust.module.css'
+import { ItemName } from '../components/ItemName'
 import { initialForm, toManualInput, type AdjustFormState, type Direction } from './adjustForm'
 
 const RETURN_PRESETS = ['رجع من المندوب', 'مرتجع من المستشفى'] as const
@@ -186,7 +187,7 @@ export function AdjustView({ row, today, onSave }: AdjustViewProps) {
           مرتجع وتسوية
         </h1>
         <p className={styles.meta}>
-          {item.nameAr} · <Bdi>{item.code}</Bdi> · الرصيد <Bdi>{row.balance}</Bdi>
+          <ItemName item={item} /> · <Bdi>{item.code}</Bdi> · الرصيد <Bdi>{row.balance}</Bdi>
           {row.pendingSettlement ? ' · تسوية معلّقة' : ''}
         </p>
       </header>

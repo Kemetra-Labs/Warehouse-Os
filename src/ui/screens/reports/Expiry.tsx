@@ -12,6 +12,7 @@ import {
 } from '../../../domain/reports'
 import { Bdi } from '../../components/Bdi'
 import { ReportShell } from './ReportShell'
+import { ItemName } from '../../components/ItemName'
 import styles from './Reports.module.css'
 
 const GROUPS: readonly { readonly level: ExpiryLevel; readonly title: string }[] = [
@@ -56,7 +57,9 @@ export default function Expiry() {
                 <li key={`${a.itemCode}|${a.batchNo ?? ''}|${a.expiry ?? ''}`}>
                   <Link to={`/items/${a.itemCode}`} className={styles.card}>
                     <span className={styles.cardText}>
-                      <b>{a.item.nameAr}</b>
+                      <b>
+                        <ItemName item={a.item} />
+                      </b>
                       <small>
                         <Bdi>{a.itemCode}</Bdi>
                         {a.batchNo === null ? null : (

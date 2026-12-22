@@ -114,6 +114,30 @@
   stroke-linejoin: round;
 }
 
+/* The strip: the words sit under the frame, and a result takes the whole strip. */
+[data-strip] .frame {
+  inset-block-end: 24px;
+  block-size: 52px;
+}
+
+[data-strip] .outline {
+  inset-block: var(--space-1);
+  gap: var(--space-2);
+  align-items: center;
+}
+
+[data-strip] .outline > span {
+  margin-block-start: 0;
+}
+
+[data-strip] .glyph {
+  position: static;
+}
+
+[data-strip] .outline ~ .hint {
+  display: none;
+}
+
 .live {
   position: absolute;
   inline-size: 1px;

@@ -84,6 +84,7 @@ export function Receive(props: ReceiveProps) {
   // A new open line comes into view under the docked bar: its count is what the hand needs next,
   // wherever the list was scrolled to.
   const openLine = useRef<HTMLDivElement>(null)
+  const list = useRef<HTMLDivElement>(null)
   useEffect(() => {
     openLine.current?.scrollIntoView?.({ block: 'nearest' })
   }, [flow.pendingKey])
@@ -119,8 +120,12 @@ export function Receive(props: ReceiveProps) {
     const bad = invalidFields.current.size > 0
     setBadFields(bad)
     if (!bad) flow.review()
+    // Refused: take the hand to what stopped it.
+    if (bad) {
+      list.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()
+      return
+    }
     if (flow.problem === null) return
-    // Refused: take the hand to what the button asked for.
     const card = openLine.current
     const missing = MISSING.map((q) => card?.querySelector<HTMLElement>(q)).find((el) => el)
     missing?.focus()
@@ -184,7 +189,7 @@ export function Receive(props: ReceiveProps) {
           )}
         </TaskBar>
 
-        <div className={styles.list}>
+        <div ref={list} className={styles.list}>
           {flow.notice ? (
             <p className={styles.notice} role="status" data-testid="notice">
               {flow.notice}

@@ -11,6 +11,7 @@ import { formatMoney } from '../../domain/money'
 import { Bdi } from '../components/Bdi'
 import { Button } from '../components/Button'
 import { saveUnsentExport } from './saveUnsentExport'
+import { itemLabel } from '../../domain/itemLabel'
 import styles from './Unsent.module.css'
 
 const REJECTED = 'السيرفر رفض المستند ده. كل بياناته محفوظة هنا.'
@@ -194,7 +195,7 @@ export default function Unsent() {
   const refused = syncStore.rejectedCount()
 
   const views = useMemo(() => {
-    const names = new Map(items.map((i) => [i.code, i.nameAr]))
+    const names = new Map(items.map((i) => [i.code, itemLabel(i)]))
     return sortUnsent(entries.map((e) => describeUnsent(e, (code) => names.get(code) ?? code)))
   }, [entries, items])
 

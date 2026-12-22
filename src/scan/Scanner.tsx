@@ -167,7 +167,11 @@ export function Scanner({
   if (status === 'unavailable') return null
   const strip = onEnlarge !== undefined && !paused
   return (
-    <div className={`${styles.root} ${fill ? styles.fill : ''}`} data-paused={paused}>
+    <div
+      className={`${styles.root} ${fill ? styles.fill : ''}`}
+      data-paused={paused}
+      data-strip={strip || undefined}
+    >
       <button
         type="button"
         className={styles.view}

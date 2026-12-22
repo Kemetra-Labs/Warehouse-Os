@@ -26,6 +26,11 @@
     display: none;
   }
 
+  /* The room kept on screen for the fixed button: on paper it made an empty last page. */
+  :has(> .paper):has(> .paper) {
+    padding: 0;
+  }
+
   .paper {
     display: block;
     font-size: 12px;

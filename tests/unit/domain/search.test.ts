@@ -294,4 +294,9 @@ describe('searching by size', () => {
     expect(codes('34')).toEqual(['SCR-01'])
     expect(codes('3')).toEqual([])
   })
+
+  it('Enter on a bare number finds the size too, when no item is on that page', () => {
+    expect(resolve(sized, classify('34')).map((i) => i.code)).toEqual(['SCR-01'])
+    expect(resolve(sized, classify('12')).map((i) => i.code)).toEqual(['SCR-01'])
+  })
 })

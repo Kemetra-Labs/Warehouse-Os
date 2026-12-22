@@ -144,6 +144,9 @@ export function IssueHeader(props: IssueHeaderProps) {
   )
 }
 
+/** What fits in the bar beside the name and the date; the rest are counted. */
+const SHOWN_PERMITS = 4
+
 /** The same details once closed: one line in the task bar, and tapping it opens the form. */
 export function IssueHeaderChip({
   draft,
@@ -162,7 +165,11 @@ export function IssueHeaderChip({
         {draft.permits.length > 0 ? (
           <>
             {' '}
-            (<Bdi>{draft.permits.join(', ')}</Bdi>)
+            (<Bdi>{draft.permits.slice(0, SHOWN_PERMITS).join(', ')}</Bdi>
+            {draft.permits.length > SHOWN_PERMITS
+              ? ` و${draft.permits.length - SHOWN_PERMITS} كمان`
+              : ''}
+            )
           </>
         ) : null}{' '}
         · {formatDay(draft.businessDate)}
