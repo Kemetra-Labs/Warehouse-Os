@@ -24,7 +24,7 @@ import { Issue } from './Issue'
 import { IssueReturn } from './IssueReturn'
 import { recentNames } from '../../domain/recentNames'
 import { useDraftAutosave, type AutosaveAdapter } from './useDraftAutosave'
-import { useIssueLoad, type SealedBatch } from './useIssueLoad'
+import { issueDraftOf, useIssueLoad, type SealedBatch } from './useIssueLoad'
 import { IssuePaper, issuePaperReady } from './PermitPaper'
 import styles from './Issue.module.css'
 
@@ -94,16 +94,19 @@ function IssueEditor({ id, initial, sealed, isNew }: EditorProps) {
     )
   }
 
-  /** A new draft with what this cancelled batch had, opened to be corrected. */
+  const posted = issueBatches.find((b) => b.id === id && b.status !== 'draft')
+  /** A new draft with what this cancelled batch had, opened to be corrected. It copies the record, not
+      what this screen loaded: another device may have posted other lines under the same draft. */
   const correct = (): void => {
+    if (!posted) return
     const copyId = crypto.randomUUID()
-    const copy = correctedIssue(draft, startIssueDraft(issueBatches), items, stock)
+    const blank = startIssueDraft(issueBatches)
+    const copy = correctedIssue(issueDraftOf(posted), blank, items, stock)
     // Queued locally at once, so the page it opens finds it even offline.
     saveIssueDraft(copyId, copy).catch(() => undefined)
     void navigate(`/issue/${copyId}`)
   }
 
-  const posted = issueBatches.find((b) => b.id === id && b.status !== 'draft')
   const print = (): Promise<void> => {
     const batch = issueBatches.find((b) => b.id === id)
     if (!batch) return Promise.reject(new Error(NOT_LOADED_PRINT))

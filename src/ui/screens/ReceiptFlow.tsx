@@ -16,7 +16,7 @@ import { downloadReceiptPrint } from './exportActions'
 import { Receive } from './Receive'
 import { ReceiptReview, type SealInfo } from './ReceiptReview'
 import { useDraftAutosave, type AutosaveAdapter } from './useDraftAutosave'
-import { useReceiptLoad } from './useReceiptLoad'
+import { draftOf, useReceiptLoad } from './useReceiptLoad'
 import { ReceiptPaper } from './PermitPaper'
 import styles from './Receive.module.css'
 
@@ -101,15 +101,18 @@ function ReceiptEditor({ id, initial, sealed, isNew, onNew }: EditorProps) {
     })
   }
 
-  /** A new draft with what this cancelled receipt had, opened to be corrected. */
+  const posted = receipts.find((r) => r.id === id && r.status !== 'draft')
+  /** A new draft with what this cancelled receipt had, opened to be corrected. It copies the record, not
+      what this screen loaded: another device may have posted other lines under the same draft. */
   const correct = (): void => {
+    if (!posted) return
     const copyId = crypto.randomUUID()
+    const copy = correctedReceipt(draftOf(posted), cairoToday(), items)
     // Queued locally at once, so the page it opens finds it even offline.
-    saveDraft(copyId, correctedReceipt(draft, cairoToday(), items)).catch(() => undefined)
+    saveDraft(copyId, copy).catch(() => undefined)
     void navigate(`/receive/${copyId}`)
   }
 
-  const posted = receipts.find((r) => r.id === id && r.status !== 'draft')
   const print = (): Promise<void> => {
     const receipt = receipts.find((r) => r.id === id)
     if (!receipt) return Promise.reject(new Error(NOT_LOADED_PRINT))

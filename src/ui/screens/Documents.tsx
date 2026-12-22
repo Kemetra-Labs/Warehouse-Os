@@ -13,7 +13,7 @@ import { Bdi } from '../components/Bdi'
 import { Button } from '../components/Button'
 import styles from './Documents.module.css'
 import { DOCUMENT_ICONS } from './documentIcons'
-import { DocumentTabs } from './DocumentTabs'
+import { DocumentTabs, type DocumentSearch } from './DocumentTabs'
 
 const PAGE = 40
 
@@ -124,34 +124,32 @@ export function DocumentsView({ status, documents, kind, text, onText }: Documen
   )
 }
 
-/** Marks the addresses written by typing in the field. */
-const TYPED = 'typed'
-
 const KINDS: ReadonlySet<string> = new Set<DocumentKind>(['receipt', 'issue', 'count'])
 
 /**
- * The screen (`/documents`). The kind and the search live in the address (`?kind=issue&q=1001`),
- * so coming back from a document lands on the same list. The field keeps its own copy of the text:
- * the router applies an address late, and a field drawn from it would drop fast typing.
+ * The screen (`/documents`). The kind lives in the address and the search in the history entry, so
+ * coming back from a document lands on the same list. The field keeps its own copy of the text: the
+ * router applies an entry late, and a field drawn from it would drop fast typing.
  */
 export default function Documents() {
   const { status, receipts, issueBatches, counts } = useData()
   const [params, setParams] = useSearchParams()
   const { key, state } = useLocation()
+  const search = state as DocumentSearch | null
   const arrivedBy = useNavigationType()
   const documents = useMemo(
     () => allDocuments(receipts, issueBatches, counts),
     [receipts, issueBatches, counts],
   )
   const kind = params.get('kind') ?? ''
-  const q = params.get('q') ?? ''
+  const q = search?.q ?? ''
   const [text, setText] = useState(q)
-  // An address that did not come from typing here (a link, back) sets the field.
+  // An entry that did not come from typing here (a link, back) sets the field.
   const [shownKey, setShownKey] = useState(key)
   if (shownKey !== key) {
     setShownKey(key)
     // The mark stays on its history entry, so back to it (POP) is not typing.
-    if (state !== TYPED || arrivedBy === 'POP') setText(q)
+    if (search?.typed !== true || arrivedBy === 'POP') setText(q)
   }
   return (
     <DocumentsView
@@ -161,15 +159,8 @@ export default function Documents() {
       text={text}
       onText={(typed) => {
         setText(typed)
-        setParams(
-          (current) => {
-            const next = new URLSearchParams(current)
-            if (typed === '') next.delete('q')
-            else next.set('q', typed)
-            return next
-          },
-          { replace: true, state: TYPED },
-        )
+        const entry: DocumentSearch = { q: typed, typed: true }
+        setParams((current) => current, { replace: true, state: entry })
       }}
     />
   )

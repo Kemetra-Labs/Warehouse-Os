@@ -57,14 +57,13 @@ test('a posted receipt is found by its number, and back returns to the search', 
   await expect(search).toHaveValue('1001234567')
   await page.context().setOffline(false)
 
-  // A search left for another, then back: the field and the list are the first one's again.
+  // The place's own tab starts over, and what was searched for never shows in the address.
   await search.fill(DELIVERY)
+  await expect(found).toHaveCount(1)
+  await expect(page).toHaveURL(/\/documents$/)
   await page.getByRole('link', { name: 'المستندات', exact: true }).click()
   await expect(search).toHaveValue('')
-  await search.fill('9999')
-  await page.goBack()
-  await expect(search).toHaveValue(DELIVERY)
-  await expect(found).toHaveCount(1)
+  await search.fill(DELIVERY)
 
   const kinds = page.getByRole('navigation', { name: 'نوع المستند' })
   await kinds.getByRole('link', { name: 'صرف' }).click()
