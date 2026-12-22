@@ -221,6 +221,11 @@
   text-decoration: underline;
 }
 
+/* A date, a code or a heading is never cut over two lines; a long name or batch gives way. */
+.table .whole {
+  white-space: nowrap;
+}
+
 .official,
 .paperFoot {
   display: none;

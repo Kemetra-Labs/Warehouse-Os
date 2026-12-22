@@ -30,17 +30,33 @@ function ExpiryTable({ alerts }: { readonly alerts: readonly ExpiryAlert[] }) {
     <table className={styles.table}>
       <thead>
         <tr>
-          <th scope="col">ص</th>
-          <th scope="col">الكود</th>
+          <th scope="col" className={styles.whole}>
+            ص
+          </th>
+          <th scope="col" className={styles.whole}>
+            الكود
+          </th>
           <th scope="col" className={styles.nameCol}>
             الصنف
           </th>
-          <th scope="col">المقاس</th>
-          <th scope="col">التشغيلة</th>
-          <th scope="col">الصلاحية</th>
-          <th scope="col">اتستلم</th>
-          <th scope="col">يوم</th>
-          <th scope="col">بالكتير</th>
+          <th scope="col" className={styles.whole}>
+            المقاس
+          </th>
+          <th scope="col" className={styles.whole}>
+            التشغيلة
+          </th>
+          <th scope="col" className={styles.whole}>
+            الصلاحية
+          </th>
+          <th scope="col" className={styles.whole}>
+            اتستلم
+          </th>
+          <th scope="col" className={styles.whole}>
+            يوم
+          </th>
+          <th scope="col" className={styles.whole}>
+            بالكتير
+          </th>
         </tr>
       </thead>
       {GROUPS.map(({ level, title }) => {
@@ -58,7 +74,7 @@ function ExpiryTable({ alerts }: { readonly alerts: readonly ExpiryAlert[] }) {
             {group.map((a) => (
               <tr key={keyOf(a)}>
                 <td>{a.item.page}</td>
-                <td>
+                <td className={styles.whole}>
                   <Bdi>{a.itemCode}</Bdi>
                 </td>
                 <td className={styles.nameCol}>
@@ -70,11 +86,11 @@ function ExpiryTable({ alerts }: { readonly alerts: readonly ExpiryAlert[] }) {
                 <td>
                   <Bdi>{a.batchNo ?? '—'}</Bdi>
                 </td>
-                <td className={styles.strong}>
+                <td className={`${styles.strong} ${styles.whole}`}>
                   <Bdi>{formatExpiry(a.expiry)}</Bdi>
                 </td>
                 <td>{a.received}</td>
-                <td>{formatDay(a.lastReceived)}</td>
+                <td className={styles.whole}>{formatDay(a.lastReceived)}</td>
                 <td className={styles.strong}>{a.atMost}</td>
               </tr>
             ))}
