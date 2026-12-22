@@ -33,6 +33,7 @@ function Barcode({ item }: { readonly item: Item }) {
 
 function IdCard({ item }: { readonly item: Item }) {
   const facts: readonly (readonly [string, string])[] = [
+    ['الكود', item.code],
     ['الفئة', item.category],
     ['المقاس', item.size],
     ['الخامة', item.material],
@@ -52,9 +53,6 @@ function IdCard({ item }: { readonly item: Item }) {
         <div>
           <h2>{item.nameAr}</h2>
           {item.nameEn === '' ? null : <p dir="ltr">{item.nameEn}</p>}
-          <p className={styles.idCode}>
-            <Bdi>{item.code}</Bdi>
-          </p>
         </div>
       </div>
       <dl>

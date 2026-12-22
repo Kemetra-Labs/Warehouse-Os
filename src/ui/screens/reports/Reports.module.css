@@ -355,11 +355,6 @@
   font-size: var(--text-xs);
 }
 
-.idCode {
-  font-size: var(--text-md);
-  font-weight: 800;
-}
-
 .idCard dl {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -515,20 +510,27 @@
   .idCards {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 4mm;
+    gap: 3mm;
   }
 
   .idCard {
-    /* Four rows to a page of 277 mm. */
-    block-size: 66mm;
+    /* Four rows to a page of 277 mm. A long name gives way; the barcode is never cut. */
+    grid-template-rows: auto minmax(0, 1fr) auto auto;
+    align-content: stretch;
+    block-size: 65mm;
     padding: 3mm;
     gap: 1.5mm;
-    overflow: hidden;
+    line-height: 1.25;
     break-inside: avoid;
   }
 
+  .idMain {
+    align-items: start;
+    overflow: hidden;
+  }
+
   .barcode svg {
-    block-size: 13mm;
+    block-size: 12mm;
   }
 
   .portrait[data-bare] .official,
