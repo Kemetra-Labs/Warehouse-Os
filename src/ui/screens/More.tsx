@@ -26,10 +26,22 @@ export const REPORT_LINKS: readonly MoreLink[] = [
     icon: 'M5 4h14v16H5zM8 9h8M8 13h8M8 17h4',
   },
   {
+    to: '/reports/shortages',
+    label: 'العجز والبدائل',
+    hint: 'اللي اتطلب وماكانش موجود، واتصرف مكانه إيه',
+    icon: 'M4 8h13M13 4l4 4-4 4M20 16H7M11 12l-4 4 4 4',
+  },
+  {
     to: '/reports/expiry',
     label: 'الصلاحيات',
     hint: 'تشغيلات انتهت أو قربت تنتهي',
     icon: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 3',
+  },
+  {
+    to: '/reports/batch',
+    label: 'تتبّع تشغيلة',
+    hint: 'لو تشغيلة اتسحبت: جات منين، وراحت فين',
+    icon: 'M10 4a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM14.5 14.5L20 20',
   },
   {
     to: '/reports/cards',
