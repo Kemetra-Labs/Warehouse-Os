@@ -1,8 +1,8 @@
 import { useMemo } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { Link } from 'react-router'
 import { useData } from '../../../data/DataProvider'
 import { useLedger } from '../../../data/useLedger'
-import { cairoToday, isRealDay } from '../../../domain/dates'
+import { cairoToday } from '../../../domain/dates'
 import { formatDay } from '../../../domain/fieldInput'
 import { formatMoney } from '../../../domain/money'
 import { previousMonth } from '../../../domain/reports'
@@ -11,6 +11,7 @@ import { Bdi } from '../../components/Bdi'
 import { ItemName } from '../../components/ItemName'
 import { ReportShell } from './ReportShell'
 import styles from './Reports.module.css'
+import { usePeriod } from './usePeriod'
 
 const signed = (minor: number): string => `${minor > 0 ? '+' : ''}${formatMoney(minor)}`
 
@@ -30,23 +31,14 @@ function Substitutes({ row }: { readonly row: ShortageRow }) {
 export default function Shortages() {
   const { movements, issueBatches } = useData()
   const { rows: stock } = useLedger()
-  const [params, setParams] = useSearchParams()
-  const today = cairoToday()
   // From the start of the month before last: long enough to show what keeps running out.
-  const usual = `${previousMonth(previousMonth(today))}-01`
-  const asked = { from: params.get('from') ?? '', to: params.get('to') ?? '' }
-  const start = isRealDay(asked.from) ? asked.from : usual
-  const end = isRealDay(asked.to) ? asked.to : today
-  // Typed the wrong way round, it is still that period, not an empty one.
-  const [from, to] = start <= end ? [start, end] : [end, start]
+  const { from, to, fields } = usePeriod(`${previousMonth(previousMonth(cairoToday()))}-01`)
   const rows = useMemo(
     () => shortages({ rows: stock, movements, issueBatches, from, to }),
     [stock, movements, issueBatches, from, to],
   )
   const pieces = rows.reduce((n, r) => n + r.substituted, 0)
   const difference = rows.reduce((n, r) => n + r.differenceMinor, 0)
-  const set = (next: Record<string, string>): void =>
-    setParams({ from, to, ...next }, { replace: true })
 
   return (
     <ReportShell
@@ -54,28 +46,7 @@ export default function Shortages() {
       subtitle={`من ${formatDay(from)} لحد ${formatDay(to)}`}
       signatures={['أمين المخزن', 'المراجع']}
       empty={rows.length === 0}
-      controls={
-        <>
-          <label className={styles.field}>
-            <span>من يوم</span>
-            <input
-              type="date"
-              value={from}
-              max={to}
-              onChange={(e) => set({ from: e.target.value })}
-            />
-          </label>
-          <label className={styles.field}>
-            <span>لحد يوم</span>
-            <input
-              type="date"
-              value={to}
-              max={today}
-              onChange={(e) => set({ to: e.target.value })}
-            />
-          </label>
-        </>
-      }
+      controls={fields}
     >
       {rows.length === 0 ? (
         <p className={styles.empty}>

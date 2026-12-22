@@ -58,6 +58,7 @@ describe('More', () => {
       ['/reports/monthly', 'كشف الحركة الشهري'],
       ['/reports/reorder', 'كشف الطلبات'],
       ['/reports/shortages', 'العجز والبدائل'],
+      ['/reports/reps', 'كشف حساب المندوب'],
       ['/reports/expiry', 'الصلاحيات'],
       ['/reports/batch', 'تتبّع تشغيلة'],
       ['/reports/cards', 'كروت تعريف الأصناف'],

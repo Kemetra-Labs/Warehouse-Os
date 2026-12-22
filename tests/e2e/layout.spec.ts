@@ -194,6 +194,7 @@ test.describe('no horizontal overflow at 412 px', () => {
     await visit(page, '/reports/reorder', 'reorder list')
     await visit(page, '/reports/expiry', 'expiry list')
     await visit(page, '/reports/shortages', 'shortages')
+    await visit(page, '/reports/reps', 'representatives')
     await visit(page, `/reports/batch?no=${LONG_BATCH}`, 'batch trace')
     await page.emulateMedia({ media: 'print' })
     await expect(page.getByText('الصرف مش بيسجّل التشغيلة')).toBeVisible()
