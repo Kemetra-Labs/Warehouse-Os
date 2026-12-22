@@ -1,12 +1,19 @@
 import {
   useId,
   useMemo,
+  useRef,
   useState,
   type FocusEvent,
   type FormEvent,
   type KeyboardEvent,
 } from 'react'
-import { classify, suggestItems, type SearchClass } from '../../domain/search'
+import {
+  classify,
+  groupByName,
+  suggestItems,
+  SUGGESTION_LIMIT,
+  type SearchClass,
+} from '../../domain/search'
 import type { Item } from '../../domain/types'
 import styles from './SearchBox.module.css'
 import { optionId, SuggestionList } from './SuggestionList'
@@ -70,10 +77,16 @@ export function SearchBox({
   const listId = useId()
   const hint = hintFor(value)
   const suggesting = suggestFrom !== undefined && onPickItem !== undefined
-  const suggestions = useMemo(
-    () => (suggestFrom ? suggestItems(suggestFrom, value) : []),
+  const input = useRef<HTMLInputElement>(null)
+  const [showAll, setShowAll] = useState(false)
+  const found = useMemo(
+    () => (suggestFrom ? groupByName(suggestItems(suggestFrom, value, suggestFrom.length)) : []),
     [suggestFrom, value],
   )
+  const groups = showAll ? found : found.slice(0, SUGGESTION_LIMIT)
+  /** In the order they are drawn, which the arrow keys follow. */
+  const suggestions = groups.flatMap((g) => g.items)
+  const total = found.reduce((sum, g) => sum + g.items.length, 0)
   const showList = suggesting && open && value.trim() !== ''
   const activeIndex = active < suggestions.length ? active : -1
 
@@ -88,12 +101,14 @@ export function SearchBox({
     setValue(text)
     setOpen(true)
     setActive(-1)
+    setShowAll(false)
     onTextChange?.(text)
   }
 
   const pick = (item: Item): void => {
     onPickItem?.(item)
     setValue('')
+    setShowAll(false)
     setOpen(false)
     setActive(-1)
     onTextChange?.('')
@@ -143,6 +158,7 @@ export function SearchBox({
   return (
     <form className={styles.form} role="search" onSubmit={submit} onBlur={leave}>
       <input
+        ref={input}
         className={styles.input}
         type="search"
         inputMode="search"
@@ -162,7 +178,13 @@ export function SearchBox({
       {showList ? (
         <SuggestionList
           id={listId}
-          items={suggestions}
+          groups={groups}
+          total={total}
+          onShowAll={() => {
+            setShowAll(true)
+            // The button goes away: from the keyboard, the focus would go with it.
+            input.current?.focus()
+          }}
           activeIndex={activeIndex}
           onPick={pick}
           balanceOf={balanceOf}

@@ -1,10 +1,9 @@
-export type NavIcon = 'home' | 'items' | 'movements' | 'more' | 'receive' | 'issue'
+export type NavIcon = 'home' | 'items' | 'documents' | 'more' | 'receive' | 'issue'
 
 export interface NavItem {
   readonly to: string
   readonly label: string
   readonly icon: NavIcon
-  readonly end?: boolean
 }
 
 /**
@@ -12,11 +11,36 @@ export interface NavItem {
  * bottom bar, two either side of the centre +; on a wide screen they are the side rail.
  */
 export const NAV_ITEMS: readonly NavItem[] = [
-  { to: '/', label: 'الرئيسية', icon: 'home', end: true },
+  { to: '/', label: 'الرئيسية', icon: 'home' },
   { to: '/items', label: 'الأصناف', icon: 'items' },
-  { to: '/movements', label: 'الحركات', icon: 'movements' },
+  { to: '/documents', label: 'المستندات', icon: 'documents' },
   { to: '/more', label: 'المزيد', icon: 'more' },
 ]
+
+/** The screens that belong to each place but do not live under its address. */
+const BELONGS: readonly (readonly [RegExp, string])[] = [
+  [/^\/items(\/|$)/, '/items'],
+  [/^\/(documents|movements)(\/|$)/, '/documents'],
+  [/^\/(more|exports|import|settings|unsent|reports|count)(\/|$)/, '/more'],
+]
+
+/** The place to light in the navigation: a sub-screen lights the one it was opened from. */
+export function placeOf(pathname: string): string {
+  return BELONGS.find(([pattern]) => pattern.test(pathname))?.[1] ?? '/'
+}
+
+const MORE = { to: '/more', label: 'المزيد' }
+
+/**
+ * Where a sub-screen goes back to; null on a place, on a task (which has its own way out), and on
+ * the screens that carry their own link (the reports, the item card).
+ */
+export function backOf(pathname: string): { readonly to: string; readonly label: string } | null {
+  if (/^\/(exports|import|settings|unsent|count)\/?$/.test(pathname)) return MORE
+  if (pathname === '/items/new') return { to: '/items', label: 'الأصناف' }
+  const edit = /^(\/items\/[^/]+)\/edit$/.exec(pathname)
+  return edit?.[1] ? { to: edit[1], label: 'كارت الصنف' } : null
+}
 
 /** The two jobs behind the +: a sheet on a phone, two buttons in the rail on a wide screen. */
 export const QUICK_ACTIONS: readonly NavItem[] = [

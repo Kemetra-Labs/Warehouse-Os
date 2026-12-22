@@ -88,7 +88,11 @@ async function mount(
 /** The newest sheet: a sheet that was just closed stays in the DOM until its exit animation ends. */
 const dialog = () => [...document.querySelectorAll('[role="dialog"]')].at(-1) ?? null
 const sheetButton = (text: string) => buttonByText(dialog() ?? document.body, text)
-const reviewButton = () => buttonByText(host.querySelector('footer')!, 'راجع')
+// Not by a part of its text: "تراجع" beside it holds the same letters.
+const reviewButton = () =>
+  [...host.querySelectorAll<HTMLButtonElement>('footer button')].find((b) =>
+    b.textContent.startsWith('راجع'),
+  ) ?? null
 const postButton = () => buttonByText(host.querySelector('footer') ?? host, 'اعتماد')
 const currentStep = () => host.querySelector('[aria-current="step"]')?.textContent ?? ''
 const cards = () => [...host.querySelectorAll('[data-testid="issue-item"]')]

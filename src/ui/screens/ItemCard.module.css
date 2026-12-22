@@ -184,7 +184,7 @@
 .received {
   grid-column: 1 / -1;
   color: var(--muted);
-  font-size: var(--text-xs);
+  font-size: var(--text-read);
 }
 
 .received b {
@@ -193,7 +193,7 @@
 
 .expiry,
 .expired {
-  font-size: var(--text-xs);
+  font-size: var(--text-read);
 }
 
 .expiry {

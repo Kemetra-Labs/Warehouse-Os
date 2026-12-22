@@ -1,5 +1,6 @@
 import { Link } from 'react-router'
 import { useData } from '../../data/DataProvider'
+import { formatDay } from '../../domain/fieldInput'
 import { duplicateBatchNumbers } from '../../domain/issueNumbers'
 import styles from './OpenDrafts.module.css'
 
@@ -8,6 +9,12 @@ export function DuplicateNumbers() {
   const { issueBatches } = useData()
   const duplicates = duplicateBatchNumbers(issueBatches)
   if (duplicates.length === 0) return null
+
+  /** Two papers with one number are told apart by who took them, and when. */
+  const nameOf = (id: string): string => {
+    const b = issueBatches.find((x) => x.id === id)
+    return b ? `${b.rep || 'من غير مندوب'}، ${formatDay(b.businessDate)}` : id
+  }
 
   return (
     <section
@@ -25,11 +32,15 @@ export function DuplicateNumbers() {
         {duplicates.map((d) => (
           <li key={d.number}>
             <span>رقم {d.number}: </span>
-            {d.ids.map((id, i) => (
-              <Link key={id} to={`/issue/${id}`} className={styles.inline}>
-                الدفعة {i + 1}
-              </Link>
-            ))}
+            {d.ids.map((id, i) => {
+              const name = nameOf(id)
+              const shared = d.ids.some((other) => other !== id && nameOf(other) === name)
+              return (
+                <Link key={id} to={`/issue/${id}`} className={styles.inline}>
+                  {shared ? `${name} (${i + 1})` : name}
+                </Link>
+              )
+            })}
           </li>
         ))}
       </ul>

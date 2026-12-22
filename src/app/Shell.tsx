@@ -1,12 +1,15 @@
 import { useEffect, useState } from 'react'
-import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router'
+import { Link, Outlet, useLocation, useNavigate } from 'react-router'
 import { useSyncState } from '../data/sync'
+import { BackLink } from '../ui/components/BackLink'
 import { BottomSheet } from '../ui/components/BottomSheet'
 import { SyncPill } from '../ui/components/SyncPill'
 import {
+  backOf,
   HOSPITAL_NAME,
   isTaskPath,
   NAV_ITEMS,
+  placeOf,
   QUICK_ACTIONS,
   STORE_NAME,
   type NavIcon,
@@ -21,7 +24,7 @@ import { useOnline } from './useOnline'
 const ICONS: Readonly<Record<NavIcon, string>> = {
   home: 'M4 11l8-6 8 6v8H4z',
   items: 'M5 6h14M5 12h14M5 18h9',
-  movements: 'M7 4v16M7 20l-3-3M7 20l3-3M17 20V4M17 4l-3 3M17 4l3 3',
+  documents: 'M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6',
   more: 'M4.5 12h1M11.5 12h1M18.5 12h1',
   receive: 'M12 4v12M6 10l6 6 6-6M4 20h16',
   issue: 'M12 20V8M6 14l6-6 6 6M4 4h16',
@@ -42,16 +45,16 @@ function NavGlyph({ icon, className }: { readonly icon: NavIcon; readonly classN
   )
 }
 
-function Tab({ item }: { readonly item: NavItem }) {
+function Tab({ item, active }: { readonly item: NavItem; readonly active: boolean }) {
   return (
-    <NavLink
+    <Link
       to={item.to}
-      end={item.end}
-      className={({ isActive }) => `${styles.link} ${isActive ? styles.active : ''}`}
+      className={`${styles.link} ${active ? styles.active : ''}`}
+      aria-current={active ? 'page' : undefined}
     >
       <NavGlyph icon={item.icon} />
       {item.label}
-    </NavLink>
+    </Link>
   )
 }
 
@@ -88,6 +91,8 @@ export function Shell({ loading = false, stale = false }: ShellProps) {
   const { pathname } = useLocation()
   const [sheetOpen, setSheetOpen] = useState(false)
   const task = isTaskPath(pathname)
+  const place = placeOf(pathname)
+  const back = backOf(pathname)
   const [start, end] = [NAV_ITEMS.slice(0, 2), NAV_ITEMS.slice(2)]
 
   // The update snackbar lives outside the router; it reads task mode from the root element so it
@@ -130,14 +135,19 @@ export function Shell({ loading = false, stale = false }: ShellProps) {
           <LoadingScreen online={online} />
         ) : (
           <ScreenBoundary resetKey={pathname}>
+            {back ? <BackLink to={back.to} label={back.label} /> : null}
             <Outlet />
           </ScreenBoundary>
         )}
       </main>
       {task ? null : (
-        <nav className={styles.nav} aria-label="التنقل الرئيسي">
+        <nav
+          className={styles.nav}
+          aria-label="التنقل الرئيسي"
+          data-home={place === '/' ? 'true' : undefined}
+        >
           {start.map((item) => (
-            <Tab key={item.to} item={item} />
+            <Tab key={item.to} item={item} active={item.to === place} />
           ))}
           <button
             type="button"
@@ -152,7 +162,7 @@ export function Shell({ loading = false, stale = false }: ShellProps) {
             </svg>
           </button>
           {end.map((item) => (
-            <Tab key={item.to} item={item} />
+            <Tab key={item.to} item={item} active={item.to === place} />
           ))}
           <div className={styles.railActions} role="group" aria-label="عملية جديدة">
             {QUICK_ACTIONS.map((a) => (

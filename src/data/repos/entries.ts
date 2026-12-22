@@ -146,13 +146,26 @@ export const entryDeps = (outbox: Pick<Outbox, 'put' | 'markAcked' | 'markFailed
 
 /**
  * One document as the app shows it, read from the local cache (or the server when online): the
- * entry with its cancel, or else the draft. Empty when neither exists.
+ * entry with its cancel, or else the draft. Empty when neither exists; throws when that cannot be
+ * known offline.
  */
 export async function readDocument(id: string): Promise<Projection> {
   const { db } = getFirebase()
+  // Offline, Firestore refuses to say that a document it does not hold is missing. What is held
+  // still opens: a draft whose entry was never written, a posted document that has no cancel.
+  let refusal: unknown = null
+  const read = async (path: 'entries' | 'drafts', docId: string) => {
+    try {
+      return await getDoc(doc(db, path, docId))
+    } catch (err) {
+      if ((err as { readonly code?: unknown }).code !== 'unavailable') throw err
+      refusal = err
+      return null
+    }
+  }
   const parseEntry = async (entryId: string): Promise<StoredEntry[]> => {
-    const snap = await getDoc(doc(db, 'entries', entryId))
-    if (!snap.exists()) return []
+    const snap = await read('entries', entryId)
+    if (!snap?.exists()) return []
     const parsed = entrySchema.safeParse(snap.data({ serverTimestamps: 'estimate' }))
     return parsed.success ? [{ ...parsed.data, id: entryId }] : []
   }
@@ -161,8 +174,9 @@ export async function readDocument(id: string): Promise<Projection> {
     const cancel = await parseEntry(cancelEntryId(id))
     return project({ items: [], entries: [...entries, ...cancel], drafts: [] })
   }
-  const snap = await getDoc(doc(db, 'drafts', id))
-  const parsed = snap.exists() ? draftSchema.safeParse(snap.data()) : null
+  const snap = await read('drafts', id)
+  if (refusal !== null && !snap?.exists()) throw refusal
+  const parsed = snap?.exists() ? draftSchema.safeParse(snap.data()) : null
   const drafts: StoredDraft[] = parsed?.success ? [{ ...parsed.data, id }] : []
   return project({ items: [], entries: [], drafts })
 }

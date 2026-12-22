@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useEffect, useRef, useState, type ReactNode, type Ref, type RefObject } from 'react'
 import { Glyph } from './Glyph'
 import styles from './TaskBar.module.css'
 
@@ -6,6 +6,8 @@ export interface TaskBarProps {
   /** The heading's id: the screen's section is labelled by it. */
   readonly titleId: string
   readonly title: string
+  /** Given, the heading takes focus: a task that moves it there when the step changes. */
+  readonly titleRef?: Ref<HTMLHeadingElement>
   /** Under the title: whose document this is, or a `TaskBarChip` that edits it. */
   readonly sub?: ReactNode
   readonly steps: readonly string[]
@@ -61,11 +63,11 @@ function useReleased(bar: RefObject<HTMLElement | null>): boolean {
 }
 
 /**
- * The top of every full-screen task (receiving, issuing): ✕ at the start, what is being worked on,
+ * The top of every full-screen task (receiving, issuing, counting): ✕ at the start, what is being worked on,
  * "اتحفظت" at the end, and the steps. It stays at the top while the work scrolls under it.
  */
 export function TaskBar(props: TaskBarProps) {
-  const { titleId, title, sub, steps, stepsLabel, step, saved, onExit, children } = props
+  const { titleId, title, titleRef, sub, steps, stepsLabel, step, saved, onExit, children } = props
   const bar = useRef<HTMLElement>(null)
   const released = useReleased(bar)
   return (
@@ -82,7 +84,12 @@ export function TaskBar(props: TaskBarProps) {
           </button>
         ) : null}
         <div className={styles.what}>
-          <h1 id={titleId} className={styles.title}>
+          <h1
+            id={titleId}
+            ref={titleRef}
+            tabIndex={titleRef ? -1 : undefined}
+            className={styles.title}
+          >
             {title}
           </h1>
           {sub ? <div className={styles.sub}>{sub}</div> : null}

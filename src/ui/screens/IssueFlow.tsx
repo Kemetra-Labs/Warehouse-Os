@@ -6,9 +6,15 @@ import { useData } from '../../data/DataProvider'
 import type { CancelAttempt } from '../../data/posting'
 import { getDeviceId } from '../../data/deviceId'
 import type { IssuePostResult } from '../../data/posting'
-import { cancelIssueDoc, postIssueBatch, saveIssueDraft } from '../../data/repos/issues'
+import {
+  cancelIssueDoc,
+  postIssueBatch,
+  saveIssueDraft,
+  startIssueDraft,
+} from '../../data/repos/issues'
 import { cachedStock } from '../../data/stockView'
 import { useLedger } from '../../data/useLedger'
+import { correctedIssue } from '../../domain/correctedCopy'
 import { cairoToday } from '../../domain/dates'
 import type { IssueDraft } from '../../domain/issue'
 import { isBlankIssueDraft, permitsServedBefore } from '../../domain/issueEdit'
@@ -18,7 +24,7 @@ import { Issue } from './Issue'
 import { IssueReturn } from './IssueReturn'
 import { recentNames } from '../../domain/recentNames'
 import { useDraftAutosave, type AutosaveAdapter } from './useDraftAutosave'
-import { useIssueLoad, type SealedBatch } from './useIssueLoad'
+import { issueDraftOf, useIssueLoad, type SealedBatch } from './useIssueLoad'
 import { IssuePaper, issuePaperReady } from './PermitPaper'
 import styles from './Issue.module.css'
 
@@ -47,7 +53,7 @@ function IssueEditor({ id, initial, sealed, isNew }: EditorProps) {
   const location = useLocation()
   const [params, setParams] = useSearchParams()
   const { state } = useAuth()
-  const { items, outbox, issueBatches, movements } = useData()
+  const { items, outbox, issueBatches, issueBatchesLoaded, movements } = useData()
   const ledger = useLedger()
   const stock = useMemo(() => cachedStock(ledger), [ledger])
   const [draft, setDraft] = useState(initial)
@@ -89,6 +95,18 @@ function IssueEditor({ id, initial, sealed, isNew }: EditorProps) {
   }
 
   const posted = issueBatches.find((b) => b.id === id && b.status !== 'draft')
+  /** A new draft with what this cancelled batch had, opened to be corrected. It copies the record, not
+      what this screen loaded: another device may have posted other lines under the same draft. */
+  const correct = (): void => {
+    if (!posted) return
+    const copyId = crypto.randomUUID()
+    const blank = startIssueDraft(issueBatches)
+    const copy = correctedIssue(issueDraftOf(posted), blank, items, stock)
+    // Queued locally at once, so the page it opens finds it even offline.
+    saveIssueDraft(copyId, copy).catch(() => undefined)
+    void navigate(`/issue/${copyId}`)
+  }
+
   const print = (): Promise<void> => {
     const batch = issueBatches.find((b) => b.id === id)
     if (!batch) return Promise.reject(new Error(NOT_LOADED_PRINT))
@@ -122,6 +140,9 @@ function IssueEditor({ id, initial, sealed, isNew }: EditorProps) {
       returns={posted ? <IssueReturn batch={posted} /> : null}
       onExit={leave}
       onFinish={() => void navigate('/')}
+      // Once the cancel is in the ledger (the copy is worked out on the stock it gave back) and the
+      // drafts are known (its number must not be one of theirs).
+      onCorrect={posted?.status === 'cancelled' && issueBatchesLoaded ? correct : undefined}
       onNewBatch={() => void navigate('/issue', { state: { fresh: Date.now() } })}
     />
   )

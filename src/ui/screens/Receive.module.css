@@ -2,8 +2,8 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
-  /* Room for the fixed primary under the last line. */
-  padding-block-end: calc(var(--tap-main) + var(--space-5));
+  /* Room for the fixed primary under the last line, and the undo bar that may stand over it. */
+  padding-block-end: calc(var(--tap-main) + var(--tap-min) + var(--space-6));
 }
 
 /* The camera as a strip: it still reads the whole picture. A tap gives it back its size. */
@@ -83,6 +83,7 @@
   inset-block-end: 0;
   z-index: 5;
   display: grid;
+  gap: var(--space-2);
   padding: var(--space-3) var(--space-4);
   padding-block-end: max(var(--space-3), env(safe-area-inset-bottom));
   background: var(--ground);
