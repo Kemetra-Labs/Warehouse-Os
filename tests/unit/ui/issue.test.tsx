@@ -6,7 +6,16 @@ import { toDraftDoc, type IssueDraft } from '../../../src/domain/issue'
 import { addRequested, addSubstitute } from '../../../src/domain/issueEdit'
 import { Issue } from '../../../src/ui/screens/Issue'
 import type { SealedBatch } from '../../../src/ui/screens/useIssueLoad'
-import { buttonByText, click, flush, inputByLabel, press, submit, type } from '../../helpers/dom'
+import {
+  buttonByText,
+  click,
+  flush,
+  inputByLabel,
+  press,
+  readBarcode,
+  submit,
+  type,
+} from '../../helpers/dom'
 import { draftOf, priced, stockOf, TODAY } from '../../helpers/issueFixtures'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -746,5 +755,41 @@ describe('Issue: on a laptop', () => {
     search(GTIN)
     expect(card('مسمار قشري')).not.toBeNull()
     expect(document.activeElement).toBe(box())
+  })
+
+  it('a barcode read into a quantity puts it back and adds its own item', async () => {
+    await mount(shortDraft())
+    search('7')
+    type(qtyOf('نخاعي للساق'), '3')
+    press(qtyOf('نخاعي للساق'), 'Enter')
+    act(() => qtyOf('نخاعي للساق')?.focus())
+    readBarcode(GTIN)
+    expect(latest.requested.find((r) => r.itemCode === 'NAL-07')?.qty).toBe(3)
+    expect(latest.requested.find((r) => r.itemCode === 'SCR-01')?.qty).toBe(1)
+    expect(document.activeElement).toBe(box())
+  })
+
+  it('an item asked for again says what was there: the number typed replaces it', async () => {
+    await mount(shortDraft())
+    search('10')
+    type(qtyOf('مسمار قشري'), '3')
+    search('10')
+    expect(host.querySelector('[data-testid="notice"]')?.textContent).toContain('مطلوب منه 3')
+  })
+
+  it('a row that comes back does not take the focus again', async () => {
+    await mount(shortDraft())
+    search('10')
+    click(card('مسمار قشري')!.querySelector('button[aria-label^="مسح"]'))
+    expect(document.activeElement).toBe(box())
+    search(GTIN)
+    expect(document.activeElement).toBe(box())
+  })
+
+  it('leaving by the rail keeps a permit that was typed and not added', async () => {
+    await mount()
+    type(inputByLabel(host, 'رقم إذن المريض (أرقام بس)'), '1002')
+    act(() => root.render(null))
+    expect(latest.permits).toEqual(['1002'])
   })
 })

@@ -30,10 +30,10 @@ export interface IssueItemCardProps {
   readonly last: boolean
   /** On a laptop: the item is a row of the table. */
   readonly desk?: boolean
-  /** Given anew each time the quantity should be typed next. */
-  readonly typeQty?: object | null
   /** Enter in the quantity. */
   readonly onQtyEnter?: () => void
+  /** A barcode was read into the quantity: it asks for its own item. */
+  readonly onBarcode?: (text: string) => void
   readonly actions: IssueItemActions
 }
 
@@ -144,17 +144,7 @@ export function IssueTableHead() {
  * reason action). Tapping the name shows the button that takes the item off the batch.
  */
 export function IssueItemCard(props: IssueItemCardProps) {
-  const {
-    row,
-    draft,
-    items,
-    balance,
-    overdrawn,
-    last,
-    actions,
-    desk = false,
-    typeQty = null,
-  } = props
+  const { row, draft, items, balance, overdrawn, last, actions, desk = false } = props
   const code = row.itemCode
   const item = items.find((i) => i.code === code)
   const name = item ? itemLabel(item) : code
@@ -167,13 +157,6 @@ export function IssueItemCard(props: IssueItemCardProps) {
   useEffect(() => {
     if (last) ref.current?.scrollIntoView?.({ block: 'nearest' })
   }, [last, row.requestedQty])
-
-  useEffect(() => {
-    if (typeQty === null) return
-    const qty = ref.current?.querySelector('input')
-    qty?.focus({ preventScroll: true })
-    qty?.select()
-  }, [typeQty])
 
   const state = (
     <StateLine
@@ -190,6 +173,7 @@ export function IssueItemCard(props: IssueItemCardProps) {
       ref={ref}
       className={`${styles.card} ${last ? styles.last : ''} ${desk ? styles.deskCard : ''}`}
       data-testid="issue-item"
+      data-code={code}
       data-state={coverage}
       aria-label={name}
     >
@@ -232,6 +216,7 @@ export function IssueItemCard(props: IssueItemCardProps) {
           onValidChange={(valid) => actions.onQtyValid(code, valid)}
           remove={remove}
           onEnter={props.onQtyEnter}
+          onBarcode={props.onBarcode}
         />
         {desk ? coverage === 'covered' ? <p className={styles.covered}>متغطي</p> : state : null}
       </div>

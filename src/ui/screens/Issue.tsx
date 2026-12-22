@@ -23,6 +23,7 @@ import {
 } from '../../domain/issueEdit'
 import { availableOf, balanceOf, linesNeedingReason, type StockView } from '../../domain/issueStock'
 import { formatMoney } from '../../domain/money'
+import { classify } from '../../domain/search'
 import type { Item } from '../../domain/types'
 import { Button } from '../components/Button'
 import { BATCH_NOUN, CancelAction, CancelledNote, CorrectAction } from '../components/CancelAction'
@@ -115,6 +116,9 @@ function summaryRows(draft: IssueDraft, totals: BatchTotals, beyond: number): Su
     { label: 'القيمة (ج)', value: formatMoney(totals.issuedMinor) },
   ]
 }
+
+/** The hand is in a field already: a layout that changes under it must not move it. */
+const isTyping = (): boolean => document.activeElement instanceof HTMLInputElement
 
 interface Removed {
   readonly code: string
@@ -218,10 +222,29 @@ export function Issue(props: IssueProps) {
   const adding = sealed === null && phase.kind === 'edit' && view === 'items' && !detailsOpen
   // On a laptop the keyboard does the work: the page number, Enter, the quantity, Enter, the next.
   useEffect(() => {
-    if (desk && adding) search.current?.focus({ preventScroll: true })
+    if (desk && adding && !isTyping()) search.current?.focus({ preventScroll: true })
   }, [desk, adding])
 
-  const flow = useIssueRequest({ draft, items, stock, onChange })
+  const flow = useIssueRequest({ draft, items, stock, onChange, typing: desk })
+  const list = useRef<HTMLUListElement>(null)
+  const { typed } = flow
+  useEffect(() => {
+    if (typed === null) return
+    const qty = list.current?.querySelector<HTMLInputElement>(`[data-code="${typed.code}"] input`)
+    qty?.focus({ preventScroll: true })
+    qty?.select()
+  }, [typed])
+
+  // Left some other way than ✕ (the rail, the phone's back): a typed permit goes along with the batch.
+  const leaving = useRef(() => undefined as void)
+  useEffect(() => {
+    leaving.current = () => {
+      if (phase.kind !== 'edit' || sealed !== null || parsePermit(permitText) === null) return
+      onChange(addPermit(draft, permitText))
+    }
+  })
+  useEffect(() => () => leaving.current(), [])
+
   const readOnly = sealed !== null || phase.kind === 'done'
   const itemOf = (code: string | null): Item | null => items.find((i) => i.code === code) ?? null
   const priceOf = (code: string): number => itemOf(code)?.priceMinor ?? 0
@@ -350,8 +373,8 @@ export function Issue(props: IssueProps) {
       inputRef={search}
     />
   )
-  const list = (
-    <ul className={desk ? styles.rows : styles.list} aria-label="الأصناف المطلوبة">
+  const requested = (
+    <ul ref={list} className={desk ? styles.rows : styles.list} aria-label="الأصناف المطلوبة">
       {rows.map((row) => (
         <IssueItemCard
           key={row.itemCode}
@@ -362,8 +385,11 @@ export function Issue(props: IssueProps) {
           overdrawn={overdrawn}
           last={flow.lastAdded === row.itemCode}
           desk={desk}
-          typeQty={desk && flow.typed?.code === row.itemCode ? flow.typed : null}
           onQtyEnter={desk ? toSearch : undefined}
+          onBarcode={(text) => {
+            flow.onSearch(classify(text))
+            toSearch()
+          }}
           actions={actions}
         />
       ))}
@@ -484,7 +510,7 @@ export function Issue(props: IssueProps) {
             ) : (
               <div className={desk ? styles.table : undefined}>
                 {desk ? <IssueTableHead /> : null}
-                {list}
+                {requested}
               </div>
             )}
           </>

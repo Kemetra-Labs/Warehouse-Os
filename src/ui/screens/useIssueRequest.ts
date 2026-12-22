@@ -12,6 +12,8 @@ export interface IssueRequestInput {
   readonly items: readonly Item[]
   readonly stock: StockView
   readonly onChange: (draft: IssueDraft) => void
+  /** The quantity is typed right after the item (the laptop's keyboard). */
+  readonly typing?: boolean
 }
 
 export interface IssueRequestFlow {
@@ -20,7 +22,7 @@ export interface IssueRequestFlow {
   readonly choices: readonly Item[] | null
   /** The item added or counted last: its card is marked and brought into view. */
   readonly lastAdded: string | null
-  /** The item just asked for by hand: on a laptop its quantity is typed next. A new object each time. */
+  /** The item just asked for by hand: its quantity is typed next. A new object each time. */
   readonly typed: { readonly code: string } | null
   /** Items whose quantity field holds text that is not a whole number. */
   readonly badQty: ReadonlySet<string>
@@ -60,7 +62,11 @@ export function useIssueRequest(input: IssueRequestInput): IssueRequestFlow {
     return true
   }
   const pick = (item: Item): void => {
-    if (add(item)) setTyped({ code: item.code })
+    const had = draft.requested.find((r) => r.itemCode === item.code)?.qty
+    if (!add(item) || input.typing !== true) return
+    setTyped({ code: item.code })
+    // What is typed next takes the place of the count, so a second permit is told what is there.
+    if (had !== undefined) setNotice(`الصنف ده كان مطلوب منه ${had}. اكتب الإجمالي الجديد.`)
   }
 
   return {

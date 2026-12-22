@@ -155,7 +155,7 @@
 }
 
 /* Opened, or with its item still to pick: the card keeps room under its last button. */
-.saved > :not(button):last-child {
+.saved > :not(.row, .deskRow):last-child {
   margin-block-end: var(--space-3);
 }
 

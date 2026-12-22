@@ -26,6 +26,8 @@ export interface LineCardProps {
   readonly onCountedValidChange?: (valid: boolean) => void
   /** Pending only: the same for the invoiced field. */
   readonly onInvoicedValidChange?: (valid: boolean) => void
+  /** Pending only: a barcode was read into one of the two counts. */
+  readonly onBarcode?: (text: string) => void
   readonly onPickItem: () => void
   readonly onDiscard?: () => void
   readonly onRemove?: () => void
@@ -87,6 +89,7 @@ function PendingBody(props: LineCardProps) {
             label="اللي اتعدّ"
             onCommit={(countedQty) => onChange({ countedQty })}
             onValidChange={props.onCountedValidChange}
+            onBarcode={props.onBarcode}
           />
         </div>
         <div data-field="invoiced">
@@ -95,6 +98,7 @@ function PendingBody(props: LineCardProps) {
             label="الكمية في الفاتورة"
             onCommit={(invoicedQty) => onChange({ invoicedQty })}
             onValidChange={props.onInvoicedValidChange}
+            onBarcode={props.onBarcode}
           />
         </div>
       </div>

@@ -10,10 +10,10 @@ import {
 import { itemLabel } from '../../domain/itemLabel'
 import { formatMoney } from '../../domain/money'
 import { receiptTotalMinor, type ExistingReceipt, type ReceiptDraft } from '../../domain/receipt'
-import { isBarcode } from '../../domain/search'
+import { classify, isBarcode } from '../../domain/search'
 import type { Item, ReceiptLine } from '../../domain/types'
 import { Scanner } from '../../scan/Scanner'
-import type { ScanFeedback, ScanSource } from '../../scan/types'
+import type { ScanSource } from '../../scan/types'
 import { Button } from '../components/Button'
 import { FieldValidityProvider } from '../components/FieldValidity'
 import { ItemPickerSheet } from '../components/ItemPickerSheet'
@@ -27,7 +27,7 @@ import styles from './Receive.module.css'
 import { headerStarted, ReceiveHeader, ReceiveHeaderStep } from './ReceiveHeader'
 import { RECEIVE_STEPS, receiveTitle } from './receive/steps'
 import { useLineKeys } from './receive/useLineKeys'
-import { useReceiveFlow } from './useReceiveFlow'
+import { useReceiveFlow, type SearchFeedback } from './useReceiveFlow'
 
 export interface ReceiveProps {
   readonly draft: ReceiptDraft
@@ -147,27 +147,48 @@ export function Receive(props: ReceiveProps) {
   const desk = useDesk()
   const search = useRef<HTMLInputElement>(null)
   /** What a search by hand did, given anew each time: on a laptop the count is typed next. */
-  const [asked, setAsked] = useState<{ readonly got: ScanFeedback } | null>(null)
+  const [asked, setAsked] = useState<{ readonly got: SearchFeedback } | null>(null)
   const focusMissing = useCallback((): void => {
     const card = openLine.current
     const missing = MISSING.map((q) => card?.querySelector<HTMLElement>(q)).find((el) => el)
     missing?.focus()
   }, [])
   useEffect(() => {
-    if (desk && counting) search.current?.focus({ preventScroll: true })
+    if (desk && counting && !(document.activeElement instanceof HTMLInputElement))
+      search.current?.focus({ preventScroll: true })
   }, [desk, counting])
   useEffect(() => {
-    if (!desk || asked === null) return
+    if (asked === null) return
     if (asked.got === 'blocked') return focusMissing()
     if (asked.got !== 'known') return
     const counted = openLine.current?.querySelector('input')
     counted?.focus()
     counted?.select()
-  }, [desk, asked, focusMissing])
+  }, [asked, focusMissing])
+  const ask = (got: SearchFeedback): void => {
+    if (desk) setAsked({ got })
+  }
+  const toSearch = (): void => {
+    if (desk) search.current?.focus({ preventScroll: true })
+  }
+  /** A barcode read into a count: looked up once the count is back to what it was. */
+  const [read, setRead] = useState<{ readonly text: string } | null>(null)
+  const lookUp = useRef((_text: string): void => undefined)
+  useEffect(() => {
+    lookUp.current = (text) => {
+      search.current?.focus({ preventScroll: true })
+      const got = flow.onSearch(classify(text))
+      if (got === 'blocked') ask(got)
+    }
+  })
+  useEffect(() => {
+    if (read !== null) lookUp.current(read.text)
+  }, [read])
   /** Enter goes through the open line's fields, and from the last one back to the search. */
   const onLineKey = (e: KeyboardEvent<HTMLDivElement>): void => {
     const from = e.target
-    if (!desk || e.key !== 'Enter' || !(from instanceof HTMLInputElement)) return
+    if (!desk || e.defaultPrevented || e.key !== 'Enter' || !(from instanceof HTMLInputElement))
+      return
     e.preventDefault()
     if (from.getAttribute('aria-invalid') === 'true') return
     const fields = [...e.currentTarget.querySelectorAll('input')]
@@ -295,10 +316,10 @@ export function Receive(props: ReceiveProps) {
               onResolve={(cls) => {
                 const got = flow.onSearch(cls)
                 // A handheld reader types a barcode and Enter: the next one must not land in a count.
-                if (!isBarcode(cls)) setAsked({ got })
+                if (!isBarcode(cls)) ask(got)
               }}
               suggestFrom={items}
-              onPickItem={(item) => setAsked({ got: flow.pickChosen(item) })}
+              onPickItem={(item) => ask(flow.pickChosen(item))}
             />
             {desk ? null : camera}
           </TaskBar>
@@ -321,9 +342,11 @@ export function Receive(props: ReceiveProps) {
                   onCountedValidChange={flow.setCountedValid}
                   onInvoicedValidChange={flow.setInvoicedValid}
                   onPickItem={() => flow.askResolve({ kind: 'pending' })}
+                  onBarcode={(text) => setRead({ text })}
                   onDiscard={() => {
                     offerUndo(pending, null)
                     flow.discardPending()
+                    toSearch()
                   }}
                 />
               </div>
@@ -350,6 +373,7 @@ export function Receive(props: ReceiveProps) {
                     onRemove={() => {
                       offerUndo(line, lineKeys.remove(line.n))
                       onChange(removeLine(draft, line.n))
+                      toSearch()
                     }}
                     onAddBatch={() => {
                       const item = itemOf(line)
@@ -376,7 +400,7 @@ export function Receive(props: ReceiveProps) {
           note="الرقم ده يطابق أكتر من صنف. اختار الصنف الصح."
           items={items}
           candidates={flow.chooseItems ?? []}
-          onPick={(item) => setAsked({ got: flow.pickChosen(item) })}
+          onPick={(item) => ask(flow.pickChosen(item))}
           onClose={flow.closeChoose}
         />
         <ItemPickerSheet
@@ -384,7 +408,11 @@ export function Receive(props: ReceiveProps) {
           title="الباركود مش معروف"
           note="اختار الصنف اللي الباركود ده بتاعه. هيتربط بعد الاعتماد، والمرة الجاية يتعرف لوحده."
           items={items}
-          onPick={flow.pickResolved}
+          onPick={(item) => {
+            const open = flow.resolving?.kind === 'pending'
+            flow.pickResolved(item)
+            if (open) ask('known')
+          }}
           onClose={flow.closeResolve}
         />
       </section>

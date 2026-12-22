@@ -13,6 +13,15 @@ export function type(el: Element | null, value: string): void {
   })
 }
 
+/** What a handheld barcode reader does to the field in focus: digit by digit, then Enter. */
+export function readBarcode(digits: string): void {
+  const el = document.activeElement as HTMLInputElement
+  act(() => el.dispatchEvent(new FocusEvent('focusin', { bubbles: true })))
+  // The field's text was selected, so the first digit replaces it.
+  for (let i = 1; i <= digits.length; i += 1) type(el, digits.slice(0, i))
+  press(el, 'Enter')
+}
+
 /** Presses a key on an element the way a keyboard would (keydown only). Returns the event. */
 export function press(el: Element | null, key: string): KeyboardEvent {
   if (!el) throw new Error('press(): element not found')
