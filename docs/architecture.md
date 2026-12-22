@@ -76,7 +76,7 @@ is posted as one entry.
   not by clocks. When it cannot be told, or another
   count found something else, the item must be counted again.
 - Two counts posted offline without seeing each other can still settle one item twice: both records
-  say so, and one is cancelled.
+  name those items, and a new count of them settles it.
 - What a device counted stays on it (`src/data/heldCounts.ts`) until the count is posted with it. If
   the count was posted or deleted elsewhere, or its write was refused, a new count is offered.
 - What was not counted is not zero: its balance stays, and the review says how many there are.

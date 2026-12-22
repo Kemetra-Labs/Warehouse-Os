@@ -121,6 +121,19 @@ describe('what the ledger wrote after an item was counted', () => {
     const book = check(moves, {}, 'book')
     expect(book).toMatchObject({ corrected: -2, moved: false, question: null })
     expect(after(moves, book)).toBe(8)
+    // Two of them that add up to nothing are still two questions.
+    const two = [...moves, move('m2', 'تسوية', 2, 3000, 'manual')]
+    const mixed = checkCount(
+      [line()],
+      [opening, ...two],
+      new Map<string, CountAnswer>([
+        ['m', 'book'],
+        ['m2', 'stock'],
+      ]),
+    )[0]!
+    expect(check(two).question).toMatchObject({ key: 'm' })
+    expect(mixed).toMatchObject({ corrected: -2, moved: true, question: null })
+    expect(after(two, mixed)).toBe(10)
     const stock = check(moves, {}, 'stock')
     expect(stock).toMatchObject({ corrected: 0, moved: true, question: null })
     expect(after(moves, stock)).toBe(6)

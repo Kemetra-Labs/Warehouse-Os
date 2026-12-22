@@ -29,6 +29,16 @@ describe('counts held on this device', () => {
     expect(createHeldCounts(localStorage, () => 90 * 86_400_000).getState()).toEqual({})
   })
 
+  it('two open tabs do not overwrite each other', () => {
+    const a = createHeldCounts(localStorage, () => 1)
+    const b = createHeldCounts(localStorage, () => 1)
+    a.hold('k', one)
+    b.hold('j', two)
+    expect(Object.keys(b.getState()).sort()).toEqual(['j', 'k'])
+    window.dispatchEvent(new StorageEvent('storage', { key: 'warehouse.heldCounts.v1' }))
+    expect(Object.keys(a.getState()).sort()).toEqual(['j', 'k'])
+  })
+
   it('tells its listeners, and works without storage', () => {
     const store = createHeldCounts(null)
     const heard = vi.fn()

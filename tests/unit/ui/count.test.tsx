@@ -49,7 +49,7 @@ vi.mock('../../../src/data/repos/entries', () => ({ deleteDraftDoc: () => Promis
 
 const stock = [move('a', ITEM_A.code, 10, 1, 'receipt'), move('b', ITEM_B.code, 10, 1, 'receipt')]
 
-const NOW = 1_766_000_000_000
+const NOW = Date.now()
 const start = newCountDraft('', '2025-12-17')
 const count = (d: CountDraft, code: string, qty: number) =>
   setCount(d, code, qty, {
@@ -255,7 +255,7 @@ describe('the record', () => {
 
   it('says that only differences are printed, and warns of a difference settled twice', async () => {
     await open('/count/k', { counts: [posted('k'), posted('k2')] })
-    expect(text()).toContain('اتحسب فرقهم مرتين')
+    expect(text()).toContain('اتحسب مرتين')
     expect(text()).toContain('أي صنف مش مكتوب هنا ما اتعدّش')
     click(host.querySelector('input[type="checkbox"]'))
     expect(text()).toContain('المحضر ده فيه الفروق بس')

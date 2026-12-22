@@ -83,8 +83,9 @@ export function CountRecord({ count }: { readonly count: CountRow }) {
         </div>
         {twice.length > 0 ? (
           <p className={styles.notice} role="alert">
-            {twice.length} صنف اتحسب فرقهم مرتين: في الجرد ده وفي جرد تاني اتعتمد من غير ما يشوفه.
-            الغي واحد من الاتنين عشان الرصيد يتظبط.
+            فرق الأصناف دي اتحسب مرتين، هنا وفي جرد تاني اتعتمد من غير ما يشوف ده:{' '}
+            {twice.map((code) => byCode.get(code)?.nameAr ?? code).join('، ')}. اعمل جرد جديد ليهم
+            عشان رصيدهم يتظبط.
           </p>
         ) : null}
         {cancelled ? <CancelledNote noun={COUNT_NOUN} reason={count.cancelReason} /> : null}

@@ -99,10 +99,10 @@ function checkLine(
     m.reverses !== null || (m.type === MOVEMENT_TYPES.ADJUST && m.source.kind === 'count')
   const byHand = real.filter((m) => !isBook(m) && m.type === MOVEMENT_TYPES.ADJUST)
   const goods = real.some((m) => !isBook(m) && m.type !== MOVEMENT_TYPES.ADJUST)
-  const qty = total(byHand)
-  const key = byHand.map((m) => m.id).join()
-  const answer = answers.get(key)
-  const corrected = total(real.filter(isBook)) + (answer === 'book' ? qty : 0)
+  // Each has its own answer: one may put the book right and the next be goods that were damaged.
+  const answered = (a: CountAnswer | undefined) => byHand.filter((m) => answers.get(m.id) === a)
+  const corrected = total([...real.filter(isBook), ...answered('book')])
+  const [open] = answered(undefined)
   // Another count settled the item after this one saw it, and found something else: which of the
   // two is right only the shelf can tell.
   const recounted = real.some((m) => m.reverses === null && m.source.kind === 'count')
@@ -112,8 +112,8 @@ function checkLine(
   return {
     line: { ...line, bookQty: line.bookQty + corrected },
     corrected,
-    moved: goods || (qty !== 0 && answer === 'stock'),
-    question: qty !== 0 && answer === undefined ? { kind: 'manual', key, qty } : null,
+    moved: goods || answered('stock').length > 0,
+    question: open ? { kind: 'manual', key: open.id, qty: effect(open) } : null,
   }
 }
 

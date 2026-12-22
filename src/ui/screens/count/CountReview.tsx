@@ -116,7 +116,8 @@ export function CountReview(props: CountReviewProps) {
   const uncounted = rows.filter((r) => !counted.has(r.item.code)).length
 
   const post = (): void => {
-    if (sent.current) return
+    // A question may have come from the other device while the sheet was open.
+    if (sent.current || questions > 0) return
     sent.current = true
     setBusy(true)
     setError(null)
@@ -250,7 +251,7 @@ export function CountReview(props: CountReviewProps) {
             <b>{lines.length}</b> صنف اتعدّ، و<b>{changes}</b> رصيد هيتعدّل. بعد الاعتماد الجرد مش
             هيتعدّل، ولو طلع فيه غلط تقدر تلغيه.
           </p>
-          <Button variant="seal" onClick={post} disabled={busy}>
+          <Button variant="seal" onClick={post} disabled={busy || questions > 0}>
             {busy ? 'جاري الاعتماد...' : 'أيوه، اعتمد الجرد'}
           </Button>
           <Button onClick={() => setConfirming(false)} disabled={busy}>

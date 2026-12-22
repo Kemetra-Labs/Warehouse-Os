@@ -51,7 +51,14 @@ export function createHeldCounts(
   now: () => number = Date.now,
 ): HeldCountStore {
   let state = load(storage, now())
+  /** False once a write failed: from then on the memory is all there is. */
+  let kept = storage !== null
   const listeners = new Set<() => void>()
+  /** Another tab may have written since: its counts are not to be overwritten. */
+  const refresh = (): void => {
+    if (kept) state = load(storage, now())
+  }
+  const tell = (): void => [...listeners].forEach((l) => l())
   const set = (id: string, held: CountDraft | null): void => {
     const { [id]: _old, ...rest } = state
     state = held ? { ...rest, [id]: held } : rest
@@ -59,17 +66,25 @@ export function createHeldCounts(
       storage?.setItem(KEY, JSON.stringify(state))
     } catch {
       // Storage full or blocked: held for as long as the app stays open.
+      kept = false
     }
-    for (const l of [...listeners]) l()
+    tell()
   }
+  globalThis.addEventListener?.('storage', (e) => {
+    if (e.key !== KEY) return
+    refresh()
+    tell()
+  })
   return {
     getState: () => state,
     hold(id, draft) {
+      refresh()
       const { businessDate, scope } = draft
       const lines = latestLines([...(state[id]?.lines ?? []), ...draft.lines])
       set(id, { businessDate, scope, lines })
     },
     follow(id, lines) {
+      refresh()
       const held = state[id]
       if (!held) return
       const known = new Map(held.lines.map((l) => [l.itemCode, l.countedAtMs]))
@@ -77,6 +92,7 @@ export function createHeldCounts(
       if (later.length > 0) set(id, { ...held, lines: latestLines([...held.lines, ...later]) })
     },
     discard(id) {
+      refresh()
       if (state[id]) set(id, null)
     },
     subscribe(listener) {
