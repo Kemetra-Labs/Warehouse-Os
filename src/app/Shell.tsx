@@ -12,6 +12,8 @@ import {
   type NavIcon,
   type NavItem,
 } from './nav'
+import { RouteSkeleton } from './RouteSkeleton'
+import { ScreenBoundary } from './ScreenBoundary'
 import styles from './Shell.module.css'
 import { useOnline } from './useOnline'
 
@@ -53,12 +55,33 @@ function Tab({ item }: { readonly item: NavItem }) {
   )
 }
 
+export interface ShellProps {
+  /** The data has not arrived yet: a skeleton stands in for the screen. */
+  readonly loading?: boolean
+  /** Live updates stopped after the data loaded: the screens stay, under a note. */
+  readonly stale?: boolean
+}
+
+/** While the first data loads: the shape of a screen, and what to do when there is no network. */
+function LoadingScreen({ online }: { readonly online: boolean }) {
+  return (
+    <>
+      <RouteSkeleton />
+      {online ? null : (
+        <p className={styles.banner} role="status">
+          أول مرة على الجهاز ده محتاجة نت عشان بيانات المخزن تنزل. بعد كده هيشتغل من غير نت.
+        </p>
+      )}
+    </>
+  )
+}
+
 /**
  * Station bar (store, hospital, sync state), routed content, and the navigation: a bottom bar
  * with a centre + on a phone, a side rail with the two jobs in it on a wide screen. A receipt or
  * an issue in progress hides the navigation and gets the whole screen.
  */
-export function Shell() {
+export function Shell({ loading = false, stale = false }: ShellProps) {
   const sync = useSyncState()
   const online = useOnline()
   const navigate = useNavigate()
@@ -83,10 +106,33 @@ export function Shell() {
           <b className={styles.store}>{STORE_NAME}</b>
           <small className={styles.hospital}>{HOSPITAL_NAME}</small>
         </div>
-        <SyncPill state={sync} online={online} onOpen={() => void navigate('/unsent')} />
+        <SyncPill
+          state={sync}
+          checking={loading}
+          online={online}
+          onOpen={() => void navigate('/unsent')}
+        />
       </header>
       <main className={styles.content}>
-        <Outlet />
+        {stale ? (
+          <p className={styles.banner} role="alert">
+            التحديث وقف، واللي قدامك ممكن يكون قديم.{' '}
+            <button
+              type="button"
+              className={styles.bannerAction}
+              onClick={() => window.location.reload()}
+            >
+              حمّل من جديد
+            </button>
+          </p>
+        ) : null}
+        {loading ? (
+          <LoadingScreen online={online} />
+        ) : (
+          <ScreenBoundary resetKey={pathname}>
+            <Outlet />
+          </ScreenBoundary>
+        )}
       </main>
       {task ? null : (
         <nav className={styles.nav} aria-label="التنقل الرئيسي">

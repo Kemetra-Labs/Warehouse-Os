@@ -90,6 +90,15 @@ async function openCamera(deps: CameraDeps, video: HTMLVideoElement): Promise<Me
   return stream
 }
 
+/** The camera's light, when it has one (Chrome on Android reports it as a capability). */
+function torchOf(stream: MediaStream): ((on: boolean) => Promise<void>) | null {
+  const track = stream.getVideoTracks?.()[0]
+  const caps = track?.getCapabilities?.() as { readonly torch?: boolean } | undefined
+  if (!track || caps?.torch !== true) return null
+  return (on) =>
+    track.applyConstraints({ advanced: [{ torch: on } as unknown as MediaTrackConstraintSet] })
+}
+
 /** The real camera plus the detector. Browser APIs come in through `deps` for tests. */
 export function createCameraSource(deps: CameraDeps = browserDeps()): ScanSource {
   return {
@@ -104,7 +113,9 @@ export function createCameraSource(deps: CameraDeps = browserDeps()): ScanSource
         throw err
       }
       const loop = startLoop(video, detector, onCode, deps.intervalMs)
+      const setTorch = torchOf(stream)
       return {
+        ...(setTorch ? { setTorch } : {}),
         setPaused(paused) {
           loop.setPaused(paused)
           if (paused) video.pause()

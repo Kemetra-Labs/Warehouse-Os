@@ -4,7 +4,7 @@ import {
   type ExistingReceipt,
   type ReceiptDraft,
 } from '../../domain/receipt'
-import { joinPending, joinProblem, patchLine, resolveLine } from '../../domain/receiptEdit'
+import { addLine, joinPending, joinProblem, patchLine, resolveLine } from '../../domain/receiptEdit'
 import {
   interpretClass,
   interpretScan,
@@ -28,6 +28,10 @@ export interface ReceiveFlowInput {
   readonly existing: readonly ExistingReceipt[]
   readonly selfId: string
   readonly onChange: (draft: ReceiptDraft) => void
+  /** The line that was open when the receipt was last left. */
+  readonly initialOpen?: ReceiptLine | null
+  /** Saves the receipt with its open line, without joining it: closing the app loses nothing. */
+  readonly onKeep?: (draft: ReceiptDraft) => void
   readonly onOpenExisting: (id: string) => void
   /** Goes to the review step. Called only once the open line (if any) has joined the receipt. */
   readonly onReview: () => void
@@ -75,7 +79,7 @@ const unknownNotice = (gtin: string): string =>
 /** The state machine of the receiving screen: what a scan or a search does to the receipt. */
 export function useReceiveFlow(input: ReceiveFlowInput): ReceiveFlow {
   const { draft, items, existing, selfId, onChange, onOpenExisting, onReview } = input
-  const [pending, setPending] = useState<ReceiptLine | null>(null)
+  const [pending, setPending] = useState<ReceiptLine | null>(input.initialOpen ?? null)
   const [notice, setNotice] = useState<string | null>(null)
   const [chooseItems, setChooseItems] = useState<readonly Item[] | null>(null)
   const [resolving, setResolving] = useState<ResolveTarget | null>(null)
@@ -119,6 +123,21 @@ export function useReceiveFlow(input: ReceiveFlowInput): ReceiveFlow {
       keepReady()
     }
   }, [])
+
+  // The open line is saved as it is filled in, so leaving, a phone call or a dead battery never
+  // drops it. It comes back open. Removing it saves the receipt without it.
+  const { onKeep } = input
+  const keep = useRef({ draft, onKeep })
+  useEffect(() => {
+    keep.current = { draft, onKeep }
+  })
+  const kept = useRef(false)
+  useEffect(() => {
+    if (pending === null && !kept.current) return
+    kept.current = pending !== null
+    const { draft: d, onKeep: save } = keep.current
+    save?.(pending === null ? d : addLine(d, pending))
+  }, [pending, draft])
 
   /** Writes one step: the receipt once (when a line joined or counted), then the open line. */
   const commit = (step: Extract<Step, { kind: 'step' }>): boolean => {

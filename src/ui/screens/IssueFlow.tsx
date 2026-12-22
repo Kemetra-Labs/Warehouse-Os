@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { useLocation, useNavigate, useParams } from 'react-router'
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 import { useLeave } from './useLeave'
 import { useAuth } from '../../app/AuthProvider'
 import { useData } from '../../data/DataProvider'
@@ -11,10 +11,11 @@ import { cachedStock } from '../../data/stockView'
 import { useLedger } from '../../data/useLedger'
 import { cairoToday } from '../../domain/dates'
 import type { IssueDraft } from '../../domain/issue'
-import { isBlankIssueDraft } from '../../domain/issueEdit'
+import { isBlankIssueDraft, permitsServedBefore } from '../../domain/issueEdit'
 import { hasDuplicateNumber } from '../../domain/issueNumbers'
 import { downloadIssuePrint } from './exportActions'
 import { Issue } from './Issue'
+import { recentNames } from '../../domain/recentNames'
 import { useDraftAutosave, type AutosaveAdapter } from './useDraftAutosave'
 import { useIssueLoad, type SealedBatch } from './useIssueLoad'
 import styles from './Issue.module.css'
@@ -41,6 +42,8 @@ interface EditorProps {
 /** Holds the draft while it is edited and posts it through the outbox. */
 function IssueEditor({ id, initial, sealed, isNew }: EditorProps) {
   const navigate = useNavigate()
+  const location = useLocation()
+  const [params, setParams] = useSearchParams()
   const { state } = useAuth()
   const { items, outbox, issueBatches, movements } = useData()
   const ledger = useLedger()
@@ -48,6 +51,8 @@ function IssueEditor({ id, initial, sealed, isNew }: EditorProps) {
   const [draft, setDraft] = useState(initial)
   const autosave = useDraftAutosave(id, isNew, ISSUE_AUTOSAVE)
   const leave = useLeave(sealed !== null)
+
+  const reps = useMemo(() => recentNames(issueBatches.map((b) => b.rep)), [issueBatches])
 
   const update = (next: IssueDraft): void => {
     setDraft(next)
@@ -95,6 +100,13 @@ function IssueEditor({ id, initial, sealed, isNew }: EditorProps) {
       today={cairoToday()}
       sealed={sealed}
       duplicateNumber={hasDuplicateNumber(issueBatches, id, draft.number)}
+      servedBefore={sealed ? [] : permitsServedBefore(draft.permits, issueBatches, id)}
+      reps={reps}
+      step={params.get('step') === 'review' ? 'review' : 'items'}
+      // The state goes along: it is what tells one new batch from the next (see IssueFlow).
+      onStep={(step) =>
+        setParams(step === 'review' ? { step } : {}, { state: location.state as unknown })
+      }
       onChange={update}
       onPost={post}
       onCancel={cancel}
@@ -134,5 +146,7 @@ function IssueRoute({ id }: { readonly id: string | undefined }) {
 export default function IssueFlow() {
   const { id } = useParams()
   const location = useLocation()
-  return <IssueRoute key={id ?? location.key} id={id} />
+  // Not `location.key`: moving to the review step is a new history entry of the same batch.
+  const fresh = (location.state as { readonly fresh?: number } | null)?.fresh ?? 0
+  return <IssueRoute key={id ?? `new-${fresh}`} id={id} />
 }

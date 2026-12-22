@@ -31,6 +31,21 @@
   min-block-size: 190px;
 }
 
+/* A line is being filled in: the camera shrinks to a strip (it still reads), and the line's count
+   sits right under it instead of off the screen. */
+.counting[data-open] .camera {
+  block-size: 116px;
+  min-block-size: 0;
+}
+
+.openLine {
+  scroll-margin-block-start: 272px;
+}
+
+.counting[data-camera='off'] .openLine {
+  scroll-margin-block-start: 148px;
+}
+
 .list {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

@@ -100,6 +100,24 @@ function PendingBody(props: LineCardProps) {
 
   return (
     <>
+      <QtyStepper
+        value={line.countedQty}
+        label="اللي اتعدّ"
+        onCommit={(countedQty) => onChange({ countedQty })}
+        onValidChange={props.onCountedValidChange}
+        caption={
+          <>
+            <span aria-hidden="true">اتعدّ من </span>
+            <InlineQty
+              value={line.invoicedQty}
+              label="الكمية في الفاتورة"
+              onCommit={(invoicedQty) => onChange({ invoicedQty })}
+              onValidChange={props.onInvoicedValidChange}
+            />
+            <span aria-hidden="true"> في الفاتورة</span>
+          </>
+        }
+      />
       {editing ? (
         <>
           <FieldValidityProvider value={scope.report}>
@@ -138,24 +156,6 @@ function PendingBody(props: LineCardProps) {
         </div>
       )}
       <ExpiredReason line={line} businessDate={businessDate} onChange={onChange} />
-      <QtyStepper
-        value={line.countedQty}
-        label="اللي اتعدّ"
-        onCommit={(countedQty) => onChange({ countedQty })}
-        onValidChange={props.onCountedValidChange}
-        caption={
-          <>
-            <span aria-hidden="true">اتعدّ من </span>
-            <InlineQty
-              value={line.invoicedQty}
-              label="الكمية في الفاتورة"
-              onCommit={(invoicedQty) => onChange({ invoicedQty })}
-              onValidChange={props.onInvoicedValidChange}
-            />
-            <span aria-hidden="true"> في الفاتورة</span>
-          </>
-        }
-      />
       <p className={ready ? styles.ready : styles.problem} role="status">
         <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
           <path d={ready ? 'M3.5 8.5l3 3 6-7' : 'M8 3v6M8 12.5v.5'} />

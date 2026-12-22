@@ -24,6 +24,8 @@ export interface SearchBoxProps {
   readonly suggestFrom?: readonly Item[]
   /** A tapped (or arrow-and-Enter) suggestion; the field empties and the list closes. */
   readonly onPickItem?: (item: Item) => void
+  /** With it, each suggestion shows the item's balance. */
+  readonly balanceOf?: (itemCode: string) => number
 }
 
 const KIND_LABELS: Readonly<Record<SearchClass['kind'], string>> = {
@@ -59,6 +61,7 @@ export function SearchBox({
   onTextChange,
   suggestFrom,
   onPickItem,
+  balanceOf,
 }: SearchBoxProps) {
   const [value, setValue] = useState(initialValue)
   const [open, setOpen] = useState(true)
@@ -157,7 +160,13 @@ export function SearchBox({
         {hint}
       </p>
       {showList ? (
-        <SuggestionList id={listId} items={suggestions} activeIndex={activeIndex} onPick={pick} />
+        <SuggestionList
+          id={listId}
+          items={suggestions}
+          activeIndex={activeIndex}
+          onPick={pick}
+          balanceOf={balanceOf}
+        />
       ) : null}
     </form>
   )

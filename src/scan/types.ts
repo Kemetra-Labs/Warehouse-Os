@@ -13,6 +13,8 @@ export interface CodeDetector {
 export interface ScanSession {
   setPaused(paused: boolean): void
   stop(): void
+  /** Turns the phone's light on or off. Absent when this camera has none. */
+  setTorch?(on: boolean): Promise<void>
 }
 
 /**

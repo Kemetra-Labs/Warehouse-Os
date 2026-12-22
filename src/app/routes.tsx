@@ -30,10 +30,17 @@ function Loading({ children }: { readonly children: ReactNode }) {
   return <Suspense fallback={<RouteSkeleton />}>{children}</Suspense>
 }
 
-export function AppRoutes() {
+export interface AppRoutesProps {
+  /** The data has not arrived yet: the shell shows the shape of a screen, never an empty store. */
+  readonly loading?: boolean
+  /** Live updates stopped after loading. */
+  readonly stale?: boolean
+}
+
+export function AppRoutes({ loading = false, stale = false }: AppRoutesProps) {
   return (
     <Routes>
-      <Route element={<Shell />}>
+      <Route element={<Shell loading={loading} stale={stale} />}>
         <Route index element={<Home />} />
         {/* Not lazy: the items, the card and the form must open offline without a new chunk. */}
         <Route path="items" element={<Items />} />

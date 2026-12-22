@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { toMillis } from '../../data/convert'
 import { useData } from '../../data/DataProvider'
+import { useSyncState } from '../../data/sync'
 import { markBackupDone } from '../../data/repos/settings'
 import { backupReminder } from '../../domain/backupReminder'
 import { cairoToday } from '../../domain/dates'
@@ -11,6 +12,8 @@ import { downloadBackup } from './exportActions'
 import styles from './Exports.module.css'
 
 const FAILED = 'ما قدرناش نجهّز النسخة الاحتياطية. جرّب تاني.'
+const INCOMPLETE =
+  'النسخة نزلت، بس ممكن تكون ناقصة: فيه بيانات لسه ما اتأكدتش من السيرفر. اعمل نسخة تانية لما النت يرجع والحالة تبقى «متزامن».'
 const NOT_RECORDED = 'النسخة نزلت، بس ما قدرناش نسجّل تاريخها. التذكير ممكن يظهر تاني.'
 
 export interface ExportBackupProps {
@@ -20,7 +23,11 @@ export interface ExportBackupProps {
 
 /** FR-062: a full copy of items, movements and documents, and the 7-day reminder. */
 export function ExportBackup({ primary = false }: ExportBackupProps) {
-  const { items, movements, receipts, issueBatches, settings, stored } = useData()
+  const { items, movements, receipts, issueBatches, settings, stored, serverConfirmed } = useData()
+  const sync = useSyncState()
+  // Read from this device alone, or with documents still waiting: the file may miss some, so it
+  // must not quiet the reminder.
+  const complete = serverConfirmed && sync.kind === 'synced' && navigator.onLine
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [justDone, setJustDone] = useState(false)
@@ -35,6 +42,7 @@ export function ExportBackup({ primary = false }: ExportBackupProps) {
     setJustDone(false)
     downloadBackup({ items, movements, receipts, issueBatches, stored })
       .then(() => {
+        if (!complete) return setError(INCOMPLETE)
         setJustDone(true)
         // Settles on the server ack, so offline it stays queued. Not awaited.
         markBackupDone().catch(() => setError(NOT_RECORDED))

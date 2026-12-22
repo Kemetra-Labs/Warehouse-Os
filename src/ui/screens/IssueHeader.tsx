@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent } from 'react'
+import { useId, type FormEvent } from 'react'
 import { cairoToday } from '../../domain/dates'
 import { formatDay } from '../../domain/fieldInput'
 import type { IssueDraft } from '../../domain/issue'
@@ -14,6 +14,13 @@ export interface IssueHeaderProps {
   /** Open: the fields. Closed: one summary line with an edit button. */
   readonly expanded: boolean
   readonly onExpandedChange: (expanded: boolean) => void
+  /** The permit number being typed. The screen holds it, so راجع and ✕ add it like تمام does. */
+  readonly permitText: string
+  readonly onPermitText: (text: string) => void
+  /** Adds a typed permit and closes the form; a text that is not a number keeps it open. */
+  readonly onDone: () => void
+  /** Representatives already written on batches, offered while typing. */
+  readonly reps?: readonly string[]
 }
 
 const NOT_DIGITS = 'رقم الإذن لازم يكون أرقام بس'
@@ -48,13 +55,15 @@ function PermitChips({
   )
 }
 
-interface FieldsProps extends IssueHeaderProps {
-  readonly permitText: string
-  readonly onPermitText: (text: string) => void
-  readonly onDone: () => void
-}
-
-function Fields({ draft, onChange, permitText, onPermitText, onDone }: FieldsProps) {
+function Fields({
+  draft,
+  onChange,
+  permitText,
+  onPermitText,
+  onDone,
+  reps = [],
+}: IssueHeaderProps) {
+  const repsId = useId()
   const permit = parsePermit(permitText)
   const bad = permitText.trim() !== '' && permit === null
 
@@ -74,10 +83,16 @@ function Fields({ draft, onChange, permitText, onPermitText, onDone }: FieldsPro
           type="text"
           dir="auto"
           autoComplete="off"
+          list={repsId}
           value={draft.rep}
           onChange={(e) => onChange({ ...draft, rep: e.target.value })}
         />
       </label>
+      <datalist id={repsId}>
+        {reps.map((r) => (
+          <option key={r} value={r} />
+        ))}
+      </datalist>
       <form className={styles.adder} onSubmit={addTyped}>
         <label className={styles.field}>
           <span>رقم إذن المريض (أرقام بس)</span>
@@ -128,21 +143,7 @@ export function IssueHeader(props: IssueHeaderProps) {
   const { draft, expanded, onExpandedChange } = props
   const titleId = useId()
   const bodyId = useId()
-  // The permit being typed lives here, so تمام can add it before the form closes.
-  const [permitText, setPermitText] = useState('')
   const repMissing = draft.rep.trim() === ''
-
-  // A permit number typed but not added is added now; one that is not a number keeps the form
-  // open (the red line under the box says why) rather than being dropped.
-  const done = (): void => {
-    if (permitText.trim() !== '') {
-      const permit = parsePermit(permitText)
-      if (permit === null) return
-      props.onChange(addPermit(draft, permit))
-      setPermitText('')
-    }
-    onExpandedChange(false)
-  }
 
   return (
     <section className={styles.box} aria-labelledby={titleId} data-testid="batch-details">
@@ -162,7 +163,7 @@ export function IssueHeader(props: IssueHeaderProps) {
       </div>
       <div id={bodyId}>
         {expanded ? (
-          <Fields {...props} permitText={permitText} onPermitText={setPermitText} onDone={done} />
+          <Fields {...props} />
         ) : (
           <div className={styles.summary}>
             <p className={styles.line}>

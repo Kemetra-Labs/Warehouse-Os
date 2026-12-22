@@ -44,3 +44,8 @@
   color: var(--muted);
   font-size: var(--text-sm);
 }
+
+.out {
+  color: var(--short-ink);
+  font-weight: 800;
+}

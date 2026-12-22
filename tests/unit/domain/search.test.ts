@@ -64,8 +64,14 @@ describe('classify', () => {
   })
   it('classifies everything else as a name', () => {
     expect(classify('مسمار عظم')).toEqual({ kind: 'name', query: 'مسمار عظم' })
-    expect(classify('SCR-1')).toMatchObject({ kind: 'name' })
+    expect(classify('SCR-')).toMatchObject({ kind: 'name' })
+    expect(classify('SCR-0')).toMatchObject({ kind: 'name' })
     expect(classify('')).toEqual({ kind: 'name', query: '' })
+  })
+  it('reads a code typed in a hurry', () => {
+    for (const typed of ['SCR-1', 'scr1', 'scr 1', 'SCR01', 'scr-١']) {
+      expect(classify(typed)).toEqual({ kind: 'code', code: 'SCR-01' })
+    }
   })
   it('trims whitespace and normalises Arabic digits first', () => {
     expect(classify('  ٧  ')).toEqual({ kind: 'page', page: 7 })
@@ -233,6 +239,8 @@ describe('suggestItems', () => {
   it('a part of a code suggests its items, and a whole code finds one', () => {
     expect(codes('nal')).toEqual(['NAL-01', 'NAL-07'])
     expect(codes('nal-0')).toEqual(['NAL-01', 'NAL-07'])
+    expect(codes('nal0')).toEqual(['NAL-01', 'NAL-07'])
+    expect(codes('pla1')).toEqual(['PLA-11'])
     expect(codes('pla-11')).toEqual(['PLA-11'])
     expect(codes('-01')).toEqual(['NAL-01', 'SCR-01'])
   })

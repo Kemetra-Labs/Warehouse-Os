@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { patchLine, removeLine, isBlankDraft } from '../../domain/receiptEdit'
 import type { ExistingReceipt, ReceiptDraft } from '../../domain/receipt'
 import type { Item, ReceiptLine } from '../../domain/types'
@@ -21,9 +21,14 @@ export interface ReceiveProps {
   readonly existing: readonly ExistingReceipt[]
   /** The id of this receipt, so it never counts as its own duplicate. */
   readonly selfId: string
+  /** Companies already written on receipts, offered while typing. */
+  readonly suppliers?: readonly string[]
   /** The camera and detector; tests pass a fake. */
   readonly scanSource?: ScanSource
   readonly onChange: (draft: ReceiptDraft) => void
+  readonly initialOpen?: ReceiptLine | null
+  /** Saves the receipt together with the line still being filled in. */
+  readonly onKeep?: (draft: ReceiptDraft) => void
   readonly onOpenExisting: (id: string) => void
   readonly onReview: () => void
   /** The ✕: leave the task (the draft is autosaved). */
@@ -46,7 +51,9 @@ export function Receive(props: ReceiveProps) {
   const { draft, items, scanSource, onChange } = props
   const [cameraOff, setCameraOff] = useState(false)
   // A draft that already has a header or lines opens straight on counting.
-  const [counting, setCounting] = useState(() => headerStarted(draft))
+  const [counting, setCounting] = useState(
+    () => headerStarted(draft) || (props.initialOpen ?? null) !== null,
+  )
   const flow = useReceiveFlow(props)
   // Fields holding text that is not a number: review waits until they are fixed.
   const invalidFields = useRef(new Set<string>())
@@ -60,6 +67,12 @@ export function Receive(props: ReceiveProps) {
   const itemOf = (line: ReceiptLine): Item | null =>
     line.itemCode === null ? null : (byCode.get(line.itemCode) ?? null)
   const { pending } = flow
+  // A new open line comes to the top of the list, under the (now smaller) camera: its count is
+  // what the hand needs next, wherever the list was scrolled to.
+  const openLine = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    openLine.current?.scrollIntoView?.({ block: 'start' })
+  }, [flow.pendingKey])
   const exit = props.onExit ?? (() => undefined)
   const savedAsDraft = !isBlankDraft(draft)
 
@@ -71,6 +84,7 @@ export function Receive(props: ReceiveProps) {
           draft={draft}
           existing={props.existing}
           selfId={props.selfId}
+          suppliers={props.suppliers}
           onChange={onChange}
           onOpenExisting={props.onOpenExisting}
           onStart={() => setCounting(true)}
@@ -89,6 +103,7 @@ export function Receive(props: ReceiveProps) {
         className={`${styles.screen} ${styles.counting}`}
         aria-labelledby="receive-title"
         data-camera={cameraOff ? 'off' : 'on'}
+        data-open={pending ? 'true' : undefined}
       >
         <div className={styles.dock}>
           <ReceiveTopBar step={1} title="العدّ" onExit={exit} savedAsDraft={savedAsDraft} />
@@ -96,6 +111,7 @@ export function Receive(props: ReceiveProps) {
             draft={draft}
             existing={props.existing}
             selfId={props.selfId}
+            suppliers={props.suppliers}
             onChange={onChange}
             onOpenExisting={props.onOpenExisting}
           />
@@ -112,6 +128,28 @@ export function Receive(props: ReceiveProps) {
         </div>
 
         <div className={styles.list}>
+          {flow.notice ? (
+            <p className={styles.notice} role="status" data-testid="notice">
+              {flow.notice}
+            </p>
+          ) : null}
+          {pending ? (
+            <div ref={openLine} className={styles.openLine}>
+              <LineCard
+                key={flow.pendingKey}
+                mode="pending"
+                line={pending}
+                item={itemOf(pending)}
+                businessDate={draft.businessDate}
+                problem={flow.problem}
+                onChange={flow.patchPending}
+                onCountedValidChange={flow.setCountedValid}
+                onInvoicedValidChange={flow.setInvoicedValid}
+                onPickItem={() => flow.askResolve({ kind: 'pending' })}
+                onDiscard={flow.discardPending}
+              />
+            </div>
+          ) : null}
           <div className={styles.tally} data-testid="tally">
             <div>
               <b>{count.lines}</b>
@@ -136,27 +174,6 @@ export function Receive(props: ReceiveProps) {
               فيه خانة مكتوب فيها رقم مش صحيح (باللون الأحمر). صلّحها الأول وبعدين راجع.
             </p>
           ) : null}
-          {flow.notice ? (
-            <p className={styles.notice} role="status" data-testid="notice">
-              {flow.notice}
-            </p>
-          ) : null}
-
-          {pending ? (
-            <LineCard
-              key={flow.pendingKey}
-              mode="pending"
-              line={pending}
-              item={itemOf(pending)}
-              businessDate={draft.businessDate}
-              problem={flow.problem}
-              onChange={flow.patchPending}
-              onCountedValidChange={flow.setCountedValid}
-              onInvoicedValidChange={flow.setInvoicedValid}
-              onPickItem={() => flow.askResolve({ kind: 'pending' })}
-              onDiscard={flow.discardPending}
-            />
-          ) : null}
 
           {newestFirst.map((line) => (
             <LineCard
@@ -176,7 +193,11 @@ export function Receive(props: ReceiveProps) {
           ))}
 
           {pending === null && draft.lines.length === 0 ? (
-            <p className={styles.empty}>وجّه الكاميرا على باركود أول علبة، أو دوّر على الصنف.</p>
+            <p className={styles.empty}>
+              {cameraOff
+                ? 'دوّر على أول صنف في الخانة اللي فوق.'
+                : 'وجّه الكاميرا على باركود أول علبة، أو دوّر على الصنف.'}
+            </p>
           ) : null}
         </div>
 

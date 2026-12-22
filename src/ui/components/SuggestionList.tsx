@@ -14,10 +14,11 @@ export interface SuggestionListProps {
   /** The highlighted option (arrow keys), or -1 when none is. */
   readonly activeIndex: number
   readonly onPick: (item: Item) => void
+  readonly balanceOf?: (itemCode: string) => number
 }
 
 /** The matches under a search box: name, page and code. Tapping one picks it. */
-export function SuggestionList({ id, items, activeIndex, onPick }: SuggestionListProps) {
+export function SuggestionList({ id, items, activeIndex, onPick, balanceOf }: SuggestionListProps) {
   if (items.length === 0) return <p className={styles.empty}>{NO_MATCH}</p>
   return (
     <ul id={id} role="listbox" aria-label="الأصناف المطابقة" className={styles.list}>
@@ -35,6 +36,11 @@ export function SuggestionList({ id, items, activeIndex, onPick }: SuggestionLis
           <span className={styles.name}>{item.nameAr}</span>
           <span className={styles.meta}>
             ص <Bdi>{item.page}</Bdi> · <Bdi>{item.code}</Bdi>
+            {balanceOf ? (
+              <span className={balanceOf(item.code) <= 0 ? styles.out : undefined}>
+                {' · '}الرصيد <Bdi>{balanceOf(item.code)}</Bdi>
+              </span>
+            ) : null}
           </span>
         </li>
       ))}

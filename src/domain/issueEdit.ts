@@ -34,6 +34,30 @@ export function removePermit(draft: IssueDraft, permit: string): IssueDraft {
   return { ...draft, permits: draft.permits.filter((p) => p !== permit) }
 }
 
+/** A posted batch as the repeat check reads it. */
+export interface IssuedPermits {
+  readonly id: string
+  readonly number: number
+  readonly status: 'draft' | 'posted' | 'cancelled'
+  readonly permits: readonly string[]
+}
+
+/**
+ * The batch's permits that an earlier posted batch already served, with that batch's number. A
+ * warning, never a block: a permit may be served in two parts. A cancelled batch does not count.
+ */
+export function permitsServedBefore(
+  permits: readonly string[],
+  batches: readonly IssuedPermits[],
+  selfId: string,
+): readonly { readonly permit: string; readonly batch: number }[] {
+  const posted = batches.filter((b) => b.id !== selfId && b.status === 'posted')
+  return permits.flatMap((permit) => {
+    const earlier = posted.find((b) => b.permits.includes(permit))
+    return earlier ? [{ permit, batch: earlier.number }] : []
+  })
+}
+
 const isDirect = (l: IssuedLine, code: string): boolean =>
   l.itemCode === code && l.forItemCode === null
 

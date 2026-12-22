@@ -24,6 +24,7 @@ export interface ReceiptDraft {
 
 export type IssueCode =
   | 'no-lines'
+  | 'nothing-received'
   | 'unresolved'
   | 'invoiced-qty'
   | 'counted-qty'
@@ -255,7 +256,19 @@ export function validateForPost(draft: ReceiptDraft, ctx: ValidationContext): Re
   if (draft.lines.length === 0) {
     return [{ code: 'no-lines', message: 'الاستلام فاضي. ضيف سطر واحد على الأقل' }]
   }
-  return [...headerIssues(draft, ctx), ...draft.lines.flatMap((l) => lineIssues(l))]
+  const lines = draft.lines.flatMap((l) => lineIssues(l))
+  // Nothing counted moves no stock, so there would be nothing to cancel later and the delivery
+  // number would stay taken for good. Said once the lines themselves are right.
+  const nothing: ReceiptIssue[] =
+    lines.length === 0 && draft.lines.every((l) => l.countedQty === 0)
+      ? [
+          {
+            code: 'nothing-received',
+            message: 'مفيش ولا قطعة اتعدّت. الإذن محتاج صنف واحد وصل على الأقل',
+          },
+        ]
+      : []
+  return [...headerIssues(draft, ctx), ...nothing, ...lines]
 }
 
 function noteOf(line: ReceiptLine): string | null {

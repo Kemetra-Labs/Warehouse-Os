@@ -9,9 +9,11 @@ import {
   type IssueDraft,
 } from '../../domain/issue'
 import {
+  addPermit,
   addSubstitute,
   isBlankIssueDraft,
   issueNegative,
+  parsePermit,
   removeRequested,
   removeSubstitute,
   setItemReason,
@@ -53,6 +55,13 @@ export interface IssueProps {
   readonly onPrint?: () => Promise<void>
   /** The ✕ of the task bar: leave the batch (a draft stays saved). */
   readonly onExit?: () => void
+  /** Permits an earlier posted batch already served: a warning, never a block. */
+  readonly servedBefore?: readonly { readonly permit: string; readonly batch: number }[]
+  /** Representatives already written on batches. */
+  readonly reps?: readonly string[]
+  /** The step, when the address holds it (so the phone's back goes review → items, not home). */
+  readonly step?: View
+  readonly onStep?: (step: View) => void
   /** Shown after posting: go home. */
   readonly onFinish?: () => void
   /** Shown after posting: start the next batch. */
@@ -141,7 +150,12 @@ function SealedView({ props, seal, totals, justPosted, onCancelled }: SealedView
  */
 export function Issue(props: IssueProps) {
   const { draft, items, stock, today, sealed, onChange } = props
-  const [view, setView] = useState<View>('items')
+  const [ownView, setOwnView] = useState<View>('items')
+  // An address that says "review" over an empty batch (a reload of a new one) shows the items.
+  const view: View =
+    (props.step ?? ownView) === 'review' && draft.requested.length > 0 ? 'review' : 'items'
+  const setView = props.onStep ?? setOwnView
+  const [permitText, setPermitText] = useState('')
   const [phase, setPhase] = useState<Phase>({ kind: 'edit' })
   // A new, empty batch opens on its details; one that has them opens on its items.
   const [detailsOpen, setDetailsOpen] = useState(() => isBlankIssueDraft(draft))
@@ -194,6 +208,28 @@ export function Issue(props: IssueProps) {
   }
 
   const edit = (next: IssueDraft): void => onChange(next)
+  /** The batch with the typed permit on it; null when the text is not a permit number. */
+  const withTypedPermit = (): IssueDraft | null => {
+    if (permitText.trim() === '') return draft
+    return parsePermit(permitText) === null ? null : addPermit(draft, permitText)
+  }
+  /** Closes the details, adding a typed permit. A bad one keeps them open: it is never dropped. */
+  const closeDetails = (): boolean => {
+    const next = withTypedPermit()
+    if (next === null) {
+      setDetailsOpen(true)
+      return false
+    }
+    if (next !== draft) edit(next)
+    setPermitText('')
+    setDetailsOpen(false)
+    return true
+  }
+  const exit = (): void => {
+    const next = withTypedPermit()
+    if (next !== null && next !== draft) edit(next)
+    props.onExit?.()
+  }
   const actions: IssueItemActions = {
     onQty: (code, qty) => edit(setRequestedQty(draft, code, qty, stock)),
     onQtyValid: flow.setQtyValid,
@@ -247,9 +283,18 @@ export function Issue(props: IssueProps) {
         number={draft.number}
         step={view === 'review' ? 2 : detailsOpen ? 0 : 1}
         savedAsDraft={!isBlankIssueDraft(draft)}
-        onExit={props.onExit}
+        onExit={props.onExit ? exit : undefined}
       />
       {props.duplicateNumber ? <DuplicateWarning number={draft.number} /> : null}
+
+      {(props.servedBefore ?? []).length > 0 ? (
+        <p className={styles.warning} role="status" data-testid="served-before">
+          {(props.servedBefore ?? [])
+            .map((s) => `الإذن ${s.permit} اتصرف قبل كده في دفعة ${s.batch}`)
+            .join('، ')}
+          . راجعه قبل الاعتماد.
+        </p>
+      ) : null}
 
       {view === 'review' ? (
         <IssueReview
@@ -270,9 +315,13 @@ export function Issue(props: IssueProps) {
             onChange={edit}
             expanded={detailsOpen}
             onExpandedChange={setDetailsOpen}
+            permitText={permitText}
+            onPermitText={setPermitText}
+            onDone={closeDetails}
+            reps={props.reps}
           />
           <h2 className={styles.step}>الأصناف</h2>
-          <IssueAdd items={items} flow={flow} />
+          <IssueAdd items={items} flow={flow} balanceOf={(code) => balanceOf(stock, code)} />
           {rows.length === 0 ? (
             <p className={styles.note}>
               ابحث عن صنف بالصفحة أو الكود أو الاسم. كل صنف بيتضاف بقطعة، وزوّد الكمية من الأزرار.
@@ -305,8 +354,7 @@ export function Issue(props: IssueProps) {
               data-main
               disabled={!canReview}
               onClick={() => {
-                setDetailsOpen(false)
-                setView('review')
+                if (closeDetails()) setView('review')
               }}
             >
               راجع

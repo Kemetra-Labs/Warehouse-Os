@@ -305,7 +305,9 @@ describe('Issue: suggestions while typing', () => {
   it('typing a page shows its items without pressing Enter', async () => {
     await mount()
     type(box(), '10')
-    expect(options().map((o) => o.textContent)).toEqual(['مسمار قشريص 10 · SCR-01'])
+    expect(options().map((o) => o.textContent)).toEqual([
+      expect.stringMatching(/^مسمار قشريص 10 · SCR-01 · الرصيد -?\d+$/),
+    ])
     expect(cards()).toHaveLength(0)
   })
 

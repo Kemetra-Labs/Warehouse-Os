@@ -1,4 +1,4 @@
-import { Fragment, useState, type FormEvent } from 'react'
+import { Fragment, useId, useState, type FormEvent } from 'react'
 import { cairoToday } from '../../domain/dates'
 import { formatDay } from '../../domain/fieldInput'
 import {
@@ -16,6 +16,8 @@ export interface ReceiveHeaderProps {
   readonly draft: ReceiptDraft
   readonly existing: readonly ExistingReceipt[]
   readonly selfId: string
+  /** Companies already written on receipts, offered while typing. */
+  readonly suppliers?: readonly string[]
   readonly onChange: (draft: ReceiptDraft) => void
   /** FR-030b: this delivery note already has a receipt. */
   readonly onOpenExisting: (id: string) => void
@@ -123,18 +125,36 @@ function HeaderForm({
   onDone,
   submitLabel,
   inline = false,
+  suppliers = [],
 }: HeaderFormProps) {
   const [opened] = useState(() => valuesOf(draft))
   const [values, setValues] = useState(opened)
   const today = cairoToday()
+  const suppliersId = useId()
+
+  /** Only what was typed here, over the receipt as it is now. */
+  const merged = (now: FormValues): FormValues => {
+    const next = { ...valuesOf(draft) }
+    for (const f of FIELDS) if (now[f.key] !== opened[f.key]) next[f.key] = now[f.key]
+    return next
+  }
+
+  const change = (key: keyof FormValues, value: string): void => {
+    const now = { ...values, [key]: value }
+    setValues(now)
+    // Step 1 saves as it is typed, so leaving before "ابدأ العدّ" keeps it. A delivery number that
+    // another receipt has waits for the button, which opens that receipt. The sheet saves on حفظ.
+    if (!inline) return
+    const next = merged(now)
+    const taken = findDuplicateDelivery(existing, next.deliveryNo, selfId) !== null
+    onChange(applyValues(draft, taken ? { ...next, deliveryNo: draft.deliveryNo } : next))
+  }
 
   const submit = (e: FormEvent<HTMLFormElement>): void => {
     e.preventDefault()
     // Only what was typed here: the scanner keeps reading behind the sheet, and a delivery
     // note QR read meanwhile must not be undone by the values the sheet opened with.
-    const typed = FIELDS.filter((f) => values[f.key] !== opened[f.key])
-    const next = { ...valuesOf(draft) }
-    for (const f of typed) next[f.key] = values[f.key]
+    const next = merged(values)
     const dup = findDuplicateDelivery(existing, next.deliveryNo, selfId)
     if (dup) {
       // The other receipt opens; step 1 stays put rather than start counting this one.
@@ -156,7 +176,8 @@ function HeaderForm({
         autoComplete="off"
         max={f.key === 'businessDate' ? today : undefined}
         value={values[f.key]}
-        onChange={(e) => setValues({ ...values, [f.key]: e.target.value })}
+        list={f.key === 'supplier' ? suppliersId : undefined}
+        onChange={(e) => change(f.key, e.target.value)}
       />
     </label>
   )
@@ -165,6 +186,11 @@ function HeaderForm({
   return (
     <form className={styles.form} onSubmit={submit}>
       {FIELDS.filter((f) => f.extra !== true).map(input)}
+      <datalist id={suppliersId}>
+        {suppliers.map((s) => (
+          <option key={s} value={s} />
+        ))}
+      </datalist>
       <details className={styles.extra} open={extrasFilled || undefined}>
         <summary>طلب إمداد وأمر توريد (اختياري)</summary>
         <div className={styles.extraFields}>
