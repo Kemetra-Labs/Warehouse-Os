@@ -1,6 +1,8 @@
 import { expect, test, type Page } from '@playwright/test'
 import {
+  EMULATORS,
   ensureOwnerAccount,
+  NEEDS_EMULATORS,
   seedItems,
   seedStock,
   signInAsOwner,
@@ -23,8 +25,7 @@ import { addRequest, field, fillBatchHeader, receiveOneLine } from './flows'
  * the bottom bar must land on the bar (content stacked over it would take the click). The +
  * sheet is measured too, and a wide screen must show the side rail instead of the bottom bar.
  *
- * Needs the Firebase emulators (see the comment at the top of receive.spec.ts):
- *   E2E_EMULATORS=1 npx playwright test tests/e2e/layout.spec.ts
+ * Needs the Firebase emulators: `npm run test:e2e:full`.
  */
 const OWNER_UID = 'test-owner'
 const PHONE_WIDTH = 412
@@ -160,10 +161,7 @@ async function visit(page: Page, path: string, screen: string): Promise<void> {
 
 test.describe('no horizontal overflow at 412 px', () => {
   test.describe.configure({ mode: 'serial' })
-  test.skip(
-    process.env.E2E_EMULATORS !== '1',
-    'needs the Firebase emulators (see the comment at the top of this file)',
-  )
+  test.skip(!EMULATORS, NEEDS_EMULATORS)
 
   test.beforeAll(async ({ request }) => {
     await ensureOwnerAccount(request, OWNER_UID)
@@ -222,13 +220,17 @@ test.describe('no horizontal overflow at 412 px', () => {
     test.setTimeout(120_000)
     await signInAsOwner(page, OWNER_UID)
     await page.getByRole('link', { name: 'استلام طلبية جديدة' }).click()
-    await expect(page.getByRole('heading', { level: 1 })).toContainText('استلام')
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('بيانات الإذن')
+    await expectNoOverflow(page, 'receive, the header step')
+    await page.getByLabel('الشركة').fill(`شركة بإسم طويل جدا للاختبار ${LONG_TOKEN}`)
+    await page.getByLabel('رقم الإذن').fill(`DN-${RUN}-AAAAAAAAAAAAAAAA`)
+    await page.getByRole('button', { name: 'ابدأ العدّ' }).click()
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('العدّ')
     await expectNoOverflow(page, 'receive, empty')
 
-    await page.getByRole('button', { name: 'بيانات الإذن' }).click()
+    await page.getByRole('button', { name: /^بيانات الإذن/ }).click()
     const sheet = page.getByRole('dialog')
-    await sheet.getByLabel('الشركة').fill(`شركة بإسم طويل جدا للاختبار ${LONG_TOKEN}`)
-    await sheet.getByLabel('رقم الإذن').fill(`DN-${RUN}-AAAAAAAAAAAAAAAA`)
+    await expect(sheet).toBeVisible()
     await expectNoOverflow(page, 'receive, header sheet')
     await sheet.getByRole('button', { name: 'حفظ', exact: true }).click()
     await expect(page.getByRole('dialog')).toHaveCount(0)
@@ -287,10 +289,7 @@ test.describe('no horizontal overflow at 412 px', () => {
 })
 
 test.describe('a wide screen', () => {
-  test.skip(
-    process.env.E2E_EMULATORS !== '1',
-    'needs the Firebase emulators (see the comment at the top of this file)',
-  )
+  test.skip(!EMULATORS, NEEDS_EMULATORS)
   test.use({ viewport: { width: 1280, height: 800 } })
 
   test('shows the side rail with the two jobs, and does not scroll sideways', async ({ page }) => {

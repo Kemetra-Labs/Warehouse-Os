@@ -57,6 +57,7 @@
     "bench": "vitest bench --run --reporter verbose",
     "test:rules": "node scripts/render-rules.mjs --test-uid && firebase emulators:exec --only firestore \"vitest run --config vitest.rules.config.ts\"",
     "test:e2e": "playwright test",
+    "test:e2e:full": "node scripts/render-rules.mjs --test-uid && vite build --mode e2e --outDir dist-e2e && firebase emulators:exec --only auth,firestore \"playwright test\"",
     "test:parity": "vitest run tests/parity",
     "emulators": "node scripts/render-rules.mjs --test-uid && firebase emulators:start --only auth,firestore,ui",
     "deploy": "node scripts/render-rules.mjs && npm run build && firebase deploy --only hosting,firestore:rules"

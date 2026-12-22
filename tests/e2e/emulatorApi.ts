@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
 import { expect, type APIRequestContext, type Page } from '@playwright/test'
 
 /**
@@ -11,39 +9,29 @@ const FIRESTORE = 'http://localhost:8081'
 const AUTH = 'http://localhost:9099'
 const ADMIN = { Authorization: 'Bearer owner' }
 
-type Json = Record<string, unknown>
-
-export function projectId(): string {
-  const file = resolve(import.meta.dirname, '..', '..', '.env.local')
-  try {
-    const m = /^\s*VITE_FIREBASE_PROJECT_ID\s*=\s*(.+?)\s*$/m.exec(readFileSync(file, 'utf8'))
-    if (m?.[1]) return m[1].replace(/^["']|["']$/g, '')
-  } catch {
-    // No .env.local: the default demo project below.
-  }
-  return 'demo-warehouse-os'
-}
+/** Must match `.env.e2e`, which the app under test is started with. */
+const PROJECT = 'warehouse-os-dev'
+const API_KEY = 'e2e-key'
 
 /**
- * The project the Auth emulator itself runs under (`.firebaserc`). The sign-in popup lists the
- * accounts of this project, which may differ from VITE_FIREBASE_PROJECT_ID that the SDK sends.
+ * Whether the emulators are up: `npm run test:e2e:full` starts them (the Firebase CLI then sets
+ * the host variable). E2E_EMULATORS=1 says so for emulators started by hand.
  */
-function authProjectId(): string {
-  try {
-    const rc = JSON.parse(
-      readFileSync(resolve(import.meta.dirname, '..', '..', '.firebaserc'), 'utf8'),
-    ) as {
-      projects?: { default?: string }
-    }
-    if (rc.projects?.default) return rc.projects.default
-  } catch {
-    // No .firebaserc: fall back to the app's project.
-  }
-  return projectId()
-}
+export const EMULATORS =
+  process.env.E2E_EMULATORS === '1' || process.env.FIREBASE_AUTH_EMULATOR_HOST !== undefined
+export const NEEDS_EMULATORS = 'needs the Firebase emulators: npm run test:e2e:full'
 
-const docsUrl = (): string =>
-  `${FIRESTORE}/v1/projects/${projectId()}/databases/(default)/documents`
+type Json = Record<string, unknown>
+
+const docsUrl = (): string => `${FIRESTORE}/v1/projects/${PROJECT}/databases/(default)/documents`
+
+/** Empties the emulator's database, for a test about the whole store (import, restore). */
+export async function clearStore(request: APIRequestContext): Promise<void> {
+  const res = await request.delete(
+    `${FIRESTORE}/emulator/v1/projects/${PROJECT}/databases/(default)/documents`,
+  )
+  if (!res.ok()) throw new Error(`clearing the store failed: ${res.status()}`)
+}
 
 export interface SeedItem {
   readonly code: string
@@ -161,7 +149,7 @@ export async function seedStock(request: APIRequestContext, rows: readonly SeedS
 /** Creates the owner account with the uid the emulator rules were rendered for. Idempotent. */
 export async function ensureOwnerAccount(request: APIRequestContext, uid: string): Promise<void> {
   const res = await request.post(
-    `${AUTH}/identitytoolkit.googleapis.com/v1/projects/${authProjectId()}/accounts:batchCreate`,
+    `${AUTH}/identitytoolkit.googleapis.com/v1/projects/${PROJECT}/accounts:batchCreate`,
     {
       headers: ADMIN,
       data: {
@@ -236,6 +224,26 @@ export async function deleteDocAdmin(request: APIRequestContext, path: string): 
   if (!res.ok()) throw new Error(`deleting ${path} failed: ${res.status()} ${await res.text()}`)
 }
 
+/** The movements an entry holds, in order. */
+export const movementsOf = (entry: FirestoreDoc | null): Record<string, FieldValue>[] =>
+  (entry?.fields.movements?.arrayValue?.values ?? []).map((v) => v.mapValue?.fields ?? {})
+
+/** The posted entry whose field has this value, once the server has it. */
+export async function waitForEntry(
+  request: APIRequestContext,
+  field: 'receipt.deliveryNo' | 'issue.rep' | 'target',
+  value: string,
+): Promise<FirestoreDoc> {
+  let found: FirestoreDoc | null = null
+  await expect
+    .poll(async () => (found = await findDoc(request, 'entries', field, value)) !== null, {
+      message: `the server has the entry with ${field} = ${value}`,
+      timeout: 30_000,
+    })
+    .toBe(true)
+  return found!
+}
+
 export const idOf = (doc: FirestoreDoc): string => doc.name.split('/').pop() ?? ''
 export const intOf = (v: FieldValue | undefined): number => Number(v?.integerValue ?? Number.NaN)
 export const stringsOf = (v: FieldValue | undefined): string[] =>
@@ -243,15 +251,63 @@ export const stringsOf = (v: FieldValue | undefined): string[] =>
 
 export const stringOf = (v: FieldValue | undefined): string | null => v?.stringValue ?? null
 
-/** Signs in through the Auth emulator's account chooser popup as the account `uid`. */
+interface IdpSession {
+  readonly localId: string
+  readonly email: string
+  readonly displayName: string
+  readonly idToken: string
+  readonly refreshToken: string
+  readonly expiresIn: string
+}
+
+/**
+ * Signs in as the account `uid`: a real session from the Auth emulator, put where the Firebase SDK
+ * keeps a signed-in user. It skips Google's popup, which has its own test (signin.spec.ts) and
+ * loads scripts from Google's servers.
+ */
 export async function signInAsOwner(page: Page, uid: string): Promise<void> {
+  const res = await page.request.post(
+    `${AUTH}/identitytoolkit.googleapis.com/v1/accounts:signInWithIdp?key=${API_KEY}`,
+    {
+      data: {
+        postBody: new URLSearchParams({
+          id_token: JSON.stringify({
+            sub: `${uid}-google`,
+            email: 'owner@example.test',
+            email_verified: true,
+            name: uid,
+          }),
+          providerId: 'google.com',
+        }).toString(),
+        requestUri: 'http://localhost',
+        returnSecureToken: true,
+      },
+    },
+  )
+  if (!res.ok()) throw new Error(`signing in failed: ${res.status()} ${await res.text()}`)
+  const session = (await res.json()) as IdpSession
+  expect(session.localId, 'the session belongs to the owner the rules allow').toBe(uid)
+  const user = {
+    uid,
+    email: session.email,
+    emailVerified: true,
+    displayName: session.displayName,
+    isAnonymous: false,
+    providerData: [],
+    stsTokenManager: {
+      refreshToken: session.refreshToken,
+      accessToken: session.idToken,
+      expirationTime: Date.now() + Number(session.expiresIn) * 1000,
+    },
+    apiKey: API_KEY,
+    appName: '[DEFAULT]',
+  }
   await page.goto('/')
-  const popupPromise = page.waitForEvent('popup')
-  await page.getByRole('button', { name: 'الدخول بحساب جوجل' }).click()
-  const popup = await popupPromise
-  // The widget wires its click handlers when the page has parsed; clicking earlier does nothing.
-  await popup.waitForLoadState('domcontentloaded')
-  await popup.getByText(uid).first().click()
+  await page.evaluate(
+    ([key, value]) => localStorage.setItem(key!, value!),
+    [`firebase:authUser:${API_KEY}:[DEFAULT]`, JSON.stringify(user)],
+  )
+  await page.reload()
   await expect(page.getByRole('link', { name: 'استلام طلبية جديدة' })).toBeVisible({
     timeout: 20_000,
   })
