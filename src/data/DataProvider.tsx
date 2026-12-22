@@ -41,6 +41,7 @@ export interface DataValue {
     readonly items: readonly Item[]
     readonly entries: readonly StoredEntry[]
     readonly drafts: readonly StoredDraft[]
+    readonly settings: Settings
   }
   readonly outbox: Outbox
 }
@@ -172,7 +173,10 @@ export function DataProvider({ children }: { readonly children: ReactNode }) {
     () => project({ items: rawItems, entries, drafts }),
     [rawItems, entries, drafts],
   )
-  const stored = useMemo(() => ({ items: rawItems, entries, drafts }), [rawItems, entries, drafts])
+  const stored = useMemo(
+    () => ({ items: rawItems, entries, drafts, settings }),
+    [rawItems, entries, drafts, settings],
+  )
 
   const value = useMemo<DataValue>(() => {
     const ready = loaded.items && loaded.entries && loaded.settings

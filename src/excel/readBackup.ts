@@ -1,6 +1,12 @@
 import * as XLSX from 'xlsx'
 import { z } from 'zod'
-import { draftSchema, entrySchema, itemSchema, type DraftDoc } from '../domain/types'
+import {
+  draftSchema,
+  entrySchema,
+  itemSchema,
+  settingsSchema,
+  type DraftDoc,
+} from '../domain/types'
 import { DATA_FORMAT, DATA_SHEET } from './backup'
 import { cellAt, lastRow, textOf } from './cells'
 
@@ -20,10 +26,27 @@ export type BackupEntry = z.infer<typeof backupEntrySchema>
 
 export type BackupDraft = DraftDoc & { readonly id: string }
 
+/** The settings as the backup keeps them, times in ms. */
+const backupSettingsSchema = settingsSchema
+  .pick({ coverageMonths: true, defaultReorder: true, lastLedgerExportedIds: true })
+  .extend({
+    lastLedgerExportAtMs: z.number().nullable(),
+    workbookImport: z
+      .object({
+        importedAtMs: z.number(),
+        movementCount: z.number().int().min(0),
+        fileName: z.string(),
+      })
+      .nullable(),
+  })
+export type BackupSettings = z.infer<typeof backupSettingsSchema>
+
 export interface BackupRead {
   readonly items: readonly BackupItem[]
   readonly entries: readonly BackupEntry[]
   readonly drafts: readonly BackupDraft[]
+  /** Null for a backup made before settings were kept. */
+  readonly settings: BackupSettings | null
   /** Everything wrong with the file, in Arabic. A backup with any error is not restored. */
   readonly errors: readonly string[]
 }
@@ -70,14 +93,20 @@ function joinParts(
 }
 
 const describe = (type: string, id: string): string =>
-  type === 'item' ? `الصنف ${id}` : type === 'entry' ? `المستند ${id}` : `المسودة ${id}`
+  type === 'settings'
+    ? 'الإعدادات'
+    : type === 'item'
+      ? `الصنف ${id}`
+      : type === 'entry'
+        ? `المستند ${id}`
+        : `المسودة ${id}`
 
 /**
  * Reads the backup's data sheet. Every document is checked against the same schemas the app
  * reads with; a file with any error is reported, never half restored.
  */
 export function readBackup(bytes: ArrayBuffer): BackupRead {
-  const empty = { items: [], entries: [], drafts: [] }
+  const empty = { items: [], entries: [], drafts: [], settings: null }
   let book: XLSX.WorkBook
   try {
     book = XLSX.read(bytes, { type: 'array' })
@@ -99,6 +128,7 @@ export function readBackup(bytes: ArrayBuffer): BackupRead {
   const items: BackupItem[] = []
   const entries: BackupEntry[] = []
   const drafts: BackupDraft[] = []
+  let settings: BackupSettings | null = null
   const errors: string[] = []
   for (const { type, id, json } of joinParts(parts).values()) {
     if (type === 'format') continue
@@ -121,6 +151,10 @@ export function readBackup(bytes: ArrayBuffer): BackupRead {
       const parsed = draftSchema.safeParse(value)
       if (parsed.success) drafts.push({ ...parsed.data, id })
       else errors.push(`${describe(type, id)}: البيانات مش سليمة.`)
+    } else if (type === 'settings') {
+      const parsed = backupSettingsSchema.safeParse(value)
+      if (parsed.success) settings = parsed.data
+      else errors.push(`${describe(type, id)}: البيانات مش سليمة.`)
     } else {
       errors.push(`نوع مش معروف في الملف: ${type}`)
     }
@@ -131,5 +165,5 @@ export function readBackup(bytes: ArrayBuffer): BackupRead {
       errors.push(`إلغاء ${e.id}: المستند اللي بيلغيه مش موجود في النسخة.`)
     }
   }
-  return { items, entries, drafts, errors }
+  return { items, entries, drafts, settings, errors }
 }

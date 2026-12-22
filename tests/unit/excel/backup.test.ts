@@ -1,6 +1,7 @@
 // @vitest-environment node
 import ExcelJS from 'exceljs'
 import { describe, expect, it } from 'vitest'
+import { DEFAULT_SETTINGS } from '../../../src/data/convert'
 import { BACKUP_REMINDER_DAYS, backupReminder } from '../../../src/domain/backupReminder'
 import {
   issueBatchSchema,
@@ -51,7 +52,7 @@ const DATA: BackupData = {
   ],
   receipts: [receiptDoc(), receiptDoc({ id: 'r2', status: 'draft', lines: [], deliveryNo: 'D-2' })],
   issueBatches: [issueDoc()],
-  stored: { items: [], entries: [], drafts: [] },
+  stored: { items: [], entries: [], drafts: [], settings: DEFAULT_SETTINGS },
 }
 
 async function reload(data: BackupData = DATA): Promise<ExcelJS.Workbook> {
@@ -222,10 +223,10 @@ describe('the backup workbook', () => {
       movements: [],
       receipts: [],
       issueBatches: [],
-      stored: { items: [], entries: [], drafts: [] },
+      stored: { items: [], entries: [], drafts: [], settings: DEFAULT_SETTINGS },
     })
-    // The data sheet still holds its format row.
-    expect(book.worksheets.map((s) => s.rowCount)).toEqual([1, 1, 1, 2])
+    // The data sheet still holds its format row and the settings.
+    expect(book.worksheets.map((s) => s.rowCount)).toEqual([1, 1, 1, 3])
   })
 
   it('is named by the day', () => {
