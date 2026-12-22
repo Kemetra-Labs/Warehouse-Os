@@ -32,6 +32,12 @@ export const REPORT_LINKS: readonly MoreLink[] = [
     icon: 'M4 8h13M13 4l4 4-4 4M20 16H7M11 12l-4 4 4 4',
   },
   {
+    to: '/reports/stagnant',
+    label: 'الأصناف الراكدة',
+    hint: 'اللي واقف على الرف من شهور، وقيمته',
+    icon: 'M4 8l8-4 8 4v9l-8 4-8-4zM4 8l8 4 8-4M12 12v9',
+  },
+  {
     to: '/reports/reps',
     label: 'كشف حساب المندوب',
     hint: 'خد إيه، رجّع إيه، وقيمة الصافي',

@@ -1,0 +1,181 @@
+import { Link, useSearchParams } from 'react-router'
+import { useData } from '../../../data/DataProvider'
+import { useLedger } from '../../../data/useLedger'
+import { cairoToday } from '../../../domain/dates'
+import { formatDay } from '../../../domain/fieldInput'
+import { formatMoney } from '../../../domain/money'
+import {
+  journalStart,
+  monthsBetween,
+  stagnantItems,
+  type StagnantRow,
+} from '../../../domain/stagnant'
+import { Bdi } from '../../components/Bdi'
+import { ItemName } from '../../components/ItemName'
+import { ReportShell } from './ReportShell'
+import styles from './Reports.module.css'
+
+const WAITS: readonly number[] = [3, 6, 12, 24]
+const USUAL_WAIT = 6
+/** While the journal is too young for the usual one. */
+const FIRST_WAIT = 3
+
+const monthsLabel = (n: number): string =>
+  n === 1 ? 'شهر' : n === 2 ? 'شهرين' : n <= 10 ? `${n} شهور` : `${n} شهر`
+
+const waited = (r: StagnantRow): string =>
+  `${monthsLabel(r.months)}${r.atLeast ? ' على الأقل' : ''}`
+
+/** كشف الأصناف الراكدة: what to offer back, lend out, or stop ordering. */
+export default function Stagnant() {
+  const { movements } = useData()
+  const { rows: stock } = useLedger()
+  const [params, setParams] = useSearchParams()
+  const today = cairoToday()
+  const start = journalStart(movements)
+  const recorded = start === null ? 0 : monthsBetween(start, today)
+  const asked = Number(params.get('months'))
+  const usual = recorded < USUAL_WAIT ? FIRST_WAIT : USUAL_WAIT
+  const atLeast = WAITS.includes(asked) ? asked : usual
+  const rows = stagnantItems({ rows: stock, movements, today, atLeast })
+  const pieces = rows.reduce((n, r) => n + r.balance, 0)
+  const value = rows.reduce((n, r) => n + r.valueMinor, 0)
+
+  return (
+    <ReportShell
+      title="كشف الأصناف الراكدة"
+      subtitle={`موجودة وما اتصرفش منها من ${monthsLabel(atLeast)} أو أكتر · لحد ${formatDay(today)}`}
+      signatures={['أمين المخزن', 'المراجع']}
+      empty={rows.length === 0}
+      controls={
+        <label className={styles.field}>
+          <span>واقفة من</span>
+          <select
+            value={atLeast}
+            onChange={(e) => setParams({ months: e.target.value }, { replace: true })}
+          >
+            {WAITS.map((n) => (
+              <option key={n} value={n}>
+                {monthsLabel(n)} أو أكتر
+              </option>
+            ))}
+          </select>
+        </label>
+      }
+    >
+      {rows.length === 0 ? (
+        <p className={styles.empty}>
+          {start !== null && recorded < atLeast
+            ? `الحركة المسجّلة بتبدأ من ${formatDay(start)}، فلسه بدري نعرف إيه اللي واقف من ${monthsLabel(atLeast)}. جرّب مدة أقل.`
+            : 'مفيش صنف موجود واقف المدة دي.'}
+        </p>
+      ) : (
+        <>
+          <dl className={styles.totals}>
+            <div>
+              <dt>أصناف راكدة</dt>
+              <dd>{rows.length}</dd>
+            </div>
+            <div>
+              <dt>قطع</dt>
+              <dd>{pieces}</dd>
+            </div>
+            <div className={styles.wideTotal}>
+              <dt>قيمتها (ج)</dt>
+              <dd>
+                <Bdi>{formatMoney(value)}</Bdi>
+              </dd>
+            </div>
+          </dl>
+          <p className={`${styles.explain} ${styles.keep}`}>
+            المدة من آخر صرف، أو من يوم ما الصنف دخل لو ما اتصرفش منه بعدها. «على الأقل» يعني كان
+            موجود من قبل ما التسجيل يبدأ{start === null ? '' : ` يوم ${formatDay(start)}`}. الصرف
+            اللي رجع كله على دفعته مش محسوب. القيمة بالسعر الحالي.
+          </p>
+          <ul className={styles.cards} aria-label="الأصناف الراكدة">
+            {rows.map((r) => (
+              <li key={r.item.code}>
+                <Link to={`/items/${r.item.code}`} className={styles.card}>
+                  <span className={styles.cardText}>
+                    <b>
+                      <ItemName item={r.item} />
+                    </b>
+                    <small>
+                      <Bdi>{r.item.code}</Bdi> · واقف من {waited(r)} ·{' '}
+                      <Bdi>{formatMoney(r.valueMinor)}</Bdi> ج
+                    </small>
+                    <small>
+                      {r.lastIssued === null
+                        ? 'مفيش صرف مسجّل'
+                        : `آخر صرف ${formatDay(r.lastIssued)}`}
+                      {r.supplier === '' ? '' : ` · ${r.supplier}`}
+                    </small>
+                  </span>
+                  <span className={styles.ask}>
+                    <small>الرصيد</small>
+                    <strong>{r.balance}</strong>
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+          <table className={styles.table}>
+            <thead>
+              <tr>
+                <th scope="col">م</th>
+                <th scope="col">ص</th>
+                <th scope="col">الكود</th>
+                <th scope="col" className={styles.nameCol}>
+                  الصنف
+                </th>
+                <th scope="col">المقاس</th>
+                <th scope="col">الشركة</th>
+                <th scope="col">آخر استلام</th>
+                <th scope="col">آخر صرف</th>
+                <th scope="col">واقف من</th>
+                <th scope="col">الرصيد</th>
+                <th scope="col">القيمة (ج)</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r, i) => (
+                <tr key={r.item.code}>
+                  <td>{i + 1}</td>
+                  <td>{r.item.page}</td>
+                  <td>
+                    <Bdi>{r.item.code}</Bdi>
+                  </td>
+                  <td className={styles.nameCol}>
+                    <Link to={`/items/${r.item.code}`}>{r.item.nameAr}</Link>
+                  </td>
+                  <td>
+                    <Bdi>{r.item.size}</Bdi>
+                  </td>
+                  <td>{r.supplier}</td>
+                  <td>{r.lastReceived === null ? '' : formatDay(r.lastReceived)}</td>
+                  <td>{r.lastIssued === null ? 'مفيش' : formatDay(r.lastIssued)}</td>
+                  <td>{waited(r)}</td>
+                  <td className={styles.strong}>{r.balance}</td>
+                  <td>
+                    <Bdi>{formatMoney(r.valueMinor)}</Bdi>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot>
+              <tr>
+                <th scope="row" colSpan={9}>
+                  الإجمالي
+                </th>
+                <td>{pieces}</td>
+                <td>
+                  <Bdi>{formatMoney(value)}</Bdi>
+                </td>
+              </tr>
+            </tfoot>
+          </table>
+        </>
+      )}
+    </ReportShell>
+  )
+}
