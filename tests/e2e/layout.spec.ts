@@ -310,5 +310,15 @@ test.describe('a wide screen', () => {
       client: document.documentElement.clientWidth,
     }))
     expect(widths.scroll).toBeLessThanOrEqual(widths.client)
+
+    // The items are a table there, and a heading sorts it.
+    await nav.getByRole('link', { name: 'الأصناف', exact: true }).click()
+    const table = page.getByRole('table', { name: 'الأصناف' })
+    await table.getByRole('button', { name: 'الرصيد' }).click()
+    await expect(page).toHaveURL(/sort=balance/)
+    await expect(table.getByRole('columnheader', { name: 'الرصيد' })).toHaveAttribute(
+      'aria-sort',
+      'ascending',
+    )
   })
 })

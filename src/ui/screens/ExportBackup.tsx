@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { toMillis } from '../../data/convert'
 import { useData } from '../../data/DataProvider'
-import { useSyncState } from '../../data/sync'
+import { useOutboxEntries } from '../../data/useOutboxEntries'
 import { markBackupDone } from '../../data/repos/settings'
 import { backupReminder } from '../../domain/backupReminder'
 import { cairoToday } from '../../domain/dates'
@@ -23,11 +23,13 @@ export interface ExportBackupProps {
 
 /** FR-062: a full copy of items, movements and documents, and the 7-day reminder. */
 export function ExportBackup({ primary = false }: ExportBackupProps) {
-  const { items, movements, receipts, issueBatches, settings, stored, serverConfirmed } = useData()
-  const sync = useSyncState()
-  // Read from this device alone, or with documents still waiting: the file may miss some, so it
-  // must not quiet the reminder.
-  const complete = serverConfirmed && sync.kind === 'synced' && navigator.onLine
+  const { items, movements, receipts, issueBatches, settings, stored, outbox, serverConfirmed } =
+    useData()
+  const { entries: unsent } = useOutboxEntries(outbox)
+  // Read from this device alone, the file may miss what another one posted; and a document still
+  // waiting here could be refused. Such a file must not quiet the reminder.
+  const complete =
+    serverConfirmed && unsent.every((e) => e.status === 'reviewed') && navigator.onLine
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [justDone, setJustDone] = useState(false)

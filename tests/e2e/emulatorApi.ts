@@ -308,7 +308,8 @@ export async function signInAsOwner(page: Page, uid: string): Promise<void> {
     [`firebase:authUser:${API_KEY}:[DEFAULT]`, JSON.stringify(user)],
   )
   await page.reload()
-  await expect(page.getByRole('link', { name: 'استلام طلبية جديدة' })).toBeVisible({
+  // The board shows on every width; the two jobs are in the rail on a wide one.
+  await expect(page.getByRole('region', { name: 'ملخص المخزن' })).toBeVisible({
     timeout: 20_000,
   })
 }

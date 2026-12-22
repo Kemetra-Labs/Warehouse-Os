@@ -18,7 +18,6 @@ import { issueDoc, item, mov, receiptDoc, ts } from '../../helpers/exportFixture
 const mocks = vi.hoisted(() => ({
   data: {} as Record<string, unknown>,
   unsent: [] as { id: string }[],
-  sync: { kind: 'synced' } as Record<string, unknown>,
   downloadLedgerRows: vi.fn(),
   downloadBackup: vi.fn(),
   downloadReceiptPrint: vi.fn(),
@@ -31,7 +30,6 @@ vi.mock('../../../src/data/DataProvider', () => ({ useData: () => mocks.data }))
 vi.mock('../../../src/data/useOutboxEntries', () => ({
   useOutboxEntries: () => ({ entries: mocks.unsent }),
 }))
-vi.mock('../../../src/data/sync', () => ({ useSyncState: () => mocks.sync }))
 vi.mock('../../../src/data/repos/settings', () => ({
   markLedgerExported: mocks.markLedgerExported,
   markBackupDone: mocks.markBackupDone,
@@ -49,7 +47,6 @@ let root: Root
 beforeEach(() => {
   localStorage.clear()
   mocks.unsent = []
-  mocks.sync = { kind: 'synced' }
   host = document.createElement('div')
   document.body.append(host)
   root = createRoot(host)
@@ -217,7 +214,7 @@ describe('ExportBackup', () => {
   it('gives a possibly incomplete backup, says so, and keeps the reminder', async () => {
     for (const incomplete of ['unconfirmed', 'unsent'] as const) {
       setData({ serverConfirmed: incomplete !== 'unconfirmed' })
-      mocks.sync = { kind: incomplete === 'unsent' ? 'pending' : 'synced', count: 1 }
+      mocks.unsent = incomplete === 'unsent' ? [{ id: 'e1' }] : []
       await mount(<ExportBackup />)
       click(buttonByText(host, 'نزّل نسخة احتياطية'))
       await flush()
