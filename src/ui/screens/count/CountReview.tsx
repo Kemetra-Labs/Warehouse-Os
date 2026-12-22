@@ -4,13 +4,12 @@ import type { ItemRow } from '../../../data/deriveLedger'
 import { useSyncState } from '../../../data/sync'
 import {
   COUNT_REASONS,
-  countedLines,
   countSummary,
   DEFAULT_COUNT_REASON,
-  movedSince,
   variance,
   type CountDraft,
 } from '../../../domain/count'
+import type { CheckedLine, CountAnswer, CountQuestion } from '../../../domain/countCheck'
 import { formatMoney } from '../../../domain/money'
 import { Bdi } from '../../components/Bdi'
 import { BottomSheet } from '../../components/BottomSheet'
@@ -48,10 +47,43 @@ export function CountStats({ lines }: Pick<CountDraft, 'lines'>) {
   )
 }
 
+interface QuestionProps {
+  readonly question: CountQuestion
+  readonly onAnswer: (answer: CountAnswer) => void
+  readonly onRecount: () => void
+}
+
+/** What only the storekeeper knows: whether the book was put right, or the goods changed. */
+function Question({ question, onAnswer, onRecount }: QuestionProps) {
+  const manual = question.kind === 'manual'
+  return (
+    <div className={styles.question}>
+      <p>
+        {manual ? (
+          <>
+            اتسجّلت تسوية <Bdi>{signed(question.qty)}</Bdi> على الصنف ده بعد ما اتعدّ. كانت إيه؟
+          </>
+        ) : (
+          'رصيد الصنف ده اتغير، ومش باين التغيير كان قبل العدّ ولا بعده.'
+        )}
+      </p>
+      <Button onClick={manual ? () => onAnswer('book') : onRecount}>
+        {manual ? 'تصليح لغلط في الدفتر' : 'قبل العدّ'}
+      </Button>
+      <Button onClick={() => onAnswer('stock')}>
+        {manual ? 'البضاعة نفسها اتغيرت بعد العدّ' : 'بعد العدّ'}
+      </Button>
+    </div>
+  )
+}
+
 export interface CountReviewProps {
-  readonly draft: CountDraft
+  /** What was counted, held against what the ledger wrote since. */
+  readonly checked: readonly CheckedLine[]
   readonly rows: readonly ItemRow[]
-  readonly balanceOf: (itemCode: string) => number
+  /** Receipts and issue batches started and not posted. */
+  readonly openDocs: number
+  readonly onAnswer: (key: string, answer: CountAnswer) => void
   readonly onReason: (itemCode: string, reason: string) => void
   /** Holds what was counted of an item against its balance of now. */
   readonly onRecount: (itemCode: string, qty: number) => void
@@ -62,7 +94,7 @@ export interface CountReviewProps {
 
 /** The differences, each with its reason, and what was not counted; then اعتماد. */
 export function CountReview(props: CountReviewProps) {
-  const { draft, rows, balanceOf } = props
+  const { checked, rows, openDocs } = props
   const [confirming, setConfirming] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -71,12 +103,16 @@ export function CountReview(props: CountReviewProps) {
   const sync = useSyncState()
 
   const names = new Map(rows.map((r) => [r.item.code, r.item]))
-  const lines = countedLines(draft.lines)
-  const moved = movedSince(draft.lines, balanceOf)
+  const lines = checked.map((c) => c.line)
+  const moved = checked.filter((c) => c.moved && !c.question).length
+  const corrected = checked.filter((c) => c.corrected !== 0).length
+  const questions = checked.filter((c) => c.question).length
   const changes = lines.filter((l) => variance(l) !== 0).length
-  const shown = lines
-    .filter((l) => variance(l) !== 0 || moved.has(l.itemCode))
-    .sort((a, b) => (names.get(a.itemCode)?.page ?? 0) - (names.get(b.itemCode)?.page ?? 0))
+  const page = (c: CheckedLine): number => names.get(c.line.itemCode)?.page ?? 0
+  const shown = checked
+    .filter((c) => variance(c.line) !== 0 || c.moved || c.corrected !== 0 || c.question)
+    // What must be answered comes first.
+    .sort((a, b) => Number(!a.question) - Number(!b.question) || page(a) - page(b))
   const counted = new Set(lines.map((l) => l.itemCode))
   const uncounted = rows.filter((r) => !counted.has(r.item.code)).length
 
@@ -99,16 +135,33 @@ export function CountReview(props: CountReviewProps) {
   return (
     <>
       <Button onClick={props.onBack}>ارجع للعدّ</Button>
-      <CountStats lines={draft.lines} />
+      <CountStats lines={lines} />
       {uncounted > 0 ? (
         <p className={styles.notice} data-testid="uncounted">
           {uncounted} صنف لسه ما اتعدّش. رصيدهم هيفضل زي ما هو.
         </p>
       ) : null}
-      {moved.size > 0 ? (
+      {questions > 0 ? (
+        <p className={styles.notice} role="status" data-testid="questions">
+          {questions} صنف رصيدهم اتغير بعد ما اتعدّوا، ومحتاجين إجابة منك تحت قبل الاعتماد.
+        </p>
+      ) : null}
+      {corrected > 0 ? (
+        <p className={styles.notice} data-testid="corrected">
+          {corrected} صنف رصيدهم في الدفتر اتصلّح بعد ما اتعدّوا (جرد تاني أو إلغاء مستند). الفرق
+          هنا محسوب على الرصيد بعد التصليح.
+        </p>
+      ) : null}
+      {openDocs > 0 ? (
+        <p className={styles.notice} data-testid="open-docs">
+          فيه {openDocs} مستند صرف أو استلام لسه ما اتعتمدش. لو بضاعته اتحركت قبل العدّ، اعتمده
+          الأول عشان ما يطلعش فرق.
+        </p>
+      ) : null}
+      {moved > 0 ? (
         <p className={styles.notice} data-testid="moved">
-          {moved.size} صنف اتسجّل عليه حركة بعد ما اتعدّ، ومتعلّم تحت. لو الحركة كانت قبل العدّ، دوس
-          على زرارها عشان الفرق يتحسب على رصيد دلوقتي.
+          {moved} صنف اتسجّل عليه حركة بعد ما اتعدّ، ومتعلّم تحت. لو الحركة كانت قبل العدّ، دوس على
+          زرارها عشان الفرق يتحسب على رصيد دلوقتي.
         </p>
       ) : null}
       {!online || sync.kind !== 'synced' ? (
@@ -120,7 +173,7 @@ export function CountReview(props: CountReviewProps) {
       {changes === 0 ? <p className={styles.match}>كل اللي اتعدّ مطابق للدفتر.</p> : null}
       {shown.length === 0 ? null : (
         <ul className={styles.diffs} aria-label="الفروق">
-          {shown.map((l) => {
+          {shown.map(({ line: l, moved: goods, corrected: fixed, question }) => {
             const item = names.get(l.itemCode)
             const reason = l.reason ?? DEFAULT_COUNT_REASON
             const reasons = COUNT_REASONS.includes(reason)
@@ -132,7 +185,8 @@ export function CountReview(props: CountReviewProps) {
                   <b>{item?.nameAr ?? l.itemCode}</b>
                   <small>
                     <Bdi>{l.itemCode}</Bdi> · الدفتر <Bdi>{l.bookQty}</Bdi> · الفعلي {l.countedQty}
-                    {moved.has(l.itemCode) ? (
+                    {fixed === 0 ? null : ' · الدفتر اتصلّح بعد العدّ'}
+                    {goods && !question ? (
                       <span className={styles.movedMark}> · اتحرك بعد العدّ</span>
                     ) : null}
                   </small>
@@ -140,7 +194,7 @@ export function CountReview(props: CountReviewProps) {
                 <strong data-short={variance(l) < 0 ? 'true' : undefined}>
                   <Bdi>{signed(variance(l))}</Bdi>
                 </strong>
-                {variance(l) === 0 ? null : (
+                {variance(l) === 0 || question ? null : (
                   <label className={styles.reason}>
                     <span>السبب</span>
                     <select
@@ -156,7 +210,13 @@ export function CountReview(props: CountReviewProps) {
                     </select>
                   </label>
                 )}
-                {moved.has(l.itemCode) ? (
+                {question ? (
+                  <Question
+                    question={question}
+                    onAnswer={(answer) => props.onAnswer(question.key, answer)}
+                    onRecount={() => props.onRecount(l.itemCode, l.countedQty)}
+                  />
+                ) : goods ? (
                   <Button onClick={() => props.onRecount(l.itemCode, l.countedQty)}>
                     الحركة كانت قبل العدّ
                   </Button>
@@ -175,7 +235,7 @@ export function CountReview(props: CountReviewProps) {
         <Button
           variant="seal"
           size="main"
-          disabled={lines.length === 0 || busy}
+          disabled={lines.length === 0 || questions > 0 || busy}
           onClick={() => setConfirming(true)}
         >
           اعتماد

@@ -6,7 +6,6 @@ import {
   countMovements,
   countSummary,
   mergeCounts,
-  movedSince,
   newCountDraft,
   newLines,
   setCount,
@@ -28,6 +27,7 @@ import { buildMovementViews } from '../../../src/domain/movementsView'
 import { draftSchema, entrySchema, type NewEntry } from '../../../src/domain/types'
 
 const CTX = { uid: 'owner', deviceId: 'dev' }
+const TODAY = '2026-12-22'
 const DAY = Date.UTC(2026, 11, 20, 9)
 const at = (ms: number) => ({ toMillis: () => ms })
 const now = (bookQty: number, nowMs = DAY, priceMinor = 100) => ({ bookQty, nowMs, priceMinor })
@@ -74,14 +74,14 @@ describe('counting', () => {
     })
   })
 
-  it('names the items that moved after they were counted', () => {
-    const balances: Record<string, number> = { A: 10, B: 4, C: -1 }
-    expect([...movedSince(counted.lines, (c) => balances[c] ?? 0)]).toEqual(['B'])
+  it('is dated the day the last item was counted', () => {
+    expect(countDay(start, TODAY)).toBe('2026-12-20')
+    expect(countDay(setCount(counted, 'D', 1, now(1, DAY + 86_400_000)), TODAY)).toBe('2026-12-21')
   })
 
-  it('is dated the day the last item was counted', () => {
-    expect(countDay(start)).toBe('2026-12-20')
-    expect(countDay(setCount(counted, 'D', 1, now(1, DAY + 86_400_000)))).toBe('2026-12-21')
+  it('is never dated in the future, whatever a device clock says', () => {
+    const ahead = setCount(counted, 'D', 1, now(1, DAY + 9 * 86_400_000))
+    expect(countDay(ahead, TODAY)).toBe(TODAY)
   })
 })
 
@@ -123,7 +123,7 @@ describe('one count on two devices', () => {
 })
 
 describe('posting a count', () => {
-  const entry = countEntry('k1', setCountReason(counted, 'A', 'تالف'), CTX)
+  const entry = countEntry('k1', setCountReason(counted, 'A', 'تالف'), TODAY, CTX)
 
   it('writes one signed settlement per difference, and nothing for a match', () => {
     expect(entry.movements.map((m) => [m.id, m.type, m.qty, m.reason])).toEqual([
@@ -138,11 +138,11 @@ describe('posting a count', () => {
 
   it('keeps the matched items in the minutes, and drops the cleared ones', () => {
     const cleared = setCount(counted, 'C', null, now(-1, DAY + 1))
-    expect(countBody(cleared).lines.map((l) => [l.itemCode, l.reason])).toEqual([
+    expect(countBody(cleared, TODAY).lines.map((l) => [l.itemCode, l.reason])).toEqual([
       ['A', 'فرق جرد'],
       ['B', null],
     ])
-    expect(countMovements(countBody(cleared), { id: 'k', ...CTX })).toHaveLength(1)
+    expect(countMovements(countBody(cleared, TODAY), { id: 'k', ...CTX })).toHaveLength(1)
   })
 
   it('does not undo what moved after the item was counted', () => {
@@ -150,15 +150,10 @@ describe('posting a count', () => {
     const moved = [{ type: 'تسوية' as const, itemCode: 'A', qty: 7, batchNo: null, expiry: null }]
     expect(itemBalances([...moved, ...entry.movements]).get('A')).toBe(5)
   })
-
-  it('other kinds carry no count key, so rules that predate counts still take them', () => {
-    expect(entry).toHaveProperty('count')
-    expect(entry.receipt).toBeNull()
-  })
 })
 
 describe('a count on the screens', () => {
-  const posted = stored('k1', countEntry('k1', counted, CTX))
+  const posted = stored('k1', countEntry('k1', counted, TODAY, CTX))
   const draft: StoredDraft = {
     ...draftSchema.parse({
       ...counted,

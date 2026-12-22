@@ -6,6 +6,7 @@ import { getDeviceId } from '../../../data/deviceId'
 import type { CancelAttempt } from '../../../data/posting'
 import { cancelCount } from '../../../data/repos/counts'
 import { countedLines, countSummary, scopeLabel, variance } from '../../../domain/count'
+import { settledTwice } from '../../../domain/countCheck'
 import { cairoToday } from '../../../domain/dates'
 import type { CountRow } from '../../../domain/entry'
 import { formatDay } from '../../../domain/fieldInput'
@@ -26,7 +27,7 @@ const CANCEL_SUMMARY = 'الإلغاء بيرجّع الأرصدة اللي ال
 /** A posted count: the minutes (محضر الجرد) to print and sign, and the way to cancel it. */
 export function CountRecord({ count }: { readonly count: CountRow }) {
   const { state } = useAuth()
-  const { items, movements, outbox } = useData()
+  const { items, movements, counts, outbox } = useData()
   const [diffsOnly, setDiffsOnly] = useState(false)
   // It takes the place of the review, which may have been scrolled to its last difference.
   useEffect(() => {
@@ -43,6 +44,7 @@ export function CountRecord({ count }: { readonly count: CountRow }) {
     [count.lines, byCode],
   )
   const lines = diffsOnly ? all.filter((l) => variance(l) !== 0) : all
+  const twice = useMemo(() => settledTwice(count, counts), [count, counts])
   const summary = countSummary(count.lines)
   const cancelled = count.status === 'cancelled'
   const at = toMillis(cancelled ? count.cancelledAt : count.postedAt)
@@ -56,7 +58,7 @@ export function CountRecord({ count }: { readonly count: CountRow }) {
   return (
     <ReportShell
       title={cancelled ? 'محضر جرد (ملغي)' : 'محضر جرد'}
-      subtitle={`${scopeLabel(count.scope)} · ${formatDay(count.businessDate)} · ${summary.counted} صنف اتعدّ، ${summary.differences} فيهم فرق`}
+      subtitle={`${scopeLabel(count.scope)} · ${formatDay(count.businessDate)} · ${summary.counted} صنف اتعدّ، ${summary.differences} فيهم فرق${diffsOnly ? ' · الفروق بس' : ''}`}
       signatures={['أمين المخزن', 'عضو لجنة الجرد', 'رئيس لجنة الجرد']}
       back={{ to: '/count', label: 'الجرد' }}
       controls={
@@ -79,6 +81,12 @@ export function CountRecord({ count }: { readonly count: CountRow }) {
             docNumber="جرد"
           />
         </div>
+        {twice.length > 0 ? (
+          <p className={styles.notice} role="alert">
+            {twice.length} صنف اتحسب فرقهم مرتين: في الجرد ده وفي جرد تاني اتعتمد من غير ما يشوفه.
+            الغي واحد من الاتنين عشان الرصيد يتظبط.
+          </p>
+        ) : null}
         {cancelled ? <CancelledNote noun={COUNT_NOUN} reason={count.cancelReason} /> : null}
       </div>
       <ul className={report.cards} aria-label="محضر الجرد">
@@ -157,6 +165,11 @@ export function CountRecord({ count }: { readonly count: CountRow }) {
           </tr>
         </tfoot>
       </table>
+      <p className={styles.uncountedNote}>
+        {diffsOnly
+          ? 'المحضر ده فيه الفروق بس. باقي الأصناف طلعت مطابقة أو ما اتعدّتش، ورصيدها زي ما هو.'
+          : 'أي صنف مش مكتوب هنا ما اتعدّش، ورصيده زي ما هو.'}
+      </p>
       {!cancelled ? (
         <div className={styles.screenOnly}>
           <CancelAction

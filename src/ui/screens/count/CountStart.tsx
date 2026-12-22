@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router'
 import { useData } from '../../../data/DataProvider'
 import { useLedger } from '../../../data/useLedger'
 import { countedLines, scopeLabel } from '../../../domain/count'
+import { settledTwice } from '../../../domain/countCheck'
 import { postedDocuments } from '../../../domain/documents'
 import { formatDay } from '../../../domain/fieldInput'
 import { categoriesOf } from '../../../domain/items'
@@ -10,6 +11,7 @@ import { MAX_COUNT_LINES } from '../../../domain/types'
 import { Bdi } from '../../components/Bdi'
 import { Button } from '../../components/Button'
 import styles from './Count.module.css'
+import { HeldCounts } from './HeldCounts'
 import { scopeRows } from './scope'
 
 /** The route `/count`: go on with an open count, start one, or look at the ones before. */
@@ -21,6 +23,10 @@ export default function CountStart() {
   const categories = useMemo(() => categoriesOf(rows.map((r) => r.item)), [rows])
   const open = counts.filter((c) => c.status === 'draft')
   const past = useMemo(() => postedDocuments([], [], counts), [counts])
+  const twice = useMemo(
+    () => new Set(counts.filter((c) => settledTwice(c, counts).length > 0).map((c) => c.id)),
+    [counts],
+  )
   const size = scopeRows(rows, scope).length
 
   return (
@@ -28,6 +34,7 @@ export default function CountStart() {
       <h1 id="count-start-title" className={styles.title}>
         الجرد
       </h1>
+      <HeldCounts />
       {open.length > 0 ? (
         <ul className={styles.docs} aria-label="جرد مفتوح">
           {open.map((c) => (
@@ -61,6 +68,11 @@ export default function CountStart() {
         {size} صنف. اللي ما تعدّوش بيفضل رصيده زي ما هو، ومش بيتحسب صفر. تقدر تسيب الجرد وترجع
         تكمّله، والصرف والاستلام شغالين عادي.
       </p>
+      {open.some((c) => c.scope === '' || scope === '' || c.scope === scope) ? (
+        <p className={styles.notice} data-testid="overlap">
+          فيه جرد مفتوح بيغطي نفس الأصناف. الأحسن تكمّله بدل ما تبدأ واحد تاني.
+        </p>
+      ) : null}
       {size > MAX_COUNT_LINES ? (
         <p className={styles.notice} role="alert">
           الجرد الواحد آخره {MAX_COUNT_LINES} صنف. اختار فئة واجرد فئة فئة.
@@ -92,6 +104,7 @@ export default function CountStart() {
                     <b>{d.party}</b>
                     <small>
                       {d.items} صنف{d.cancelled ? ' · ملغي' : ''}
+                      {twice.has(d.link.split('/').pop() ?? '') ? ' · فيه فرق اتحسب مرتين' : ''}
                     </small>
                   </span>
                   <small>

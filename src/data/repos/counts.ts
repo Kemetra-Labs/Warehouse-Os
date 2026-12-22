@@ -3,6 +3,7 @@ import { countedLines, scopeLabel, variance, type CountDraft } from '../../domai
 import { cairoToday } from '../../domain/dates'
 import type { CountRow } from '../../domain/entry'
 import { getDeviceId } from '../deviceId'
+import { getHeldCounts } from '../heldCounts'
 import type { Outbox } from '../outbox'
 import {
   postCancelEntry,
@@ -22,7 +23,8 @@ export interface CountAuthor {
 /**
  * Writes the lines of `draft` into this device's part of an open count. Every device has its own
  * part and the latest line of an item is picked on reading, so a write that arrives late can
- * neither wipe nor outrank a later count. Rules refuse it once the count is posted.
+ * neither wipe nor outrank a later count. Rules refuse it once the count is posted. Settles when the
+ * server answers; what it accepted is no longer held on this device.
  */
 export function saveCountDraft(id: string, draft: CountDraft): Promise<void> {
   const { businessDate, scope, lines } = draft
@@ -32,7 +34,14 @@ export function saveCountDraft(id: string, draft: CountDraft): Promise<void> {
     businessDate,
     scope,
     lines: { [getDeviceId()]: Object.fromEntries(lines.map((l) => [l.itemCode, l])) },
-  })
+  }).then(() => getHeldCounts().release(id, lines))
+}
+
+/** Saves lines kept on this device until the server has them (see `heldCounts`). */
+export function saveHeldCount(id: string, draft: CountDraft): void {
+  const held = getHeldCounts()
+  held.hold(id, draft)
+  saveCountDraft(id, draft).catch(() => undefined) // refused: they stay held, and are offered
 }
 
 /** Posts a count (اعتماد) as one entry; works offline, like every post. */

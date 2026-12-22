@@ -149,39 +149,31 @@ export function countSummary(lines: readonly CountLine[]): CountSummary {
   }
 }
 
-/** Items whose balance is no longer what it was when they were counted: worth a second look. */
-export function movedSince(
-  lines: readonly CountLine[],
-  balanceOf: (itemCode: string) => number,
-): ReadonlySet<string> {
-  return new Set(
-    countedLines(lines)
-      .filter((l) => balanceOf(l.itemCode) !== l.bookQty)
-      .map((l) => l.itemCode),
-  )
-}
-
 export interface CountContext {
   readonly id: string
   readonly uid: string
   readonly deviceId: string
 }
 
-/** The day the last item was counted: the difference belongs to it, not to the day of posting. */
-export function countDay(draft: CountDraft): string {
+/**
+ * The day the last item was counted: the difference belongs to it, not to the day of posting.
+ * Never after `today`: a device whose clock runs ahead must not date it in the future.
+ */
+export function countDay(draft: CountDraft, today: string): string {
   const last = countedLines(draft.lines).reduce((ms, l) => Math.max(ms, l.countedAtMs), 0)
-  return last === 0 ? draft.businessDate : cairoToday(new Date(last))
+  const day = last === 0 ? draft.businessDate : cairoToday(new Date(last))
+  return day > today ? today : day
 }
 
 /** The count as posted: only what was counted, by code, each difference with its reason. */
-export function countBody(draft: CountDraft): CountBody {
+export function countBody(draft: CountDraft, today: string): CountBody {
   const lines = countedLines(draft.lines)
     .map((l) => ({
       ...l,
       reason: variance(l) === 0 ? null : (l.reason ?? DEFAULT_COUNT_REASON),
     }))
     .sort((a, b) => a.itemCode.localeCompare(b.itemCode))
-  return { businessDate: countDay(draft), scope: draft.scope, lines }
+  return { businessDate: countDay(draft, today), scope: draft.scope, lines }
 }
 
 /** One signed تسوية per difference. An item that matched writes nothing. */

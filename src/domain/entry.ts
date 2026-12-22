@@ -120,8 +120,13 @@ export function cancelEntry(
 }
 
 /** A posted stock count: what was counted, and one تسوية per difference (maybe none). */
-export function countEntry(id: string, draft: CountDraft, ctx: EntryContext): NewEntry {
-  const body = countBody(draft)
+export function countEntry(
+  id: string,
+  draft: CountDraft,
+  today: string,
+  ctx: EntryContext,
+): NewEntry {
+  const body = countBody(draft, today)
   return {
     ...base('count', body.businessDate, countMovements(body, { id, ...ctx }), ctx),
     count: body,

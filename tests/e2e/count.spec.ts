@@ -170,4 +170,48 @@ test.describe('stock count', () => {
     await phone.context.close()
     await laptop.context.close()
   })
+
+  test('what a phone counted offline is offered again when the count was posted without it', async ({
+    browser,
+    request,
+  }) => {
+    test.setTimeout(120_000)
+    await clearStore(request)
+    await ensureOwnerAccount(request, OWNER_UID)
+    await seedItems(request, [
+      { code: 'CNT-01', page: 501, nameAr: 'صنف أول', priceMinor: 1_000 },
+      { code: 'CNT-02', page: 502, nameAr: 'صنف تاني', priceMinor: 2_000 },
+    ])
+    const open = async () => {
+      const context = await browser.newContext({ ...devices['Pixel 7'] })
+      const page = await context.newPage()
+      await signInAsOwner(page, OWNER_UID)
+      await page.goto('/count')
+      return { context, page }
+    }
+    const first = await open()
+    const second = await open()
+    await first.page.getByRole('button', { name: 'ابدأ الجرد' }).click()
+    await field(first.page, 'صنف أول').fill('3')
+    const resume = second.page.getByRole('list', { name: 'جرد مفتوح' }).getByRole('link')
+    await resume.click({ timeout: 30_000 })
+    await expect(field(second.page, 'صنف أول')).toHaveValue('3')
+
+    await second.context.setOffline(true)
+    await field(second.page, 'صنف تاني').fill('7')
+    await first.page.getByRole('button', { name: 'راجع الفروق' }).click()
+    await first.page.getByRole('button', { name: 'اعتماد', exact: true }).click()
+    await first.page.getByRole('button', { name: 'أيوه، اعتمد الجرد' }).click()
+    await expect(postedSeal(first.page)).toBeVisible()
+    await waitForEntry(request, 'kind', 'count')
+
+    await second.context.setOffline(false)
+    const held = second.page.getByTestId('held-count')
+    await expect(held).toContainText('1 صنف', { timeout: 60_000 })
+    await held.getByRole('button', { name: 'ابدأ جرد جديد بيهم' }).click()
+    await expect(field(second.page, 'صنف تاني')).toHaveValue('7')
+    await expect(field(second.page, 'صنف أول')).toHaveValue('')
+    await first.context.close()
+    await second.context.close()
+  })
 })

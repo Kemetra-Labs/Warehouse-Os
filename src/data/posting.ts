@@ -133,7 +133,8 @@ export async function postCountEntry(
   if (counted > MAX_COUNT_LINES) {
     return { ok: false, message: `الجرد الواحد آخره ${MAX_COUNT_LINES} صنف. اجرد فئة فئة.` }
   }
-  const entry = countEntry(input.id, input.draft, { uid: input.uid, deviceId: input.deviceId })
+  const ctx = { uid: input.uid, deviceId: input.deviceId }
+  const entry = countEntry(input.id, input.draft, input.today, ctx)
   const label = `جرد ${scopeLabel(input.draft.scope)}`
   const { committed } = await queueEntry({ id: input.id, entry, label, gtinLinks: [] }, deps)
   return { ok: true, committed }

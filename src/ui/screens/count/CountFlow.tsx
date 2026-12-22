@@ -4,6 +4,7 @@ import { useAuth } from '../../../app/AuthProvider'
 import { useData } from '../../../data/DataProvider'
 import { getDeviceId } from '../../../data/deviceId'
 import { postCount, saveCountDraft } from '../../../data/repos/counts'
+import { getHeldCounts } from '../../../data/heldCounts'
 import { deleteDraftDoc } from '../../../data/repos/entries'
 import { useLedger } from '../../../data/useLedger'
 import {
@@ -15,6 +16,7 @@ import {
   setCountReason,
   type CountDraft,
 } from '../../../domain/count'
+import { checkCount, type CountAnswer } from '../../../domain/countCheck'
 import { cairoToday } from '../../../domain/dates'
 import { BottomSheet } from '../../components/BottomSheet'
 import { Button } from '../../components/Button'
@@ -24,6 +26,7 @@ import styles from './Count.module.css'
 import { CountEntry } from './CountEntry'
 import { CountRecord } from './CountRecord'
 import { CountReview } from './CountReview'
+import { HeldCounts } from './HeldCounts'
 import { scopeRows } from './scope'
 
 const COUNT_AUTOSAVE: AutosaveAdapter<CountDraft> = {
@@ -32,12 +35,13 @@ const COUNT_AUTOSAVE: AutosaveAdapter<CountDraft> = {
 }
 
 /** The bottom bar is hidden on a count, so this has its own way back. */
-function Missing() {
+function Missing({ id }: { readonly id: string }) {
   return (
     <section data-column="work" className={styles.screen}>
       <p className={styles.notice} role="alert">
         الجرد ده مش مفتوح على الجهاز ده. ممكن يكون اتمسح من جهاز تاني، أو لسه ما اتعملّوش مزامنة.
       </p>
+      <HeldCounts only={id} />
       <Link to="/count" className={styles.link}>
         ارجع للجرد
       </Link>
@@ -60,7 +64,7 @@ function CountEditor({ id, stored, scope }: EditorProps) {
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   const { state } = useAuth()
-  const { outbox } = useData()
+  const { outbox, movements, receipts, issueBatches } = useData()
   const ledger = useLedger()
   const [own, setOwn] = useState<CountDraft>(() => stored ?? newCountDraft(scope, cairoToday()))
   const [deleting, setDeleting] = useState(false)
@@ -78,14 +82,24 @@ function CountEditor({ id, stored, scope }: EditorProps) {
   const { schedule, pause, resume } = autosave
   const save = useCallback((): void => {
     const lines = newLines(stored, draft)
-    if (!gone && lines.length > 0) schedule({ ...draft, lines })
-  }, [stored, draft, gone, schedule])
+    if (gone || posted || lines.length === 0) return
+    getHeldCounts().hold(id, { ...draft, lines })
+    schedule({ ...draft, lines })
+  }, [id, stored, draft, gone, posted, schedule])
   useEffect(save, [save])
   useEffect(() => {
     if (!gone) return
     pause()
     return resume
   }, [gone, pause, resume])
+
+  const [answers, setAnswers] = useState<ReadonlyMap<string, CountAnswer>>(new Map())
+  const checked = useMemo(
+    () => checkCount(draft.lines, movements, answers),
+    [draft.lines, movements, answers],
+  )
+  const isOpen = (d: { readonly status: string }): boolean => d.status === 'draft'
+  const openDocs = receipts.filter(isOpen).length + issueBatches.filter(isOpen).length
 
   const review = params.get('step') === 'review' && draft.lines.length > 0
   // Each step starts at its top, and a screen reader hears its title.
@@ -117,9 +131,13 @@ function CountEditor({ id, stored, scope }: EditorProps) {
     pause()
     try {
       const author = { uid: state.user.uid, deviceId: getDeviceId() }
-      const result = await postCount({ id, draft, ...author }, outbox)
+      const result = await postCount(
+        { id, draft: { ...draft, lines: checked.map((c) => c.line) }, ...author },
+        outbox,
+      )
       if (result.ok) {
         setPosted(true)
+        getHeldCounts().discard(id)
         return null
       }
       keepEditing()
@@ -131,12 +149,13 @@ function CountEditor({ id, stored, scope }: EditorProps) {
   }
   const remove = (): void => {
     pause()
+    getHeldCounts().discard(id)
     // Offline the delete waits in the queue like any write; a refusal shows in the sync pill.
     deleteDraftDoc(id).catch(() => undefined)
     void navigate('/count', { replace: true })
   }
 
-  if (gone && !posted) return <Missing />
+  if (gone && !posted) return <Missing id={id} />
 
   return (
     <section data-column="work" className={styles.screen} aria-labelledby="count-title">
@@ -154,9 +173,10 @@ function CountEditor({ id, stored, scope }: EditorProps) {
       </header>
       {review ? (
         <CountReview
-          draft={draft}
+          checked={checked}
           rows={rows}
-          balanceOf={balanceOf}
+          openDocs={openDocs}
+          onAnswer={(key, answer) => setAnswers(new Map(answers).set(key, answer))}
           onReason={(code, reason) => setOwn(setCountReason(draft, code, reason))}
           onRecount={count}
           onBack={() => go('count')}
@@ -196,7 +216,14 @@ export default function CountFlow() {
   if (row?.status === 'draft' && openId !== id) setOpenId(id)
   // Entries and drafts load together: the same flag says both have answered.
   if (!row && !issueBatchesLoaded) return <p className={styles.note}>جاري التحميل...</p>
-  if (row && row.status !== 'draft') return <CountRecord count={row} />
-  if (!row && scope === null && openId !== id) return <Missing />
+  if (row && row.status !== 'draft') {
+    return (
+      <>
+        <HeldCounts only={id} />
+        <CountRecord count={row} />
+      </>
+    )
+  }
+  if (!row && scope === null && openId !== id) return <Missing id={id} />
   return <CountEditor key={id} id={id} stored={row ?? null} scope={scope ?? ''} />
 }

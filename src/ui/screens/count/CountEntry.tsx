@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ItemRow } from '../../../data/deriveLedger'
 import { isCounted, type CountDraft } from '../../../domain/count'
 import { interpretScan } from '../../../domain/receiveScan'
@@ -33,6 +33,7 @@ export function CountEntry(props: CountEntryProps) {
   const [notice, setNotice] = useState<string | null>(null)
   const [bad, setBad] = useState<ReadonlyMap<string, string>>(new Map())
   const [refused, setRefused] = useState(false)
+  const [attempt, setAttempt] = useState(0)
   // "لسه" keeps the items that were left when it was pressed: a row must not vanish as it is typed.
   const [left, setLeft] = useState<ReadonlySet<string> | null>(null)
   const filter: Filter = left === null ? 'all' : 'left'
@@ -55,7 +56,11 @@ export function CountEntry(props: CountEntryProps) {
     if (text === null && !bad.has(code)) return
     const next = new Map(bad)
     if (text === null) next.delete(code)
-    else next.set(code, text)
+    else {
+      next.set(code, text)
+      // "1,200" passes through "1": what is not a number yet leaves nothing counted behind it.
+      if (counts.has(code)) onCount(code, null)
+    }
     setBad(next)
     if (next.size === 0) setRefused(false)
   }
@@ -81,7 +86,12 @@ export function CountEntry(props: CountEntryProps) {
     setRefused(true)
     setQuery('')
     setLeft(null)
+    setAttempt(attempt + 1)
   }
+  const list = useRef<HTMLUListElement>(null)
+  useEffect(() => {
+    if (attempt > 0) list.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()
+  }, [attempt])
 
   return (
     <>
@@ -139,7 +149,7 @@ export function CountEntry(props: CountEntryProps) {
           </button>
         </div>
       </div>
-      <ul className={styles.items} aria-label="أصناف الجرد">
+      <ul ref={list} className={styles.items} aria-label="أصناف الجرد">
         {shown.map(({ item }) => (
           <li key={item.code} data-counted={counts.has(item.code) ? 'true' : undefined}>
             <span className={styles.page}>
@@ -180,7 +190,12 @@ export function CountEntry(props: CountEntryProps) {
             فيه خانة مكتوب فيها عدد مش صحيح (باللون الأحمر). صلّحها الأول.
           </p>
         ) : null}
-        <Button variant="primary" size="main" disabled={done === 0} onClick={review}>
+        <Button
+          variant="primary"
+          size="main"
+          disabled={done === 0 && bad.size === 0}
+          onClick={review}
+        >
           راجع الفروق
         </Button>
       </footer>
