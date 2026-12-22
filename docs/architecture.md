@@ -62,6 +62,12 @@ comes back, pending entries are checked and sent again.
   missing piece shows as a substitute in its place or an issue below zero with a written reason (two
   offline devices that share the last piece write none). The price difference uses the prices of
   that day, before any return.
+- **Representative statement** (`src/domain/repStatement.ts`). Posted batches of a period per
+  representative, by batch and by item. A return counts against its batch whenever it came, at the
+  price of issue; one in the period of an older batch is told apart, outside the figures. Pieces
+  returned beyond what a batch issued are left out and pointed at. Names are free text, so
+  spellings that differ only in Arabic letter forms, dots or spaces are one person, and the
+  statement lists them.
 - **Batch trace** (`src/domain/batchTrace.ts`), for a recall. Issues carry no batch, so it lists
   where the batch came from (cancelled receipts too), the most that can be left, and every issue it
   could have left with, even one below zero before the receipt was recorded. Where the journal

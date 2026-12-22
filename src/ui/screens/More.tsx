@@ -32,6 +32,12 @@ export const REPORT_LINKS: readonly MoreLink[] = [
     icon: 'M4 8h13M13 4l4 4-4 4M20 16H7M11 12l-4 4 4 4',
   },
   {
+    to: '/reports/reps',
+    label: 'كشف حساب المندوب',
+    hint: 'خد إيه، رجّع إيه، وقيمة الصافي',
+    icon: 'M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4 20c1-4 4-6 8-6s7 2 8 6',
+  },
+  {
     to: '/reports/expiry',
     label: 'الصلاحيات',
     hint: 'تشغيلات انتهت أو قربت تنتهي',
