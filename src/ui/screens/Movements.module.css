@@ -4,14 +4,6 @@
   gap: var(--space-3);
 }
 
-/* On a laptop the ledger is a table: it leaves the 560 px working column and takes the window,
-   centred, up to 1200 px. */
-@media (min-width: 900px) {
-  .screen[data-wide] {
-    margin-inline: calc((100% - min(100vw - 2 * var(--space-5), 1200px)) / 2);
-  }
-}
-
 .head {
   display: flex;
   align-items: baseline;
@@ -301,6 +293,8 @@
   font-size: var(--text-xs);
   font-weight: 700;
   text-align: start;
+  /* A heading is never cut in the middle of its word. */
+  white-space: nowrap;
 }
 
 .tr td {

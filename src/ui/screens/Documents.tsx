@@ -13,7 +13,9 @@ import { Bdi } from '../components/Bdi'
 import { Button } from '../components/Button'
 import styles from './Documents.module.css'
 import { DOCUMENT_ICONS } from './documentIcons'
+import { DocumentsTable } from './DocumentsTable'
 import { DocumentTabs, type DocumentSearch } from './DocumentTabs'
+import { useWide } from './movements/useWide'
 import { usePageBar } from '../components/PageBar'
 
 const PAGE = 40
@@ -57,6 +59,7 @@ export interface DocumentsViewProps {
 /** Every receipt, issue batch and count, found by any number or name written on it. */
 export function DocumentsView({ status, documents, kind, text, onText }: DocumentsViewProps) {
   usePageBar('المستندات')
+  const wide = useWide()
   const shown = useMemo(() => filterDocuments(documents, kind, text), [documents, kind, text])
   // How far down "شوف أكتر" went; another search starts again from the top.
   const list = `${kind ?? ''}|${text}`
@@ -83,11 +86,15 @@ export function DocumentsView({ status, documents, kind, text, onText }: Documen
   } else {
     body = (
       <>
-        <ul className={styles.rows} aria-label="المستندات">
-          {shown.slice(0, count).map((d) => (
-            <Row key={d.key} doc={d} />
-          ))}
-        </ul>
+        {wide ? (
+          <DocumentsTable documents={shown.slice(0, count)} />
+        ) : (
+          <ul className={styles.rows} aria-label="المستندات">
+            {shown.slice(0, count).map((d) => (
+              <Row key={d.key} doc={d} />
+            ))}
+          </ul>
+        )}
         {shown.length > count ? (
           <Button onClick={() => setMore({ list, count: count + PAGE })}>
             شوف أكتر ({shown.length - count})
@@ -98,7 +105,7 @@ export function DocumentsView({ status, documents, kind, text, onText }: Documen
   }
 
   return (
-    <section data-column="work" className={styles.screen} aria-labelledby="documents-title">
+    <section data-column="desk" className={styles.screen} aria-labelledby="documents-title">
       <header className={styles.head}>
         <h1 data-page-title id="documents-title" className={styles.title}>
           المستندات

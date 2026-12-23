@@ -37,6 +37,8 @@ export interface StoreDocument {
   readonly kind: DocumentKind
   readonly status: DocBase['status']
   readonly title: string
+  /** Its own number: the delivery permit or the issue batch; a count has none. */
+  readonly ref: string
   /** The company, the representative, or what was counted. */
   readonly party: string
   /** The other numbers written on it: the patient permits, or the invoice. */
@@ -70,6 +72,7 @@ export function allDocuments(
     key: `r-${r.id}`,
     kind: 'receipt',
     title: `استلام · إذن ${r.deliveryNo || '—'}`,
+    ref: `إذن ${r.deliveryNo || '—'}`,
     party: r.supplier || 'من غير شركة',
     numbers: r.invoiceNo ? [r.invoiceNo] : [],
     otherNumbers: [r.supplyRequestNo ?? '', r.supplyOrderNo ?? ''].filter((n) => n !== ''),
@@ -81,6 +84,7 @@ export function allDocuments(
     key: `b-${b.id}`,
     kind: 'issue',
     title: `صرف · دفعة ${b.number}`,
+    ref: `دفعة ${b.number}`,
     party: b.rep || 'من غير مندوب',
     numbers: b.permits ?? [],
     otherNumbers: [],
@@ -92,6 +96,7 @@ export function allDocuments(
     key: `c-${c.id}`,
     kind: 'count',
     title: 'جرد',
+    ref: '',
     party: scopeLabel(c.scope),
     numbers: [],
     otherNumbers: [],
