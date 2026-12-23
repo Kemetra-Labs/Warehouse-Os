@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { Link } from 'react-router'
 import { cairoTime, cairoToday } from '../../../domain/dates'
@@ -6,6 +6,7 @@ import { formatDay } from '../../../domain/fieldInput'
 import { HOSPITAL_NAME, STORE_NAME } from '../../../app/nav'
 import { Button } from '../../components/Button'
 import { usePageBar } from '../../components/PageBar'
+import { useKeptTail } from '../useKeptTail'
 import styles from './Reports.module.css'
 
 const MINISTRY = ['وزارة الصحة والسكان', 'مديرية الشئون الصحية بالقليوبية', HOSPITAL_NAME]
@@ -60,6 +61,8 @@ export function ReportShell(props: ReportShellProps) {
   usePageBar(title, back)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const paper = useRef<HTMLElement>(null)
+  useKeptTail(paper)
   const download = (): void => {
     if (!onDownload) return
     setBusy(true)
@@ -70,6 +73,7 @@ export function ReportShell(props: ReportShellProps) {
   }
   return (
     <section
+      ref={paper}
       className={props.portrait ? styles.portrait : styles.report}
       data-report
       data-bare={props.bare ? 'true' : undefined}
@@ -109,7 +113,12 @@ export function ReportShell(props: ReportShellProps) {
       ) : null}
       {controls ? <div className={styles.controls}>{controls}</div> : null}
       {children}
-      <footer className={styles.paperFoot} aria-hidden="true">
+      <footer
+        className={styles.paperFoot}
+        aria-hidden="true"
+        // A paper nobody signs, and a sheet of cards to cut up, are left as they are.
+        data-tail={signatures.length > 0 && !props.bare ? true : undefined}
+      >
         {signatures.length > 0 ? (
           <div className={styles.signatures}>
             {signatures.map((s) => (

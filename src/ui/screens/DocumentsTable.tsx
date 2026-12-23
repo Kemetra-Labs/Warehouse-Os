@@ -10,6 +10,7 @@ const KIND: Readonly<Record<DocumentKind, string>> = {
   receipt: 'استلام',
   issue: 'صرف',
   count: 'جرد',
+  return: 'مرتجع',
 }
 
 const STATUS: Readonly<Record<StoreDocument['status'], string>> = {

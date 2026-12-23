@@ -330,7 +330,8 @@
 }
 
 .numCell {
-  text-align: end;
+  /* Right-aligned in this Arabic page, so prices stand digit under digit. */
+  text-align: start;
   white-space: nowrap;
 }
 
@@ -397,5 +398,65 @@
 
   .totals dd {
     font-size: var(--text-md);
+  }
+}
+
+/* ---------------------------------------------------------------- paper */
+
+.paperStore {
+  display: none;
+}
+
+/* Seven columns: the page lies down. */
+@page movements {
+  size: A4 landscape;
+  margin: 10mm;
+
+  @bottom-center {
+    content: 'صفحة ' counter(page) ' من ' counter(pages);
+    font-size: 12px;
+  }
+}
+
+@media print {
+  .screen {
+    page: movements;
+    display: block;
+    font-size: 12px;
+  }
+
+  .filters {
+    display: none;
+  }
+
+  .paperStore {
+    display: block;
+    margin: 0 0 3mm;
+    font-weight: 700;
+  }
+
+  .count {
+    display: block;
+  }
+
+  .table {
+    border-collapse: collapse;
+    font-size: 12px;
+  }
+
+  /* A heading stuck to the top of the screen would print over the first rows of a page. */
+  .table thead th {
+    position: static;
+  }
+
+  .table thead th,
+  .tr td {
+    block-size: auto;
+    padding: 1mm 2mm;
+    border: 1px solid #444444;
+  }
+
+  .tr {
+    break-inside: avoid;
   }
 }

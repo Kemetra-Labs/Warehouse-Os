@@ -35,6 +35,13 @@
   scrollbar-width: none;
 }
 
+/* Six kinds are wider than a phone: the last goes to a second line rather than out of sight. */
+@media screen and (max-width: 899.98px) {
+  .tabs {
+    flex-wrap: wrap;
+  }
+}
+
 .tab {
   display: inline-flex;
   flex: none;
@@ -276,5 +283,12 @@
 
   .screen > .search {
     padding-inline: var(--space-2);
+  }
+}
+
+/* Paper has no links to follow. */
+@media print {
+  .tabs {
+    display: none;
   }
 }

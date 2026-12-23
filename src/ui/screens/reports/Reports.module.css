@@ -589,11 +589,21 @@
 @page wide {
   size: A4 landscape;
   margin: 10mm;
+
+  @bottom-center {
+    content: 'صفحة ' counter(page) ' من ' counter(pages);
+    font-size: 12px;
+  }
 }
 
 @page tall {
   size: A4 portrait;
   margin: 10mm;
+
+  @bottom-center {
+    content: 'صفحة ' counter(page) ' من ' counter(pages);
+    font-size: 12px;
+  }
 }
 
 @media print {
@@ -756,5 +766,33 @@
   .portrait[data-bare] .head,
   .portrait[data-bare] .paperFoot {
     display: none;
+  }
+}
+
+/* ---------------------------------------------------------------- sorting and money */
+
+/* A heading that sorts its column reads as a heading; the whole cell is the place to tap. */
+.sort {
+  min-inline-size: 100%;
+  min-block-size: var(--tap-min);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  cursor: pointer;
+}
+
+/* Prices stand under each other: the last digit of each on one line, on screen and on paper. */
+.table th.money,
+.table td.money {
+  text-align: start;
+}
+
+/* Chrome leaves a button blank in the heading it repeats on the next page: on paper only the words. */
+@media print {
+  .sort {
+    display: contents;
   }
 }

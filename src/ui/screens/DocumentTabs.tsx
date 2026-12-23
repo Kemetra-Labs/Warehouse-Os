@@ -16,6 +16,7 @@ const TABS: readonly { readonly id: DocumentTab; readonly label: string }[] = [
   { id: 'receipt', label: 'استلام' },
   { id: 'issue', label: 'صرف' },
   { id: 'count', label: 'جرد' },
+  { id: 'return', label: 'مرتجع' },
   { id: 'movements', label: 'حركات الأصناف' },
 ]
 
