@@ -55,6 +55,7 @@ describe('More', () => {
     await mount(<More />)
     expect(host.querySelector('h1')?.textContent).toBe('المزيد')
     expect(links()).toEqual([
+      ['/reports/day', 'ورقة آخر اليوم'],
       ['/reports/monthly', 'كشف الحركة الشهري'],
       ['/reports/reorder', 'كشف الطلبات'],
       ['/reports/shortages', 'العجز والبدائل'],

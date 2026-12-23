@@ -5,7 +5,7 @@ import { formatDay } from '../../../domain/fieldInput'
 import styles from './Reports.module.css'
 
 /** A year still being typed passes through 0002 and 0020: real days, but not ones meant. */
-const isMeant = (day: string): boolean => isRealDay(day) && day >= '2000'
+export const isMeant = (day: string): boolean => isRealDay(day) && day >= '2000'
 
 export interface Period {
   /** `YYYY-MM-DD`, both included, `from` never after `to`. */

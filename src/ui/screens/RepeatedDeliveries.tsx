@@ -4,6 +4,8 @@ import { useData } from '../../data/DataProvider'
 import { countOf } from '../../domain/arabicCount'
 import { formatDay } from '../../domain/fieldInput'
 import { repeatedDeliveries } from '../../domain/receipt'
+import { nameKey } from '../../domain/search'
+import { NO_SUPPLIER } from '../../domain/supplierStatement'
 import { Bdi } from '../components/Bdi'
 import styles from './OpenDrafts.module.css'
 
@@ -37,7 +39,8 @@ export function RepeatedDeliveries() {
                 to={`/receive/${encodeURIComponent(r.id)}`}
                 className={styles.inline}
               >
-                {i + 1}. {r.supplier.trim() || 'من غير شركة'}، {formatDay(r.businessDate)}،{' '}
+                {i + 1}. {nameKey(r.supplier) ? r.supplier.trim() : NO_SUPPLIER}،{' '}
+                {formatDay(r.businessDate)}،{' '}
                 {countOf(
                   r.lines.reduce((n, l) => n + l.countedQty, 0),
                   'piece',

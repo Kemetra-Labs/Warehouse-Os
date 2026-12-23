@@ -29,6 +29,7 @@ export function OfficeWork() {
   )
   const openCount = counts.some((c) => c.status === 'draft')
   const jobs: readonly Job[] = [
+    { to: '/reports/day', label: 'ورقة آخر اليوم', state: 'اعرض واطبع', due: false },
     { to: '/reports/monthly', label: 'كشف الحركة الشهري', state: 'اعرض واطبع', due: false },
     { to: '/reports/reorder', label: 'كشف الطلبات', state: 'اعرض واطبع', due: false },
     { to: '/count', label: 'الجرد', state: openCount ? 'مفتوح' : 'ابدأ أو راجع', due: false },

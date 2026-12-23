@@ -227,6 +227,7 @@ test.describe('no horizontal overflow at 412 px', () => {
     await visit(page, '/documents', 'documents')
     await visit(page, '/movements', 'movements')
     await visit(page, '/more', 'more')
+    await visit(page, '/reports/day', 'end of day')
     await visit(page, '/reports/monthly', 'monthly report')
     await visit(page, '/reports/reorder', 'reorder list')
     await page.getByRole('button', { name: 'سجّل اللي اتطلب' }).click()
@@ -339,6 +340,8 @@ test.describe('no horizontal overflow at 412 px', () => {
     await companies.getByRole('link', { name: LONG_TOKEN }).click()
     await expect(page.getByRole('list', { name: 'أصناف فيها فرق' })).toContainText('ناقص 1')
     await expectNoOverflow(page, 'one company')
+    await visit(page, '/reports/day', 'end of day, with a receipt')
+    await expect(page.getByRole('list', { name: 'اللي دخل' })).toContainText(NAME_RECEIVE)
   })
 
   test('the sealed receipt page with long item names; the bottom bar still takes clicks', async ({
