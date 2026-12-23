@@ -92,6 +92,8 @@ export interface SeedStock {
   /** The id of the movement this one reverses (it then needs a `reason`). */
   readonly reverses?: string
   readonly reason?: string
+  /** Makes it a purchase from this company, of a receipt with the id `r-{id}`. */
+  readonly supplier?: string
 }
 
 /** One movement as an entry holds it (no postedAt: the entry has it). */
@@ -109,8 +111,15 @@ function movementFields(row: SeedStock): Json {
     docNumber: none,
     reference: none,
     note: none,
-    supplier: none,
-    source: { mapValue: { fields: { kind: { stringValue: 'manual' }, id: none } } },
+    supplier: row.supplier === undefined ? none : { stringValue: row.supplier },
+    source: {
+      mapValue: {
+        fields:
+          row.supplier === undefined
+            ? { kind: { stringValue: 'manual' }, id: none }
+            : { kind: { stringValue: 'receipt' }, id: { stringValue: `r-${row.id}` } },
+      },
+    },
     substituteFor: none,
     reverses: row.reverses === undefined ? none : { stringValue: row.reverses },
     reason: row.reason === undefined ? none : { stringValue: row.reason },
