@@ -83,6 +83,15 @@ comes back, pending entries are checked and sent again.
   running balance, for print. Movements before the period are its opening balance.
 - **Expiry.** Batches past their date, or within 90 or 180 days, of items with a balance.
 
+## Below zero
+
+`src/domain/negative.ts`, `NegativeCause.tsx`. A balance below zero means something was not recorded,
+or was recorded wrong, so the adjust screen asks why before it saves anything. A delivery goes to
+its receipt, a wrong receipt to its cancel, a return or a wrong issue to its batch; only a count of the shelf becomes a `تسوية`, to
+the number counted and not to zero, with that number in the reason. The screen names the movement
+that crossed zero, and warns of an unposted receipt that holds the item: settling and then posting
+it counts the pieces twice. If the item moves after the shelf number is typed, it asks for a new count.
+
 ## Returns from a batch
 
 `src/domain/returns.ts`. A posted issue is never edited, so what comes back is one manual entry per

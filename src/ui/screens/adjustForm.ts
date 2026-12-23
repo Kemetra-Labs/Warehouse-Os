@@ -1,5 +1,4 @@
 import type { ManualInput, ManualKind, ManualProblem } from '../../domain/adjust'
-import { suggestSettlement } from '../../domain/adjust'
 import { parseQtyInput } from '../../domain/fieldInput'
 
 export type Direction = 'up' | 'down'
@@ -14,28 +13,34 @@ export interface AdjustFormState {
   readonly businessDate: string
 }
 
-export const SETTLEMENT_REASON = 'تسوية رصيد سالب'
+/** The form as it opens: an empty return. A batch is written at receiving only, so none is asked. */
+export const initialForm = (today: string): AdjustFormState => ({
+  kind: 'return',
+  direction: 'up',
+  qtyText: '',
+  reason: '',
+  businessDate: today,
+})
 
-/**
- * The form as it opens. An item below zero opens as the adjustment that brings it to 0;
- * any other item opens as an empty return. A batch is written at receiving only, so the form asks
- * for none.
- */
-export function initialForm(balance: number, today: string): AdjustFormState {
-  const base: AdjustFormState = {
-    kind: 'return',
-    direction: 'up',
-    qtyText: '',
-    reason: '',
-    businessDate: today,
-  }
-  const settlement = suggestSettlement(balance)
-  if (settlement === null) return base
+/** What was counted on the shelf of an item that the book has below zero. */
+export interface ShelfCount {
+  readonly shelfText: string
+  /** What the user knows of the reason; may be empty. */
+  readonly note: string
+  /** The balance and the movements it was made of when the number was typed. */
+  readonly book: { readonly balance: number; readonly moves: number }
+}
+
+/** The adjustment that makes the book agree with the shelf. The reason keeps the number counted. */
+export function shelfForm(count: ShelfCount, today: string): AdjustFormState {
+  const shelf = count.shelfText.trim() === '' ? null : parseQtyInput(count.shelfText)
+  const note = count.note.trim()
   return {
-    ...base,
     kind: 'adjust',
-    qtyText: String(settlement.qty),
-    reason: SETTLEMENT_REASON,
+    direction: 'up',
+    qtyText: shelf === null ? '-' : String(shelf - count.book.balance),
+    reason: `عدّ الرف: ${shelf ?? ''}${note === '' ? '' : ` · ${note}`}`,
+    businessDate: today,
   }
 }
 

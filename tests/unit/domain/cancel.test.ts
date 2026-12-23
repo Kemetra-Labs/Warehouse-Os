@@ -1,10 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  buildManualMovement,
-  suggestSettlement,
-  validateManual,
-  type ManualInput,
-} from '../../../src/domain/adjust'
+import { buildManualMovement, validateManual, type ManualInput } from '../../../src/domain/adjust'
 import {
   MAX_ENTRY_MOVEMENTS,
   cancelEntryId,
@@ -265,16 +260,5 @@ describe('return and adjustment', () => {
     expect(validateManual(manual({ expiry: '999-01' }), TODAY)[0]?.code).toBe('date')
     expect(validateManual(manual({ expiry: '2027-02-30' }), TODAY)[0]?.code).toBe('date')
     expect(validateManual(manual({ expiry: '2031-03' }), TODAY)).toEqual([])
-  })
-})
-
-describe('suggestSettlement', () => {
-  it('adds exactly the shortfall of the item, with no batch', () => {
-    expect(suggestSettlement(-3)).toEqual({ qty: 3, batchNo: null, expiry: null })
-  })
-
-  it('suggests nothing when the item is not below zero', () => {
-    expect(suggestSettlement(0)).toBeNull()
-    expect(suggestSettlement(5)).toBeNull()
   })
 })

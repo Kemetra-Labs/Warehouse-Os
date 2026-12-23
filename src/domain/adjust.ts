@@ -88,20 +88,3 @@ export function buildManualMovement(input: ManualInput, ctx: ManualContext): New
     createdBy: ctx.uid,
   }
 }
-
-export interface Settlement {
-  /** How many to add so the balance reaches 0. */
-  readonly qty: number
-  readonly batchNo: string | null
-  readonly expiry: string | null
-}
-
-/**
- * What clears a pending settlement (item balance below 0): add exactly the shortfall, so the item
- * returns to 0. Balances are kept per item (issues carry no batch), so no batch is suggested.
- * Null when the item is not below zero.
- */
-export function suggestSettlement(balance: number): Settlement | null {
-  if (balance >= 0) return null
-  return { qty: -balance, batchNo: null, expiry: null }
-}

@@ -173,3 +173,72 @@
   padding: var(--space-3) var(--space-4);
   background: var(--ground);
 }
+
+/* Below zero: the question, then the documents that may answer it. */
+.why,
+.advice {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+}
+
+/* Nothing picked yet: no gap for it. */
+.advice:empty {
+  display: none;
+}
+
+/* An odd number of answers: the last takes the row. */
+.why .option:last-child {
+  grid-column: 1 / -1;
+}
+
+.why p {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.why p a {
+  display: inline-block;
+  padding-block: var(--space-2);
+  color: var(--count-ink);
+  font-weight: 800;
+}
+
+.trail {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.trail a {
+  display: grid;
+  gap: var(--space-1);
+  min-block-size: var(--tap-min);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+  color: var(--bone);
+  font-size: var(--text-sm);
+  text-decoration: none;
+}
+
+.trail small {
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+
+/* Where the answer is another screen, going there is the one next step. */
+.go {
+  display: grid;
+  place-items: center;
+  min-block-size: var(--tap-main);
+  border-radius: var(--radius-md);
+  background: var(--bone);
+  color: var(--ground);
+  font-size: var(--text-lg);
+  font-weight: 800;
+  text-decoration: none;
+}
