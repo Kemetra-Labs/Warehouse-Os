@@ -8,7 +8,7 @@ import { normalizeNo } from './receipt'
 import { MOVEMENT_TYPES } from './types'
 
 export const MAX_ORDER_QTY = 99_999
-/** The rules take no more in `known`; one item never sees as many receipts within one order. */
+/** The rules take no more in `known`; the store never sees as many receipts within one order. */
 export const MAX_KNOWN = 500
 
 export const orderSchema = z.object({
@@ -17,8 +17,8 @@ export const orderSchema = z.object({
   /** The day it was asked for, `YYYY-MM-DD`. */
   orderedOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   /**
-   * The receipts of the item, dated on that day or later, that were there when it was written down
-   * and are not of this order. Told by name, not by clocks: a device can be offline for days.
+   * The receipts dated on that day or later that were there when it was written down and are not of
+   * this order. Told by name, not by clocks: a device can be offline for days.
    */
   known: z.array(z.string()).max(MAX_KNOWN),
 })
@@ -137,9 +137,15 @@ export function orderFor(
   const before = orders.find((o) => o.itemCode === itemCode)
   const open = before && onTheWay([before], movements).length > 0 ? before : undefined
   const others = open ? sortReceipts(open, ofItem, cancelled).others : ofItem.filter(isReceipt)
-  const known = [
-    ...new Set(others.filter((m) => m.businessDate >= orderedOn).map((m) => m.source.id)),
-  ].slice(-MAX_KNOWN)
+  const since = (m: Receipt): boolean => m.businessDate >= orderedOn
+  // Receipts of other items too: one may be corrected later to name this item.
+  const kept = new Set(open?.known)
+  const elsewhere = movements
+    .filter(isReceipt)
+    .filter((m) => m.itemCode !== itemCode && since(m) && (!open || kept.has(m.source.id)))
+  const known = [...new Set([...elsewhere, ...others.filter(since)].map((m) => m.source.id))].slice(
+    -MAX_KNOWN,
+  )
   // Counted as the new order will count them, so what was typed is what it shows.
   const { arrivals } = sortReceipts({ itemCode, orderedOn, known }, ofItem, cancelled)
   return { itemCode, qty: Math.min(MAX_ORDER_QTY, left + pieces(arrivals)), orderedOn, known }

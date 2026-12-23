@@ -131,6 +131,20 @@ describe('writing down what is still to come', () => {
     expect(left(o, [received('r1'), received('r2')])).toBe(6)
   })
 
+  it('knows a receipt of another item, which may be corrected to name this one', () => {
+    const wrong = received('r1', { itemCode: 'SCR-02', businessDate: '2026-11-10' })
+    const o = say(10, '2026-11-10', [], [wrong])
+    const moves = [
+      wrong,
+      { ...cancelled('r1', '2026-11-12'), itemCode: 'SCR-02' },
+      received('r1b', { docNumber: 'r1' }),
+    ]
+    expect(left(o, moves)).toBe(10)
+    const again = say(8, '2026-11-10', [o], moves)
+    expect(left(again, moves)).toBe(8)
+    expect(again.known).toContain('r1')
+  })
+
   it('keeps what arrived when it is corrected, so a cancel still puts it back', () => {
     const o = say(6, '2026-11-10', [order()], [received('r1')])
     expect(o).toEqual(order())

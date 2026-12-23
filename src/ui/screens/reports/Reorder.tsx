@@ -119,6 +119,7 @@ export default function Reorder() {
   const companies = [...new Set([...allRows, ...allComing].map((r) => r.item.supplier.trim()))]
     .filter((c) => c !== '')
     .sort((a, b) => a.localeCompare(b, 'ar'))
+  const unnamed = [...allRows, ...allComing].some((r) => r.item.supplier.trim() === '')
   const wanted = params.get('company') ?? ''
   const company = companies.includes(wanted) ? wanted : ''
   const ofCompany = (r: { readonly item: Item }): boolean =>
@@ -184,7 +185,7 @@ export default function Reorder() {
               ))}
             </select>
           </label>
-          {companies.length > 1 ? (
+          {companies.length > 1 || (companies.length === 1 && unnamed) ? (
             <label className={styles.field}>
               <span>الشركة</span>
               <select value={company} onChange={(e) => choose('company', e.target.value)}>

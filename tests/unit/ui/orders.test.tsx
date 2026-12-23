@@ -195,6 +195,14 @@ describe('the order list that remembers', () => {
     expect(host.textContent).toContain('· النيل')
   })
 
+  it('offers the one company there is when other items name none', async () => {
+    mocks.rows = [out('SCR-01', 'النيل'), out('SCR-02', '')]
+    await mount('?company=النيل')
+    answer([])
+    expect(asked()).toEqual(['5'])
+    expect(host.querySelectorAll('select')).toHaveLength(2)
+  })
+
   it('says when the orders are not known yet, and does not record over them', async () => {
     await mount()
     answer([], true)
@@ -208,7 +216,9 @@ describe('the order list that remembers', () => {
     act(() => listener().onError({ kind: 'denied', message: 'no' }))
     expect(host.textContent).toContain('هيشتغل بعد نشر')
     expect(asked()).toEqual(['5', '5'])
+    const before = mocks.listeners.length
     act(() => void window.dispatchEvent(new Event('focus')))
+    expect(mocks.listeners).toHaveLength(before + 1)
     answer([order('SCR-01')])
     expect(host.textContent).not.toContain('هيشتغل بعد نشر')
     expect(coming()).toContain('SCR-01')

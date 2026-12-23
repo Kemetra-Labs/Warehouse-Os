@@ -152,6 +152,7 @@ export function OrderSheet({ rows, today, onSave, onClose }: OrderSheetProps) {
 
 export interface OpenOrder {
   readonly item: Item
+  readonly arrived: number
   readonly left: number
   readonly orderedOn: string
 }
@@ -169,7 +170,9 @@ export function EditOrder({ order, today, onSave, onDrop, onClose }: EditOrderPr
   const [text, setText] = useState(String(order.left))
   const [day, setDay] = useState(order.orderedOn)
   const [dropping, setDropping] = useState(false)
-  const qty = orderQty(text)
+  const typed = orderQty(text)
+  // The order holds what arrived of it too.
+  const qty = typed !== null && typed + order.arrived > MAX_ORDER_QTY ? null : typed
   const ready = qty !== null && isRealDay(day) && day <= today
   return (
     <BottomSheet open title="عدّل الطلب" onClose={onClose}>

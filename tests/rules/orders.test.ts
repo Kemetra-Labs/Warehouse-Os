@@ -37,6 +37,15 @@ describe('orders', () => {
     await assertSucceeds(deleteDoc(ref))
   })
 
+  it('lets nobody else write one, valid as it is', async () => {
+    await assertSucceeds(setDoc(doc(ownerDb(env), 'orders/SCR-01'), order()))
+    for (const who of [env.unauthenticatedContext(), env.authenticatedContext('someone-else')]) {
+      const db = who.firestore()
+      await assertFails(setDoc(doc(db, 'orders/SCR-02'), order({ itemCode: 'SCR-02' })))
+      await assertFails(setDoc(doc(db, 'orders/SCR-01'), order({ qty: 6 })))
+    }
+  })
+
   it.each([
     ['of another item', order({ itemCode: 'SCR-02' })],
     ['for nothing', order({ qty: 0 })],
