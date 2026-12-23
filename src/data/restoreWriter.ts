@@ -1,10 +1,5 @@
-import type {
-  BackupDraft,
-  BackupEntry,
-  BackupItem,
-  BackupOrder,
-  BackupSettings,
-} from '../excel/readBackup'
+import type { BackupDraft, BackupEntry, BackupItem, BackupSettings } from '../excel/readBackup'
+import type { Order } from '../domain/orders'
 import type { SmallPhoto } from '../domain/photos'
 import { chunk, MAX_BATCH_OPS, type ImportProgress, type PlannedOp } from './importWriter'
 
@@ -56,7 +51,7 @@ export interface RestoreData {
   readonly entries: readonly BackupEntry[]
   readonly drafts: readonly BackupDraft[]
   readonly photos?: readonly SmallPhoto[]
-  readonly orders?: readonly BackupOrder[]
+  readonly orders?: readonly Order[]
   readonly settings: BackupSettings | null
 }
 
@@ -163,17 +158,16 @@ function photoOps(photos: readonly SmallPhoto[], input: RestoreInput): PlannedOp
     }))
 }
 
-/** An order keeps the time it was saved at: what arrived is told by it. */
-function orderOps(orders: readonly BackupOrder[], input: RestoreInput): PlannedOp[] {
+function orderOps(orders: readonly Order[], input: RestoreInput): PlannedOp[] {
   const { orderCodes = new Set<string>() } = input.existing
   if (orderCodes === null) return []
   const codes = new Set([...input.existing.itemCodes, ...input.items.map((i) => i.code)])
   return orders
     .filter((o) => codes.has(o.itemCode) && !orderCodes.has(o.itemCode))
-    .map(({ savedAtMs, ...order }) => ({
+    .map((order) => ({
       collection: 'orders',
       id: order.itemCode,
-      data: { ...order, savedAt: new Date(savedAtMs) },
+      data: { ...order },
       stamp: null,
       movements: 0,
     }))

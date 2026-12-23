@@ -136,12 +136,12 @@ describe('planRestore', () => {
     expect(plan(null)).toMatchObject({ photosToWrite: 0, photosRefused: 3 })
   })
 
-  it('puts back what was on the way with the time it was saved, only where orders are taken', () => {
+  it('puts back what was on the way, only where orders are taken', () => {
     const order = (itemCode: string) => ({
       itemCode,
       qty: 4,
       orderedOn: '2026-10-01',
-      savedAtMs: 1_000,
+      known: ['r1'],
     })
     const plan = (orderCodes: ReadonlySet<string> | null) =>
       planRestore({
@@ -159,7 +159,7 @@ describe('planRestore', () => {
       {
         collection: 'orders',
         id: 'SCR-01',
-        data: { itemCode: 'SCR-01', qty: 4, orderedOn: '2026-10-01', savedAt: new Date(1_000) },
+        data: { itemCode: 'SCR-01', qty: 4, orderedOn: '2026-10-01', known: ['r1'] },
         stamp: null,
         movements: 0,
       },

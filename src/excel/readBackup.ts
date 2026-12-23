@@ -7,7 +7,7 @@ import {
   settingsSchema,
   type DraftDoc,
 } from '../domain/types'
-import { orderSchema } from '../domain/orders'
+import { orderSchema, type Order } from '../domain/orders'
 import { smallPhotoSchema, type SmallPhoto } from '../domain/photos'
 import { DATA_FORMAT, DATA_SHEET } from './backup'
 import { cellAt, lastRow, textOf } from './cells'
@@ -25,10 +25,6 @@ const backupEntrySchema = entrySchema.omit({ postedAt: true, originalPostedAt: t
   originalPostedAtMs: z.number().nullable().default(null),
 })
 export type BackupEntry = z.infer<typeof backupEntrySchema>
-
-/** An order as the backup keeps it, its time in ms. */
-const backupOrderSchema = orderSchema.omit({ savedAt: true }).extend({ savedAtMs: z.number() })
-export type BackupOrder = z.infer<typeof backupOrderSchema>
 
 export type BackupDraft = DraftDoc & { readonly id: string }
 
@@ -54,7 +50,7 @@ export interface BackupRead {
   /** Empty for a backup made before items had photos. */
   readonly photos: readonly SmallPhoto[]
   /** Empty for a backup made before orders were kept. */
-  readonly orders: readonly BackupOrder[]
+  readonly orders: readonly Order[]
   /** Null for a backup made before settings were kept. */
   readonly settings: BackupSettings | null
   /** Everything wrong with the file, in Arabic. A backup with any error is not restored. */
@@ -143,7 +139,7 @@ export function readBackup(bytes: ArrayBuffer): BackupRead {
   const entries: BackupEntry[] = []
   const drafts: BackupDraft[] = []
   const photos: SmallPhoto[] = []
-  const orders: BackupOrder[] = []
+  const orders: Order[] = []
   let settings: BackupSettings | null = null
   const errors: string[] = []
   for (const { type, id, json } of joinParts(parts).values()) {
@@ -172,7 +168,7 @@ export function readBackup(bytes: ArrayBuffer): BackupRead {
       if (parsed.success && parsed.data.itemCode === id) photos.push(parsed.data)
       else errors.push(`${describe(type, id)}: البيانات مش سليمة.`)
     } else if (type === 'order') {
-      const parsed = backupOrderSchema.safeParse(value)
+      const parsed = orderSchema.safeParse(value)
       if (parsed.success && parsed.data.itemCode === id) orders.push(parsed.data)
       else errors.push(`${describe(type, id)}: البيانات مش سليمة.`)
     } else if (type === 'settings') {

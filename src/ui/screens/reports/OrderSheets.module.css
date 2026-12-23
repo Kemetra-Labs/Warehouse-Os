@@ -72,3 +72,10 @@
   font-weight: 700;
   cursor: pointer;
 }
+
+.wrong {
+  margin: 0;
+  color: var(--short);
+  font-size: var(--text-sm);
+  font-weight: 700;
+}

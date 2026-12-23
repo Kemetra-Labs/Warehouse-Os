@@ -47,10 +47,33 @@ describe('the reorder list file', () => {
       valueMinor: suggested * 100,
     })
     const rows = [row('SCR-01', 4), row('SCR-02', 6)]
-    const sheet = buildReorderPrint({ rows, cover: '3 شهور' }).worksheets[0]
+    const sheet = buildReorderPrint({ rows, coming: [], cover: '3 شهور' }).worksheets[0]
     expect(sheet?.getRow(10).getCell(9).value).toBe(1.5)
     expect(sheet?.getRow(10).getCell(10).value).toBe(2)
     expect(sheet?.getRow(12).getCell(11).value).toBe(10)
     expect(sheet?.getRow(12).getCell(13).value).toBe(10)
+  })
+
+  it('has a sheet for what is on the way, which the list leaves out', () => {
+    const coming = [
+      {
+        item: item('SCR-03'),
+        itemCode: 'SCR-03',
+        ordered: 9,
+        arrived: 2,
+        left: 7,
+        orderedOn: '2026-12-01',
+      },
+    ]
+    const book = buildReorderPrint({ rows: [], coming, cover: 'شهر' })
+    expect(book.worksheets.map((s) => s.name)).toEqual(['كشف الطلبات', 'في الطريق'])
+    const cells = book.worksheets[1]?.getRow(10)
+    expect([3, 7, 8, 9, 10].map((c) => cells?.getCell(c).value)).toEqual([
+      'SCR-03',
+      '01/12/2026',
+      9,
+      2,
+      7,
+    ])
   })
 })

@@ -9,7 +9,6 @@ vi.mock('../../../src/data/firebase', () => ({ getFirebase: () => ({ db: {} }) }
 vi.mock('firebase/firestore', async (original) => ({
   ...(await original<typeof import('firebase/firestore')>()),
   doc: (_db: unknown, ...path: string[]) => path.join('/'),
-  serverTimestamp: () => 'now',
   deleteDoc: mocks.remove,
   writeBatch: () => {
     const batch = { set: vi.fn(), commit: () => Promise.resolve() }
@@ -23,11 +22,12 @@ beforeEach(() => {
   mocks.remove.mockReset().mockResolvedValue(undefined)
 })
 
-it('keeps one order per item, stamped by the server, in batches Firestore takes', async () => {
+it('keeps one order per item, in batches Firestore takes', async () => {
   const orders = Array.from({ length: 451 }, (_, i) => ({
     itemCode: `I-${i}`,
     qty: 2,
     orderedOn: '2026-12-01',
+    known: [],
   }))
   await saveOrders(orders)
   expect(mocks.batches.map((b) => b.set.mock.calls.length)).toEqual([450, 1])
@@ -35,7 +35,7 @@ it('keeps one order per item, stamped by the server, in batches Firestore takes'
     itemCode: 'I-0',
     qty: 2,
     orderedOn: '2026-12-01',
-    savedAt: 'now',
+    known: [],
   })
 })
 

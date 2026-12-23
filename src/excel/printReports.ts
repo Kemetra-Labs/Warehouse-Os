@@ -2,7 +2,9 @@ import ExcelJS from 'exceljs'
 import { cairoToday } from '../domain/dates'
 import { formatDay } from '../domain/fieldInput'
 import { fromMinor } from '../domain/money'
+import type { OnTheWay } from '../domain/orders'
 import { moved, type MonthlyReport, type MonthlyRow, type ReorderRow } from '../domain/reports'
+import type { Item } from '../domain/types'
 import { workbookBytes, type XlsxFile } from './bytes'
 import { itemLabel } from '../domain/itemLabel'
 import {
@@ -135,8 +137,14 @@ export async function monthlyFile(input: MonthlyPrintInput): Promise<XlsxFile> {
   }
 }
 
+export interface ComingRow extends OnTheWay {
+  readonly item: Item
+}
+
 export interface ReorderPrintInput {
   readonly rows: readonly ReorderRow[]
+  /** Ordered and not here yet: why an item out of stock may be missing from the list. */
+  readonly coming: readonly ComingRow[]
   /** How long the quantities last, in words. */
   readonly cover: string
 }
@@ -157,8 +165,37 @@ const REORDER: readonly Column<ReorderRow>[] = [
   { header: 'القيمة', width: 14, value: (r) => fromMinor(r.valueMinor), format: MONEY_FORMAT },
 ]
 
-/** كشف الطلبات, on A4 landscape. */
-export function buildReorderPrint({ rows, cover }: ReorderPrintInput): ExcelJS.Workbook {
+const COMING: readonly Column<ComingRow>[] = [
+  { header: 'م', width: 5, value: (_r, i) => i + 1 },
+  { header: 'ص', width: 5, value: (r) => r.item.page },
+  { header: 'الكود', width: 10, value: (r) => r.item.code },
+  { header: 'الصنف', width: 38, value: (r) => r.item.nameAr, text: true },
+  { header: 'المقاس', width: 12, value: (r) => r.item.size },
+  { header: 'الشركة', width: 16, value: (r) => r.item.supplier, text: true },
+  { header: 'اتطلب يوم', width: 12, value: (r) => formatDay(r.orderedOn) },
+  { header: 'المطلوب', width: 10, value: (r) => r.ordered },
+  { header: 'وصل', width: 10, value: (r) => r.arrived },
+  { header: 'لسه جاي', width: 10, value: (r) => r.left },
+]
+
+function addComingSheet(workbook: ExcelJS.Workbook, coming: readonly ComingRow[]): void {
+  const sheet = newPrintSheet(
+    workbook,
+    'في الطريق',
+    COMING.map((c) => c.width),
+  )
+  sheet.pageSetup.orientation = 'landscape'
+  addHeaderBlock(sheet, COMING.length, 'أصناف اتطلبت ولسه في الطريق', false)
+  putSpan(sheet, INFO_ROW, 1, COMING.length, `التاريخ: ${formatDay(cairoToday())}`)
+  addTableHeader(
+    sheet,
+    COMING.map((c) => c.header),
+  )
+  addRows(sheet, COMING, coming)
+}
+
+/** كشف الطلبات, on A4 landscape, and what is on the way on a sheet of its own. */
+export function buildReorderPrint({ rows, coming, cover }: ReorderPrintInput): ExcelJS.Workbook {
   const workbook = new ExcelJS.Workbook()
   const sheet = newPrintSheet(
     workbook,
@@ -185,6 +222,7 @@ export function buildReorderPrint({ rows, cover }: ReorderPrintInput): ExcelJS.W
     ]),
   )
   addSignatureBlocks(sheet, end + 2, REORDER.length, ['أمين المخزن', 'المراجع'])
+  if (coming.length > 0) addComingSheet(workbook, coming)
   return workbook
 }
 

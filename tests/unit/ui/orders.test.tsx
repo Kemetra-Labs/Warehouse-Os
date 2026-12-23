@@ -7,7 +7,7 @@ import { OrdersProvider } from '../../../src/data/OrdersProvider'
 import type { Order } from '../../../src/domain/orders'
 import Reorder from '../../../src/ui/screens/reports/Reorder'
 import { buttonByText, click, flush, type } from '../../helpers/dom'
-import { item, mov, ts } from '../../helpers/exportFixtures'
+import { item, mov } from '../../helpers/exportFixtures'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -43,7 +43,7 @@ const order = (itemCode: string, over: Partial<Order> = {}): Order => ({
   itemCode,
   qty: 3,
   orderedOn: '2026-12-20',
-  savedAt: ts(Date.parse('2026-12-20T09:00:00Z')),
+  known: [],
   ...over,
 })
 
@@ -99,7 +99,7 @@ describe('the order list that remembers', () => {
     act(() => document.querySelectorAll<HTMLInputElement>('input[type=checkbox]')[1]?.click())
     press('سجّل 1 صنف في الطريق')
     expect(mocks.save).toHaveBeenCalledExactlyOnceWith([
-      { itemCode: 'SCR-01', qty: 8, orderedOn: '2026-12-22' },
+      { itemCode: 'SCR-01', qty: 8, orderedOn: '2026-12-22', known: [] },
     ])
     expect(document.querySelector('input[type=checkbox]')).toBeNull()
   })
@@ -122,10 +122,11 @@ describe('the order list that remembers', () => {
     for (const bad of ['0', '', 'x']) {
       type(field('الكمية المطلوبة من صنف SCR-01'), bad)
       expect(buttonByText(document.body, 'سجّل 2 صنف في الطريق')?.disabled).toBe(true)
+      expect(document.body.textContent).toContain('اكتب كمية مظبوطة لـ صنف SCR-01')
     }
   })
 
-  it('takes off what is on the way, and a new order carries on from it', async () => {
+  it('takes off what is on the way, and a new order carries on from it and its day', async () => {
     await mount()
     answer([order('SCR-01'), order('SCR-02', { qty: 5 })])
     expect(asked()).toEqual(['2'])
@@ -133,23 +134,41 @@ describe('the order list that remembers', () => {
     press('سجّل اللي اتطلب')
     press('سجّل 1 صنف في الطريق')
     expect(mocks.save).toHaveBeenCalledWith([
-      { itemCode: 'SCR-01', qty: 5, orderedOn: '2026-12-22' },
+      { itemCode: 'SCR-01', qty: 5, orderedOn: '2026-12-20', known: [] },
     ])
   })
 
+  const receipt = mov({
+    qty: 2,
+    businessDate: '2026-12-21',
+    source: { kind: 'receipt', id: 'r1' },
+  })
+
   it('counts a receipt off the order', async () => {
-    mocks.movements = [
-      mov({
-        qty: 2,
-        businessDate: '2026-12-21',
-        postedAt: ts(Date.parse('2026-12-21T09:00:00Z')),
-        source: { kind: 'receipt', id: 'r1' },
-      }),
-    ]
+    mocks.movements = [receipt]
     await mount()
     answer([order('SCR-01')])
     expect(coming()).toContain('وصل 2')
     expect(coming()).toContain('لسه جاي1')
+  })
+
+  it('takes off a receipt that comes while a sheet is open', async () => {
+    await mount()
+    answer([order('SCR-01')])
+    press('سجّل اللي اتطلب')
+    type(field('الكمية المطلوبة من صنف SCR-02'), '1')
+    mocks.movements = [receipt]
+    answer([order('SCR-01')])
+    press('سجّل 2 صنف في الطريق')
+    // 1 left of 3, and 2 more: the order holds what came too.
+    expect(mocks.save.mock.calls[0]?.[0][0]).toMatchObject({ itemCode: 'SCR-01', qty: 5 })
+    mocks.movements = []
+    answer([order('SCR-01')])
+    press('عدّل')
+    expect(field('لسه جاي كام').value).toBe('3')
+    mocks.movements = [receipt]
+    answer([order('SCR-01')])
+    expect(field('لسه جاي كام').value).toBe('1')
   })
 
   it('corrects an order, or drops it', async () => {
@@ -159,10 +178,12 @@ describe('the order list that remembers', () => {
     type(field('لسه جاي كام'), '7')
     press('احفظ')
     expect(mocks.save).toHaveBeenCalledExactlyOnceWith([
-      { itemCode: 'SCR-01', qty: 7, orderedOn: '2026-12-20' },
+      { itemCode: 'SCR-01', qty: 7, orderedOn: '2026-12-20', known: [] },
     ])
     press('عدّل')
     press('مش جاي خلاص، شيله من الطلبات')
+    expect(mocks.drop).not.toHaveBeenCalled()
+    press('أيوه، شيله')
     expect(mocks.drop).toHaveBeenCalledExactlyOnceWith('SCR-01')
   })
 

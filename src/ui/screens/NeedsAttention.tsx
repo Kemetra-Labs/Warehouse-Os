@@ -1,9 +1,11 @@
 import { useMemo } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { useData } from '../../data/DataProvider'
+import { useOrders } from '../../data/OrdersProvider'
 import { useLedger } from '../../data/useLedger'
 import { cairoToday } from '../../domain/dates'
 import { attentionRows } from '../../domain/items'
+import { onTheWay } from '../../domain/orders'
 import { expiryAlerts } from '../../domain/reports'
 import { ItemRow } from '../components/ItemRow'
 import { ItemsTable } from './ItemsTable'
@@ -29,7 +31,13 @@ export function NeedsAttention({ max, table = false }: NeedsAttentionProps) {
     () => expiryAlerts(rows, movements, today).filter((a) => a.level !== 'later').length,
     [rows, movements, today],
   )
+  const { orders } = useOrders()
+  const coming = useMemo(
+    () => new Set(onTheWay(orders, movements).map((o) => o.itemCode)),
+    [orders, movements],
+  )
   const flagged = attentionRows(rows)
+  const ordered = flagged.filter((r) => coming.has(r.item.code)).length
   const open = (code: string): void => void navigate(`/items/${code}`)
   if (rows.length === 0) return null
 
@@ -54,6 +62,11 @@ export function NeedsAttention({ max, table = false }: NeedsAttentionProps) {
       {flagged.length > max ? (
         <p className={styles.more}>
           و {flagged.length - max} أصناف تانية. <Link to="/reports/reorder">افتح كشف الطلبات</Link>
+        </p>
+      ) : null}
+      {ordered > 0 ? (
+        <p className={styles.more}>
+          {ordered} منهم اتطلب وفي الطريق. <Link to="/reports/reorder">شوف الطلبات</Link>
         </p>
       ) : null}
       {expiring > 0 ? (

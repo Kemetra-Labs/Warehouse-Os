@@ -5,7 +5,7 @@ import {
   assertSucceeds,
   type RulesTestEnvironment,
 } from '@firebase/rules-unit-testing'
-import { deleteDoc, doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore'
+import { deleteDoc, doc, getDoc, setDoc } from 'firebase/firestore'
 import { createEnv, ownerDb } from './helpers'
 
 let env: RulesTestEnvironment
@@ -24,7 +24,7 @@ const order = (over: Record<string, unknown> = {}) => ({
   itemCode: 'SCR-01',
   qty: 5,
   orderedOn: '2026-10-12',
-  savedAt: serverTimestamp(),
+  known: ['r1'],
   ...over,
 })
 
@@ -37,20 +37,14 @@ describe('orders', () => {
     await assertSucceeds(deleteDoc(ref))
   })
 
-  it('takes the time a restore puts back', async () => {
-    await assertSucceeds(
-      setDoc(doc(ownerDb(env), 'orders/SCR-01'), order({ savedAt: new Date('2026-10-12') })),
-    )
-  })
-
   it.each([
     ['of another item', order({ itemCode: 'SCR-02' })],
     ['for nothing', order({ qty: 0 })],
     ['for half a piece', order({ qty: 1.5 })],
     ['for too many', order({ qty: 100_000 })],
     ['without a day', order({ orderedOn: null })],
-    ['saved in the future', order({ savedAt: new Date(Date.now() + 86_400_000) })],
-    ['without a time', order({ savedAt: null })],
+    ['without the receipts known', order({ known: null })],
+    ['with too many of them', order({ known: Array.from({ length: 501 }, (_, i) => `r${i}`) })],
     ['with another field', order({ extra: 1 })],
   ])('refuses one %s', async (_name, data) => {
     await assertFails(setDoc(doc(ownerDb(env), 'orders/SCR-01'), data))

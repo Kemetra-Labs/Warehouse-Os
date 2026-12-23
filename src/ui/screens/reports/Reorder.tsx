@@ -7,14 +7,20 @@ import { useLedger } from '../../../data/useLedger'
 import { cairoToday } from '../../../domain/dates'
 import { formatDay } from '../../../domain/fieldInput'
 import { formatMoney } from '../../../domain/money'
-import { daysBetween, onTheWay, type NewOrder, type OnTheWay } from '../../../domain/orders'
+import {
+  daysBetween,
+  onTheWay,
+  orderFor,
+  type OnTheWay,
+  type StillToCome,
+} from '../../../domain/orders'
 import { reorderList } from '../../../domain/reports'
 import type { Item } from '../../../domain/types'
 import { Bdi } from '../../components/Bdi'
 import { Button } from '../../components/Button'
 import { ItemName } from '../../components/ItemName'
 import { downloadReorder } from '../exportActions'
-import { EditOrder, OrderSheet } from './OrderSheets'
+import { EditOrder, OrderSheet, type Asked } from './OrderSheets'
 import { ReportShell } from './ReportShell'
 import styles from './Reports.module.css'
 
@@ -88,7 +94,7 @@ export default function Reorder() {
   const cover = COVERS.includes(asked) ? asked : DEFAULT_COVER
   const { orders, loaded, denied } = useOrders()
   const [ordering, setOrdering] = useState(false)
-  const [editing, setEditing] = useState<Coming | null>(null)
+  const [editing, setEditing] = useState<string | null>(null)
   const today = cairoToday()
   const byCode = useMemo(() => new Map(stock.map((r) => [r.item.code, r.item])), [stock])
   const allComing = useMemo(
@@ -130,11 +136,24 @@ export default function Reorder() {
       { replace: true },
     )
   // Not awaited: offline it waits on the device, and a refusal shows in the sync pill.
-  const save = (next: readonly NewOrder[]): void => {
-    saveOrders(next).catch(() => undefined)
+  const save = (next: readonly StillToCome[]): void => {
+    saveOrders(next.map((o) => orderFor(o, orders, movements))).catch(() => undefined)
     setOrdering(false)
     setEditing(null)
   }
+  // An item keeps one order. What is still to come of the last one goes on in it, from its day.
+  const saveAsked = (asked: readonly Asked[], day: string): void =>
+    save(
+      asked.map(({ itemCode, qty }) => {
+        const before = allComing.find((o) => o.itemCode === itemCode)
+        return {
+          itemCode,
+          left: qty + (before?.left ?? 0),
+          orderedOn: before && before.orderedOn < day ? before.orderedOn : day,
+        }
+      }),
+    )
+  const edited = allComing.find((o) => o.itemCode === editing)
   const drop = (code: string): void => {
     deleteOrder(code).catch(() => undefined)
     setEditing(null)
@@ -145,11 +164,13 @@ export default function Reorder() {
   return (
     <ReportShell
       title="كشف الطلبات"
-      subtitle={`الأصناف النافدة واللي وصلت حد الطلب · تغطية ${coverLabel(cover)}${company === '' ? '' : ` · ${company}`}`}
+      subtitle={`الأصناف المحتاجة طلب، من غير اللي جاي يكفيه · تغطية ${coverLabel(cover)}${company === '' ? '' : ` · ${company}`}`}
       signatures={['أمين المخزن', 'المراجع']}
       empty={rows.length === 0 && coming.length === 0}
       onDownload={
-        rows.length === 0 ? undefined : () => downloadReorder({ rows, cover: coverLabel(cover) })
+        rows.length === 0 && coming.length === 0
+          ? undefined
+          : () => downloadReorder({ rows, coming, cover: coverLabel(cover) })
       }
       controls={
         <>
@@ -188,6 +209,9 @@ export default function Reorder() {
         <p className={`${styles.notice} ${styles.keep}`}>
           الطلبات اللي في الطريق لسه ما اتحمّلتش، فممكن يكون فيه أصناف هنا اتطلبت قبل كده.
         </p>
+      )}
+      {denied || loaded ? null : (
+        <p className={styles.notice}>وصّل النت عشان تقدر تسجّل اللي اتطلب.</p>
       )}
       {rows.length === 0 ? (
         <p className={styles.empty}>مفيش أصناف محتاجة طلب دلوقتي.</p>
@@ -285,13 +309,20 @@ export default function Reorder() {
           </table>
         </>
       )}
-      <OnTheWayList rows={coming} today={today} onEdit={setEditing} />
+      <OnTheWayList rows={coming} today={today} onEdit={(r) => setEditing(r.itemCode)} />
       {ordering ? (
-        <OrderSheet rows={rows} today={today} onSave={save} onClose={() => setOrdering(false)} />
+        <OrderSheet
+          rows={rows}
+          today={today}
+          onSave={saveAsked}
+          onClose={() => setOrdering(false)}
+        />
       ) : null}
-      {editing ? (
+      {edited ? (
         <EditOrder
-          order={editing}
+          // A receipt that comes meanwhile changes what is left: ask again with the new number.
+          key={`${edited.itemCode} ${edited.left}`}
+          order={edited}
           today={today}
           onSave={(o) => save([o])}
           onDrop={drop}

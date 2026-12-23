@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { isRealDay } from '../../../domain/dates'
 import { parseQtyInput } from '../../../domain/fieldInput'
-import { MAX_ORDER_QTY, type NewOrder } from '../../../domain/orders'
+import { MAX_ORDER_QTY, type StillToCome } from '../../../domain/orders'
 import type { ReorderRow } from '../../../domain/reports'
 import type { Item } from '../../../domain/types'
 import { BottomSheet } from '../../components/BottomSheet'
@@ -33,6 +33,7 @@ function DayField(props: {
 function QtyInput(props: {
   readonly label: string
   readonly value: string
+  readonly invalid: boolean
   readonly onChange: (text: string) => void
 }) {
   return (
@@ -43,17 +44,23 @@ function QtyInput(props: {
       dir="ltr"
       autoComplete="off"
       aria-label={props.label}
-      aria-invalid={orderQty(props.value) === null}
+      aria-invalid={props.invalid}
       value={props.value}
       onChange={(e) => props.onChange(e.target.value)}
     />
   )
 }
 
+/** Pieces asked for now, over what was already on the way. */
+export interface Asked {
+  readonly itemCode: string
+  readonly qty: number
+}
+
 interface OrderSheetProps {
   readonly rows: readonly ReorderRow[]
   readonly today: string
-  readonly onSave: (orders: readonly NewOrder[]) => void
+  readonly onSave: (asked: readonly Asked[], day: string) => void
   readonly onClose: () => void
 }
 
@@ -61,21 +68,28 @@ interface OrderSheetProps {
 export function OrderSheet({ rows, today, onSave, onClose }: OrderSheetProps) {
   const [day, setDay] = useState(today)
   // As the list was when it opened: a receipt that arrives meanwhile does not shuffle the ticks.
+  // What is already on the way is not kept here: the caller adds it as it is on saving.
   const [lines, setLines] = useState(() =>
-    rows.map((row) => ({ row, on: row.suggested > 0, text: String(row.suggested) })),
+    rows.map((row) => ({
+      row,
+      on: row.suggested > 0,
+      text: row.suggested > 0 ? String(row.suggested) : '',
+    })),
   )
   const patch = (code: string, change: { on?: boolean; text?: string }): void =>
     setLines((prev) => prev.map((l) => (l.row.item.code === code ? { ...l, ...change } : l)))
-  const picked = lines.filter((l) => l.on)
-  const orders = picked.flatMap((l): NewOrder[] => {
+  const badQty = (l: (typeof lines)[number]): boolean => {
     const qty = orderQty(l.text)
-    // The item keeps one order: what was still to come of the last one goes on in it.
     return qty === null || qty + l.row.onTheWay > MAX_ORDER_QTY
-      ? []
-      : [{ itemCode: l.row.item.code, qty: qty + l.row.onTheWay, orderedOn: day }]
-  })
-  const ready =
-    orders.length > 0 && orders.length === picked.length && isRealDay(day) && day <= today
+  }
+  const picked = lines.filter((l) => l.on)
+  const wrong = picked.find(badQty)
+  const dayOk = isRealDay(day) && day <= today
+  const save = (): void =>
+    onSave(
+      picked.map((l) => ({ itemCode: l.row.item.code, qty: orderQty(l.text) ?? 0 })),
+      day,
+    )
 
   return (
     <BottomSheet open title="اتطلب إيه؟" onClose={onClose}>
@@ -104,13 +118,26 @@ export function OrderSheet({ rows, today, onSave, onClose }: OrderSheetProps) {
                 <QtyInput
                   label={`الكمية المطلوبة من ${row.item.nameAr}`}
                   value={text}
+                  invalid={badQty({ row, on, text })}
                   onChange={(next) => patch(row.item.code, { text: next })}
                 />
               ) : null}
             </li>
           ))}
         </ul>
-        <Button variant="primary" size="main" disabled={!ready} onClick={() => onSave(orders)}>
+        {wrong || !dayOk ? (
+          <p className={styles.wrong} role="status">
+            {wrong
+              ? `اكتب كمية مظبوطة لـ ${wrong.row.item.nameAr}.`
+              : 'اختار يوم الطلب، ومايكونش بعد النهارده.'}
+          </p>
+        ) : null}
+        <Button
+          variant="primary"
+          size="main"
+          disabled={picked.length === 0 || wrong !== undefined || !dayOk}
+          onClick={save}
+        >
           سجّل {picked.length} صنف في الطريق
         </Button>
       </div>
@@ -127,7 +154,7 @@ export interface OpenOrder {
 interface EditOrderProps {
   readonly order: OpenOrder
   readonly today: string
-  readonly onSave: (order: NewOrder) => void
+  readonly onSave: (order: StillToCome) => void
   readonly onDrop: (itemCode: string) => void
   readonly onClose: () => void
 }
@@ -136,6 +163,7 @@ interface EditOrderProps {
 export function EditOrder({ order, today, onSave, onDrop, onClose }: EditOrderProps) {
   const [text, setText] = useState(String(order.left))
   const [day, setDay] = useState(order.orderedOn)
+  const [dropping, setDropping] = useState(false)
   const qty = orderQty(text)
   const ready = qty !== null && isRealDay(day) && day <= today
   return (
@@ -147,21 +175,37 @@ export function EditOrder({ order, today, onSave, onDrop, onClose }: EditOrderPr
         <div className={styles.pair}>
           <label className={styles.field}>
             <span>لسه جاي كام</span>
-            <QtyInput label="لسه جاي كام" value={text} onChange={setText} />
+            <QtyInput label="لسه جاي كام" value={text} invalid={qty === null} onChange={setText} />
           </label>
           <DayField value={day} today={today} onChange={setDay} />
         </div>
-        <Button
-          variant="primary"
-          size="main"
-          disabled={!ready}
-          onClick={() =>
-            qty === null ? undefined : onSave({ itemCode: order.item.code, qty, orderedOn: day })
-          }
-        >
-          احفظ
-        </Button>
-        <Button onClick={() => onDrop(order.item.code)}>مش جاي خلاص، شيله من الطلبات</Button>
+        {dropping ? (
+          <>
+            <p className={styles.note} role="status">
+              الطلب هيتشال، والصنف هيرجع لكشف الطلبات لو محتاج. متأكد؟
+            </p>
+            <Button variant="danger" onClick={() => onDrop(order.item.code)}>
+              أيوه، شيله
+            </Button>
+            <Button onClick={() => setDropping(false)}>لأ</Button>
+          </>
+        ) : (
+          <>
+            <Button
+              variant="primary"
+              size="main"
+              disabled={!ready}
+              onClick={() =>
+                qty === null
+                  ? undefined
+                  : onSave({ itemCode: order.item.code, left: qty, orderedOn: day })
+              }
+            >
+              احفظ
+            </Button>
+            <Button onClick={() => setDropping(true)}>مش جاي خلاص، شيله من الطلبات</Button>
+          </>
+        )}
       </div>
     </BottomSheet>
   )

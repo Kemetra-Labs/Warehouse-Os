@@ -209,13 +209,13 @@ service cloud.firestore {
     }
 
     // ---------- orders/{code} ----------
-    // What is on the way of an item. A restore puts back the time it had, never a later one.
+    // What is on the way of an item. `known` names the receipts that are not of this order.
     function validOrder(d, code) {
-      return d.keys().hasOnly(['itemCode', 'qty', 'orderedOn', 'savedAt'])
+      return d.keys().hasOnly(['itemCode', 'qty', 'orderedOn', 'known'])
         && d.itemCode == code
         && d.get('qty', null) is int && d.qty >= 1 && d.qty <= 99999
         && isDay(d.get('orderedOn', null))
-        && d.get('savedAt', null) is timestamp && d.savedAt <= request.time;
+        && d.get('known', null) is list && d.known.size() <= 500;
     }
 
     match /orders/{code} {

@@ -199,7 +199,8 @@ export function RestoreBackup({ makeStore = createRestoreStore }: RestoreBackupP
       {stage.kind === 'done' ? (
         <p className={styles.done} role="status" data-testid="restore-done">
           اتستعاد {stage.summary.itemsToWrite} صنف و{stage.summary.movementsToWrite} حركة
-          {stage.summary.photosToWrite > 0 ? ` و${stage.summary.photosToWrite} صورة` : ''}.
+          {stage.summary.photosToWrite > 0 ? ` و${stage.summary.photosToWrite} صورة` : ''}
+          {stage.summary.ordersToWrite > 0 ? ` و${stage.summary.ordersToWrite} طلب في الطريق` : ''}.
         </p>
       ) : null}
     </section>

@@ -386,9 +386,7 @@ function storedRows(stored: BackupData['stored']): DataRow[] {
     ),
     ...stored.drafts.flatMap((draft) => dataRows('draft', draft.id, draft)),
     ...(stored.photos ?? []).flatMap((p) => dataRows('photo', p.itemCode, p)),
-    ...(stored.orders ?? []).flatMap(({ savedAt, ...order }) =>
-      dataRows('order', order.itemCode, { ...order, savedAtMs: ms(savedAt) ?? 0 }),
-    ),
+    ...(stored.orders ?? []).flatMap((o) => dataRows('order', o.itemCode, o)),
     ...dataRows('settings', 'app', settingsJson(stored.settings, ms)),
   ]
 }
