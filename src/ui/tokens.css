@@ -221,7 +221,7 @@
     display: none !important;
   }
 
-  tbody[data-closing] {
+  [data-closing] {
     break-inside: avoid;
   }
 

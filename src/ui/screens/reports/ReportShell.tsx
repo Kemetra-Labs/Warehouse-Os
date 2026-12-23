@@ -113,7 +113,12 @@ export function ReportShell(props: ReportShellProps) {
       ) : null}
       {controls ? <div className={styles.controls}>{controls}</div> : null}
       {children}
-      <footer className={styles.paperFoot} aria-hidden="true" data-tail>
+      <footer
+        className={styles.paperFoot}
+        aria-hidden="true"
+        // A paper nobody signs, and a sheet of cards to cut up, are left as they are.
+        data-tail={signatures.length > 0 && !props.bare ? true : undefined}
+      >
         {signatures.length > 0 ? (
           <div className={styles.signatures}>
             {signatures.map((s) => (

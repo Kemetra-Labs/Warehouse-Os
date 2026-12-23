@@ -458,13 +458,13 @@ export default function Missing() {
         </>
       )}
       {closed.length > 0 ? (
-        <details className={styles.closed}>
+        <details className={styles.closed} data-screen-only>
           <summary>اتقفل ({closed.length})</summary>
           <Cards label="ناقص اتقفل" rows={closed} {...cards} />
         </details>
       ) : null}
       {orphans.length > 0 && loaded ? (
-        <section className={styles.closed}>
+        <section className={styles.closed} data-screen-only>
           <p className={styles.note}>
             تقفيلات مش لاقيين الإذن الناقص بتاعها (اتلغى واتغيّر رقمه، أو لسه ما وصلش من الجهاز
             التاني). مش محسوبة في حاجة.

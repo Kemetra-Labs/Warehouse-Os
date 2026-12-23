@@ -790,8 +790,9 @@
   text-align: start;
 }
 
+/* Chrome leaves a button blank in the heading it repeats on the next page: on paper only the words. */
 @media print {
   .sort {
-    min-block-size: 0;
+    display: contents;
   }
 }

@@ -256,8 +256,14 @@
     display: none;
   }
 
+  /* No room around the paper: after a full page it came out as an empty one. */
   .shell {
+    min-block-size: 0;
     padding-block-end: 0;
+  }
+
+  .content {
+    padding: 0;
   }
 }
 

@@ -166,7 +166,8 @@ export function CountRecord({ count }: { readonly count: CountRow }) {
           </tr>
         </tfoot>
       </table>
-      <p className={styles.uncountedNote}>
+      {/* What the signatures vouch for stays on their page. */}
+      <p className={styles.uncountedNote} data-tail>
         {diffsOnly
           ? 'المحضر ده فيه الفروق بس. باقي الأصناف طلعت مطابقة أو ما اتعدّتش، ورصيدها زي ما هو.'
           : 'أي صنف مش مكتوب هنا ما اتعدّش، ورصيده زي ما هو.'}

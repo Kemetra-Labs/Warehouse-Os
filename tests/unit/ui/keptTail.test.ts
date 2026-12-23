@@ -50,7 +50,32 @@ describe('the end of a printed table', () => {
     ])
   })
 
-  it('leaves a paper with no table above its signatures to the browser', () => {
+  it('keeps the weight a total had from its body', () => {
+    const paper = root(
+      `<table><tbody><tr><td>1</td></tr></tbody>
+       <tbody class="totals" data-totals><tr><td>الإجمالي</td></tr></tbody></table><p data-tail>x</p>`,
+    )
+    keepTail(paper)
+    const copies = paper.querySelectorAll('tbody[data-closing] > tr')
+    expect(copies[1]?.classList.contains('totals')).toBe(true)
+  })
+
+  it('boxes the last lines of a list with the signatures, past what is not printed', () => {
+    const paper = root(
+      `<section><ul class="plain"><li>1</li><li>2</li><li>3</li></ul></section>
+       <div data-screen-only>زرار</div><footer data-tail>الإمضاء</footer>`,
+    )
+    const was = paper.innerHTML
+    const undo = keepTail(paper)
+    const box = paper.querySelector('div[data-closing]')
+    expect(box?.querySelector('ul')?.className).toBe('plain')
+    expect(texts(box?.querySelectorAll('li, footer') ?? [])).toEqual(['2', '3', 'الإمضاء'])
+    expect(texts(paper.querySelectorAll('li[data-moved]'))).toEqual(['2', '3'])
+    undo()
+    expect(paper.innerHTML).toBe(was)
+  })
+
+  it('leaves a paper with no table or list above its signatures to the browser', () => {
     const paper = root(
       '<table><tbody><tr><td>1</td></tr></tbody></table><p>كلام</p><p data-tail>x</p>',
     )
