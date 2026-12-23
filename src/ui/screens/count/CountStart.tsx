@@ -1,9 +1,13 @@
 import { useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
+import { pinDaily, pinnedDaily } from '../../../data/dailyPin'
 import { useData } from '../../../data/DataProvider'
 import { useLedger } from '../../../data/useLedger'
-import { countedLines, scopeLabel } from '../../../domain/count'
+import { countOf } from '../../../domain/arabicCount'
+import { countedLines, dailyCodes, dailyScope, scopeLabel } from '../../../domain/count'
 import { settledTwice } from '../../../domain/countCheck'
+import { dailyOf, pickDaily } from '../../../domain/dailyCount'
+import { cairoToday } from '../../../domain/dates'
 import { postedDocuments } from '../../../domain/documents'
 import { formatDay } from '../../../domain/fieldInput'
 import { categoriesOf } from '../../../domain/items'
@@ -18,7 +22,7 @@ import { usePageBar } from '../../components/PageBar'
 /** The route `/count`: go on with an open count, start one, or look at the ones before. */
 export default function CountStart() {
   usePageBar('الجرد')
-  const { counts } = useData()
+  const { counts, movements } = useData()
   const { rows } = useLedger()
   const navigate = useNavigate()
   const [scope, setScope] = useState('')
@@ -30,6 +34,15 @@ export default function CountStart() {
     [counts],
   )
   const size = scopeRows(rows, scope).length
+  const today = cairoToday()
+  const todays = dailyOf(counts, today)
+  // Once printed or begun, today's choice stands.
+  const daily = useMemo(() => {
+    const held = dailyCodes(pinnedDaily(today) ?? '')
+    return held ?? pickDaily({ rows, movements, counts, today })
+  }, [rows, movements, counts, today])
+  const start = (of: string): void =>
+    void navigate(`/count/${crypto.randomUUID()}?${new URLSearchParams({ scope: of })}`)
 
   return (
     <section data-column="form" className={styles.start} aria-labelledby="count-start-title">
@@ -55,6 +68,33 @@ export default function CountStart() {
           ))}
         </ul>
       ) : null}
+      {todays?.status === 'posted' ? (
+        <p className={styles.note}>
+          <Link to={`/count/${todays.id}`}>عدّ النهارده خلص</Link>. بكرة أصناف تانية.
+        </p>
+      ) : todays ? null : daily.length > 0 ? (
+        <div className={styles.startActions}>
+          <Button
+            size="main"
+            onClick={() => {
+              pinDaily(today, dailyScope(daily))
+              start(dailyScope(daily))
+            }}
+          >
+            عدّ النهارده: {countOf(daily.length, 'item')}
+          </Button>
+          <p className={styles.note}>
+            مختارين من اللي بيتحرك كتير، وقيمته عالية، وما اتعدّش من مدة.
+          </p>
+          <Link
+            to={`/reports/count-sheet?${new URLSearchParams({ scope: dailyScope(daily) })}`}
+            className={styles.link}
+            onClick={() => pinDaily(today, dailyScope(daily))}
+          >
+            اطبع ورقة عدّ النهارده
+          </Link>
+        </div>
+      ) : null}
       <label className={styles.field}>
         <span>هتجرد إيه؟</span>
         <select value={scope} onChange={(e) => setScope(e.target.value)}>
@@ -70,7 +110,9 @@ export default function CountStart() {
         {size} صنف. اللي ما تعدّوش بيفضل رصيده زي ما هو، ومش بيتحسب صفر. تقدر تسيب الجرد وترجع
         تكمّله، والصرف والاستلام شغالين عادي.
       </p>
-      {open.some((c) => c.scope === '' || scope === '' || c.scope === scope) ? (
+      {open.some(
+        (c) => c.scope === '' || scope === '' || c.scope === scope || dailyCodes(c.scope) !== null,
+      ) ? (
         <p className={styles.notice} data-testid="overlap">
           فيه جرد مفتوح بيغطي نفس الأصناف. الأحسن تكمّله بدل ما تبدأ واحد تاني.
         </p>
@@ -85,9 +127,7 @@ export default function CountStart() {
           variant="primary"
           size="main"
           disabled={size === 0 || size > MAX_COUNT_LINES}
-          onClick={() =>
-            void navigate(`/count/${crypto.randomUUID()}?${new URLSearchParams({ scope })}`)
-          }
+          onClick={() => start(scope)}
         >
           ابدأ الجرد
         </Button>

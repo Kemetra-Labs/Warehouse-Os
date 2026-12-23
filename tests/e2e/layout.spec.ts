@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import {
+  clearStore,
   EMULATORS,
   ensureOwnerAccount,
   NEEDS_EMULATORS,
@@ -204,6 +205,8 @@ test.describe('no horizontal overflow at 412 px', () => {
 
   test.beforeAll(async ({ request }) => {
     await ensureOwnerAccount(request, OWNER_UID)
+    // An earlier spec's open count would hide today's short count.
+    await clearStore(request)
     await seedItems(request, ITEMS)
     await seedStock(request, STOCK)
   })
@@ -254,6 +257,9 @@ test.describe('no horizontal overflow at 412 px', () => {
     await visit(page, '/reports/count-sheet', 'count sheet')
     await visit(page, `/reports/item/${code(2)}`, 'item statement')
     await visit(page, '/count', 'stock count')
+    await page.getByRole('button', { name: /^عدّ النهارده/ }).click()
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+    await expectNoOverflow(page, 'a daily count')
     await visit(page, '/count/layout-check?scope=', 'counting')
     await visit(page, '/exports', 'exports')
     await visit(page, '/import', 'import')

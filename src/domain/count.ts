@@ -39,7 +39,26 @@ export const newCountDraft = (scope: string, today: string): CountDraft => ({
   lines: [],
 })
 
-export const scopeLabel = (scope: string): string => (scope === '' ? 'المخزن كله' : scope)
+const DAILY = 'daily:'
+
+/** The scope of a short daily count: the items chosen for it, kept in the count itself. */
+export const dailyScope = (codes: readonly string[]): string => DAILY + JSON.stringify(codes)
+
+/** The items of a daily count; null for a count of the store or of a category. */
+export function dailyCodes(scope: string): readonly string[] | null {
+  if (!scope.startsWith(DAILY)) return null
+  try {
+    const codes: unknown = JSON.parse(scope.slice(DAILY.length))
+    return Array.isArray(codes) ? codes.filter((c): c is string => typeof c === 'string') : []
+  } catch {
+    return []
+  }
+}
+
+export const scopeLabel = (scope: string): string => {
+  if (dailyCodes(scope) !== null) return 'عدّ يومي'
+  return scope === '' ? 'المخزن كله' : scope
+}
 
 export const isCounted = (line: CountLine): line is CountedLine => line.countedQty !== null
 

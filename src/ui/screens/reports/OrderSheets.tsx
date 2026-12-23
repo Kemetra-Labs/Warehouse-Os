@@ -1,6 +1,8 @@
 import { useState } from 'react'
+import { HOSPITAL_NAME, STORE_NAME } from '../../../app/nav'
 import { isRealDay } from '../../../domain/dates'
 import { parseQtyInput } from '../../../domain/fieldInput'
+import { MAX_LINK, orderMessage, whatsappLink } from '../../../domain/orderMessage'
 import { MAX_ORDER_QTY, type StillToCome } from '../../../domain/orders'
 import type { ReorderRow } from '../../../domain/reports'
 import type { Item } from '../../../domain/types'
@@ -85,6 +87,29 @@ export function OrderSheet({ rows, today, onSave, onClose }: OrderSheetProps) {
   const picked = lines.filter((l) => l.on)
   const wrong = picked.find(badQty)
   const dayOk = isRealDay(day) && day <= today
+  const [copied, setCopied] = useState<string | null>(null)
+  const ready = picked.length > 0 && wrong === undefined && dayOk
+  // A message goes to one company: another's items are not for its eyes.
+  const companies = new Set(picked.map((l) => l.row.item.supplier.trim()))
+  const message = (): string =>
+    orderMessage({
+      from: `${STORE_NAME} - ${HOSPITAL_NAME}`,
+      day,
+      lines: picked.map((l) => ({
+        nameAr: l.row.item.nameAr,
+        size: l.row.item.size,
+        code: l.row.item.code,
+        qty: orderQty(l.text) ?? 0,
+      })),
+    })
+  const tooLong = ready && whatsappLink(message()).length > MAX_LINK
+  const copy = (): void => {
+    const text = message()
+    Promise.resolve()
+      .then(() => navigator.clipboard.writeText(text))
+      .then(() => setCopied(text))
+      .catch(() => setCopied(''))
+  }
   const save = (): void =>
     onSave(
       picked.map((l) => ({ itemCode: l.row.item.code, qty: orderQty(l.text) ?? 0 })),
@@ -137,14 +162,37 @@ export function OrderSheet({ rows, today, onSave, onClose }: OrderSheetProps) {
               : 'اختار يوم الطلب، ومايكونش بعد النهارده.'}
           </p>
         ) : null}
-        <Button
-          variant="primary"
-          size="main"
-          disabled={picked.length === 0 || wrong !== undefined || !dayOk}
-          onClick={save}
-        >
+        <Button variant="primary" size="main" disabled={!ready} onClick={save}>
           سجّل {picked.length} صنف في الطريق
         </Button>
+        {companies.size > 1 ? (
+          <p className={styles.note}>
+            الأصناف دي من أكتر من شركة. عشان تبعت الطلب للشركة، اختارها من «الشركة» فوق.
+          </p>
+        ) : (
+          <>
+            <p className={styles.note}>ابعت الرسالة للشركة الأول، وبعدين سجّل اللي اتطلب.</p>
+            {tooLong ? (
+              <p className={styles.note}>
+                الطلب طويل على لينك واتساب. انسخ الرسالة والزقها في المحادثة.
+              </p>
+            ) : null}
+            <Button
+              disabled={!ready || tooLong}
+              onClick={() => window.open(whatsappLink(message()), '_blank', 'noopener')}
+            >
+              ابعت الطلب على واتساب
+            </Button>
+            <Button disabled={!ready} onClick={copy}>
+              انسخ الرسالة
+            </Button>
+            {copied === null || (copied !== '' && (!ready || copied !== message())) ? null : (
+              <p className={styles.note} role="status">
+                {copied === '' ? 'ما قدرناش ننسخ. استخدم زرار واتساب.' : 'الرسالة اتنسخت.'}
+              </p>
+            )}
+          </>
+        )}
       </div>
     </BottomSheet>
   )

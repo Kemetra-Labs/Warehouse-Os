@@ -104,6 +104,23 @@ describe('the order list that remembers', () => {
     expect(document.querySelector('input[type=checkbox]')).toBeNull()
   })
 
+  it('sends one company’s order as a message, and none that mixes two', async () => {
+    const opened = vi.spyOn(window, 'open').mockReturnValue(null)
+    await mount()
+    answer([])
+    press('سجّل اللي اتطلب')
+    expect(document.body.textContent).toContain('أكتر من شركة')
+    expect(buttonByText(document.body, 'واتساب')).toBeNull()
+    act(() => document.querySelectorAll<HTMLInputElement>('input[type=checkbox]')[1]?.click())
+    press('واتساب')
+    const link = String(opened.mock.calls[0]?.[0])
+    expect(link.startsWith('https://wa.me/?text=')).toBe(true)
+    expect(decodeURIComponent(link)).toContain('(كود \u200eSCR-01\u200e): 5')
+    expect(decodeURIComponent(link)).not.toContain('SCR-02')
+    expect(mocks.save).not.toHaveBeenCalled()
+    opened.mockRestore()
+  })
+
   it('unticks everything at once, for an order of a few', async () => {
     await mount()
     answer([])

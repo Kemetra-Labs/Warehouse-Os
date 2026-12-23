@@ -151,8 +151,8 @@ than the store holds are refused on screen.
 printed permit. As a return to a company, each line is a manual تسوية tied to the others by
 `source.id`, so no rules change. What is paid back is written under the same loan, on its own permit,
 at the loan's price; what is still owed is derived from the journal. A loan with something paid back
-is cancelled only after that is. A payback names no batch, so batch trace and expiry alerts count as
-still lent only what surely is.
+is cancelled only after that is. A payback may name the batch that came back or no batch at all, so
+batch trace and expiry alerts count as still lent only what surely is.
 
 ## Ready kits
 
@@ -196,6 +196,9 @@ many pieces, the day, and the receipts that were there already (`known`). It is 
 - A backup holds them, and a restore writes them only for items that have none. An app older than orders
   refuses a backup that has them.
 
+The order sheet can open WhatsApp with the order as a message (`src/domain/orderMessage.ts`), when
+all its items are of one company. No number is stored: the person picks the contact, and sends it.
+
 ## Item photos and categories
 
 - **Photos live in Firestore**, as JPEG data URLs, because Firebase Storage needs a paid plan. They
@@ -216,6 +219,10 @@ many pieces, the day, and the receipts that were there already (`known`). It is 
 
 `src/domain/count.ts`. A count of the store or of one category is a draft (`kind: 'count'`) until it
 is posted as one entry.
+
+A short daily count (`src/domain/dailyCount.ts`) is the same draft over a few chosen items: those below
+zero, longest uncounted, moving most and worth most. Its `scope` holds their codes (`daily:[…]`), so
+it needs no rules change. One is offered a day.
 
 - Each line keeps what was counted, the book balance at that moment, the price and the time.
   The difference is counted minus that balance, posted as a signed `تسوية`, so what is issued or
