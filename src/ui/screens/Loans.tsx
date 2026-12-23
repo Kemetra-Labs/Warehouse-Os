@@ -400,6 +400,9 @@ function PaybackForm(props: PaybackFormProps) {
       })
   }
 
+  // Nothing owed and nothing typed. It is asked here, not outside, so that a draft is not lost.
+  if (owed.length === 0) return null
+
   return (
     <fieldset className={styles.fields} disabled={busy}>
       <ul className={styles.lines} aria-label="الباقي من السلف">
@@ -570,7 +573,7 @@ export function LoanDetail(props: LoanDetailProps) {
           الزيادة.
         </p>
       ) : null}
-      {!loan.cancelled && loan.left > 0 ? (
+      {loan.cancelled ? null : (
         <PaybackForm
           loan={loan}
           itemsByCode={byCode}
@@ -579,7 +582,7 @@ export function LoanDetail(props: LoanDetailProps) {
           today={today}
           onSave={onPayback}
         />
-      ) : null}
+      )}
       {linesOf(loan)}
       <Button variant="secondary" onClick={() => print(null)}>
         اطبع الإذن
