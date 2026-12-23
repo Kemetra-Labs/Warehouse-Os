@@ -25,7 +25,12 @@ let mounts = 0
 const onBack = vi.fn()
 
 interface Opts {
-  readonly existing?: { id: string; deliveryNo: string; status: 'draft' | 'posted' | 'cancelled' }[]
+  readonly existing?: {
+    id: string
+    deliveryNo: string
+    supplier: string
+    status: 'draft' | 'posted' | 'cancelled'
+  }[]
   readonly sealed?: SealInfo | null
   readonly onPost?: () => Promise<PostResult>
   readonly items?: typeof ITEMS
@@ -169,10 +174,22 @@ describe('ReceiptReview: اعتماد is disabled until the review is valid', ()
 
   it('a delivery note that already has a receipt blocks, and says so', async () => {
     await mount(draftWith([goodLine(1, ITEM_A)]), {
-      existing: [{ id: 'old', deliveryNo: '19808953', status: 'posted' }],
+      existing: [
+        { id: 'old', deliveryNo: '19808953', supplier: 'المركز الدولي', status: 'posted' },
+      ],
     })
     expect(post()?.disabled).toBe(true)
     expect(host.textContent).toContain('متسجّل قبل كده')
+  })
+
+  it('the same number of another company is posted once that is accepted', async () => {
+    await mount(draftWith([goodLine(1, ITEM_A)]), {
+      existing: [{ id: 'old', deliveryNo: '19808953', supplier: 'شركة ص', status: 'posted' }],
+    })
+    expect(host.textContent).toContain('متسجّل قبل كده (شركة ص)')
+    expect(post()?.disabled).toBe(true)
+    click(host.querySelector('input[type="checkbox"]'))
+    expect(post()?.disabled).toBe(false)
   })
 
   it('a clean receipt can be posted', async () => {

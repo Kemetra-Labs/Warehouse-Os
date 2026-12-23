@@ -49,6 +49,9 @@ offline and refused after the app was closed and opened again is not told.
 
 ## Store rules (decided 2026-12-21)
 
+- Two companies can use one delivery number (decided 2026-12-23). A company's number is taken once.
+  Under another name, or none, posting asks first, since it can be the same delivery. A receipt with
+  no company cannot be posted with a number another one has.
 - Issuing is by item and quantity only, with no batch and no earliest-expiry-first rule.
   Balances are per item.
 - Batch and expiry are recorded at receiving only. An expired batch is flagged, never blocked.
@@ -66,6 +69,9 @@ offline and refused after the app was closed and opened again is not told.
   ended are counted on screen, since a printed copy would lack them.
 - **Reorder list.** Demand is what was asked for: a substitute's pieces count for the item that was
   missing. Suggested = max(reorder point, monthly demand × cover) − balance − on the way.
+- **Reorder point.** From the movements that stand (decided 2026-12-23): neither the pieces nor the
+  dates of a cancelled document count (`withoutCancelled`). The workbook counts them, so the two can
+  differ, and the import comparison (`parity.ts`) keeps the workbook's way.
 - **Shortages and substitutes** (`src/domain/shortages.ts`). A posted batch is always covered, so a
   missing piece shows as a substitute in its place or an issue below zero with a written reason (two
   offline devices that share the last piece write none). The price difference uses the prices of
@@ -118,6 +124,7 @@ many pieces, the day, and the receipts that were there already (`known`). It is 
   order or a receipt down offline and send it hours later. The corrected copy of a receipt counts only if the
   first one did. It is told by its delivery number, so a copy with another number or none, or one posted
   after an order that is younger than the cancel, is taken for a new delivery: correct the order then.
+  The other way round, another company's delivery with the number of a cancelled receipt is not counted.
 - The last device to write an order wins, so one edited offline can replace a newer one.
 - An item has one order. Asking for more while some is on the way adds to it and keeps its day. Writing
   it again keeps what arrived inside it, so a later cancel still works (`orderFor`).

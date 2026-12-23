@@ -1,4 +1,10 @@
-import { batchBalances, issuedTotals, itemBalances, type BatchBalance } from '../domain/ledger'
+import {
+  batchBalances,
+  issuedTotals,
+  itemBalances,
+  withoutCancelled,
+  type BatchBalance,
+} from '../domain/ledger'
 import { itemStatus, monthsOfConsumption, pendingSettlement, reorderPoint } from '../domain/status'
 import { STATUS_LABELS, type Item, type Movement, type Settings } from '../domain/types'
 import { toMillis } from './convert'
@@ -75,10 +81,11 @@ function tallyOf(rows: readonly ItemRow[]): LedgerTally {
 export function deriveLedger(input: LedgerInput): LedgerView {
   const { items, movements, settings, seen, ownDeviceId } = input
   const balances = itemBalances(movements)
-  const issued = issuedTotals(movements)
+  const counted = withoutCancelled(movements)
+  const issued = issuedTotals(counted)
   const latest = latestPostedAt(movements)
   const latestForeign = ownDeviceId === undefined ? latest : latestPostedAt(movements, ownDeviceId)
-  const months = monthsOfConsumption(movements.map((m) => m.businessDate))
+  const months = monthsOfConsumption(counted.map((m) => m.businessDate))
 
   const rows = items.map((item): ItemRow => {
     const balance = balances.get(item.code) ?? 0

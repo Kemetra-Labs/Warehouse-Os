@@ -59,7 +59,13 @@ function ReceiptEditor({ id, initial, sealed, isNew, onNew }: EditorProps) {
   const autosave = useDraftAutosave(id, isNew, RECEIPT_AUTOSAVE)
   const leave = useLeave(sealed !== null)
   const existing = useMemo(
-    () => receipts.map((r) => ({ id: r.id, deliveryNo: r.deliveryNo, status: r.status })),
+    () =>
+      receipts.map((r) => ({
+        id: r.id,
+        deliveryNo: r.deliveryNo,
+        supplier: r.supplier,
+        status: r.status,
+      })),
     [receipts],
   )
 

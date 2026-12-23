@@ -3,6 +3,7 @@ import { cairoToday } from '../../domain/dates'
 import { formatDay } from '../../domain/fieldInput'
 import {
   findDuplicateDelivery,
+  numberElsewhere,
   type ExistingReceipt,
   type ReceiptDraft,
 } from '../../domain/receipt'
@@ -20,7 +21,7 @@ export interface ReceiveHeaderProps {
   /** Companies already written on receipts, offered while typing. */
   readonly suppliers?: readonly string[]
   readonly onChange: (draft: ReceiptDraft) => void
-  /** FR-030b: this delivery note already has a receipt. */
+  /** FR-030b: this delivery note of this company already has a receipt. */
   readonly onOpenExisting: (id: string) => void
 }
 
@@ -145,11 +146,12 @@ function HeaderForm({
     const now = { ...values, [key]: value }
     setValues(now)
     // Step 1 saves as it is typed, so leaving before "ابدأ العدّ" keeps it. A delivery number that
-    // another receipt has waits for the button, which opens that receipt. The sheet saves on حفظ.
+    // another receipt of the company has waits for the button, which opens that receipt; one saved
+    // while the company's name was half typed is taken back. The sheet saves on حفظ.
     if (!inline) return
     const next = merged(now)
-    const taken = findDuplicateDelivery(existing, next.deliveryNo, selfId) !== null
-    onChange(applyValues(draft, taken ? { ...next, deliveryNo: draft.deliveryNo } : next))
+    const taken = findDuplicateDelivery(existing, next, selfId) !== null
+    onChange(applyValues(draft, taken ? { ...next, deliveryNo: opened.deliveryNo } : next))
   }
 
   const submit = (e: FormEvent<HTMLFormElement>): void => {
@@ -157,7 +159,7 @@ function HeaderForm({
     // Only what was typed here: the scanner keeps reading behind the sheet, and a delivery
     // note QR read meanwhile must not be undone by the values the sheet opened with.
     const next = merged(values)
-    const dup = findDuplicateDelivery(existing, next.deliveryNo, selfId)
+    const dup = findDuplicateDelivery(existing, next, selfId)
     if (dup) {
       // The other receipt opens; step 1 stays put rather than start counting this one.
       onOpenExisting(dup.id)
@@ -183,11 +185,17 @@ function HeaderForm({
       />
     </label>
   )
+  const elsewhere = numberElsewhere(existing, merged(values), selfId)
   const extrasFilled = values.supplyRequestNo !== '' || values.supplyOrderNo !== ''
 
   return (
     <form className={styles.form} onSubmit={submit}>
       {FIELDS.filter((f) => f.extra !== true).map(input)}
+      {elsewhere ? (
+        <p className={styles.elsewhere} role="status">
+          {elsewhere}
+        </p>
+      ) : null}
       <datalist id={suppliersId}>
         {suppliers.map((s) => (
           <option key={s} value={s} />

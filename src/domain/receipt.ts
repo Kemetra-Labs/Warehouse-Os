@@ -1,7 +1,7 @@
 import { cairoToday, expiryEndDay, isRealDay } from './dates'
 import { hasValidCheckDigit } from './items'
 import { lineTotalMinor } from './money'
-import { normalizeDigits } from './search'
+import { normalizeArabic, normalizeDigits } from './search'
 import {
   MOVEMENT_TYPES,
   type Item,
@@ -47,6 +47,7 @@ export interface ReceiptIssue {
 export interface ExistingReceipt {
   readonly id: string
   readonly deliveryNo: string
+  readonly supplier: string
   readonly status: Receipt['status']
 }
 
@@ -104,7 +105,7 @@ export type PostWarning =
     }
   | {
       /** About the receipt itself. Not blocking: goods can come before their papers. */
-      readonly kind: 'no-supplier' | 'no-delivery-no'
+      readonly kind: 'no-supplier' | 'no-delivery-no' | 'number-elsewhere'
       readonly line: null
       readonly message: string
     }
@@ -200,20 +201,64 @@ export function normalizeNo(value: string): string {
     .toLowerCase()
 }
 
-/** FR-030b: the receipt that already holds this delivery number, whatever its status. */
-export function findDuplicateDelivery(
+const companyKey = (name: string): string =>
+  normalizeArabic(normalizeDigits(name))
+    .replace(/[\s\u200e\u200f]+/g, ' ')
+    .trim()
+
+export type DeliveryNote = Pick<ReceiptDraft, 'deliveryNo' | 'supplier'>
+
+/** The receipts with this delivery number, whatever the company. */
+function withNumber(
   existing: readonly ExistingReceipt[],
   deliveryNo: string,
   excludeId?: string,
-): ExistingReceipt | null {
+): readonly ExistingReceipt[] {
   const key = normalizeNo(deliveryNo)
-  if (key === '') return null
+  if (key === '') return []
   // A cancelled receipt does not block re-entering the same delivery note (e.g. after a mistake).
-  return (
-    existing.find(
-      (r) => r.id !== excludeId && r.status !== 'cancelled' && normalizeNo(r.deliveryNo) === key,
-    ) ?? null
+  return existing.filter(
+    (r) => r.id !== excludeId && r.status !== 'cancelled' && normalizeNo(r.deliveryNo) === key,
   )
+}
+
+/** FR-030b: the receipt that already holds this delivery number of this company. */
+export function findDuplicateDelivery(
+  existing: readonly ExistingReceipt[],
+  { deliveryNo, supplier }: DeliveryNote,
+  excludeId?: string,
+): ExistingReceipt | null {
+  const company = companyKey(supplier)
+  return (
+    withNumber(existing, deliveryNo, excludeId).find((r) => companyKey(r.supplier) === company) ??
+    null
+  )
+}
+
+/**
+ * Two companies can use one number, so another name does not make a duplicate; but a name can be
+ * missing, or be the same company spelled another way. What to say then, or null. With no company
+ * on this receipt nothing tells the two apart: it cannot be posted before one is written.
+ */
+export function numberElsewhere(
+  existing: readonly ExistingReceipt[],
+  { deliveryNo, supplier }: DeliveryNote,
+  excludeId?: string,
+): string | null {
+  const company = companyKey(supplier)
+  const others = withNumber(existing, deliveryNo, excludeId).filter(
+    (r) => companyKey(r.supplier) !== company,
+  )
+  if (others.length === 0) return null
+  const names = [
+    ...new Set(
+      others.map((r) => (r.supplier.trim() === '' ? 'إذن من غير اسم شركة' : r.supplier.trim())),
+    ),
+  ]
+  const taken = `رقم الإذن ${deliveryNo.trim()} متسجّل قبل كده (${names.join('، ')}).`
+  return company === ''
+    ? `${taken} لو ده من شركة تانية، اكتب اسمها في بيانات الإذن`
+    : `${taken} لو هو نفس الإذن، يبقى متسجّل خلاص وبلاش تعتمده تاني`
 }
 
 function hasText(value: string | null): boolean {
@@ -246,13 +291,18 @@ function headerIssues(draft: ReceiptDraft, ctx: ValidationContext): ReceiptIssue
   } else if (draft.businessDate > ctx.today) {
     out.push({ code: 'future-date', message: 'تاريخ الاستلام مينفعش يكون في المستقبل' })
   }
-  const dup = findDuplicateDelivery(ctx.existing, draft.deliveryNo, ctx.selfId)
+  const dup = findDuplicateDelivery(ctx.existing, draft, ctx.selfId)
+  const elsewhere = hasText(draft.supplier)
+    ? null
+    : numberElsewhere(ctx.existing, draft, ctx.selfId)
   if (dup) {
     out.push({
       code: 'duplicate-delivery',
       message: `رقم الإذن ${draft.deliveryNo.trim()} متسجّل قبل كده`,
       existingId: dup.id,
     })
+  } else if (elsewhere !== null) {
+    out.push({ code: 'duplicate-delivery', message: elsewhere })
   }
   return out
 }
@@ -382,7 +432,11 @@ function priceWarnings(resolved: readonly ResolvedLine[]): PostWarning[] {
 }
 
 /** A posted receipt is never edited, so what its header lacks is said before. */
-function headerWarnings(draft: ReceiptDraft): PostWarning[] {
+function headerWarnings(
+  draft: ReceiptDraft,
+  existing: readonly ExistingReceipt[],
+  selfId: string,
+): PostWarning[] {
   const out: PostWarning[] = []
   if (!hasText(draft.supplier)) {
     out.push({
@@ -399,16 +453,17 @@ function headerWarnings(draft: ReceiptDraft): PostWarning[] {
         'رقم الإذن مش مكتوب، فلو الإذن ده اتسجّل مرتين محدش هينبّهك. ارجع للعدّ واكتبه لو معاك',
     })
   }
+  const elsewhere = hasText(draft.supplier) ? numberElsewhere(existing, draft, selfId) : null
+  if (elsewhere !== null) out.push({ kind: 'number-elsewhere', line: null, message: elsewhere })
   return out
 }
 
-/** Everything the storekeeper must acknowledge before posting. */
+/** What the storekeeper must acknowledge about the lines before posting. */
 function planWarnings(
-  draft: ReceiptDraft,
   resolved: readonly ResolvedLine[],
   gtinWarnings: readonly PostWarning[],
 ): PostWarning[] {
-  return [...headerWarnings(draft), ...priceWarnings(resolved), ...gtinWarnings]
+  return [...priceWarnings(resolved), ...gtinWarnings]
 }
 
 /**
@@ -422,7 +477,7 @@ export function toPostBatch(draft: ReceiptDraft, ctx: PostContext): PostBatch {
   return {
     movements: received.map((r) => movementFor(draft, r.line, r.item.code, ctx)),
     gtinLinks: [...links].map(([code, addGtins]) => ({ code, addGtins })),
-    warnings: planWarnings(draft, resolved, warnings),
+    warnings: planWarnings(resolved, warnings),
   }
 }
 
@@ -446,6 +501,9 @@ export function previewPost(
   })
   return {
     issues: validateForPost(draft, ctx),
-    warnings: planWarnings(draft, resolved, planGtins(resolved, ctx.items).warnings),
+    warnings: [
+      ...headerWarnings(draft, ctx.existing, ctx.selfId),
+      ...planWarnings(resolved, planGtins(resolved, ctx.items).warnings),
+    ],
   }
 }

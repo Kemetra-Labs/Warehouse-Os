@@ -143,6 +143,26 @@ describe('ReceiptFlow', () => {
     expect(host.querySelector('h1')?.textContent).toBe('استلام · إذن 19808953')
   })
 
+  it('never keeps a taken number that was free while the company was half typed', async () => {
+    vi.useFakeTimers()
+    h.receipts = [{ id: 'B', deliveryNo: '555', supplier: 'شركة س', status: 'posted' }]
+    mountAt('/receive')
+    await flush()
+    const saved = async () => {
+      await act(async () => {
+        vi.advanceTimersByTime(1000)
+      })
+      return savedCalls().at(-1)?.[1]
+    }
+    type(inputByLabel(host, 'رقم الإذن'), '555')
+    type(inputByLabel(host, 'الشركة'), 'شركة')
+    expect((await saved())?.deliveryNo).toBe('555')
+    type(inputByLabel(host, 'الشركة'), 'شركة س')
+    expect(await saved()).toMatchObject({ supplier: 'شركة س', deliveryNo: '' })
+    type(inputByLabel(host, 'الشركة'), 'شركة ص')
+    expect(await saved()).toMatchObject({ supplier: 'شركة ص', deliveryNo: '555' })
+  })
+
   it('starts another new draft when coming back to /receive, never reusing the first id', async () => {
     vi.useFakeTimers()
     h.receipts = [{ id: 'B', deliveryNo: '555', supplier: 'شركة س', status: 'posted' }]

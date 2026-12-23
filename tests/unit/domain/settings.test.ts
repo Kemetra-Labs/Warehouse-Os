@@ -145,4 +145,24 @@ describe('reorder points are recomputed after a settings change', () => {
     const next = { ...DEFAULT_SETTINGS, defaultReorder: 6 }
     expect(reorderImpact(items, movements, DEFAULT_SETTINGS, next)).toBe(1)
   })
+
+  it('a cancelled issue changes no point: neither its pieces nor its wrong date count', () => {
+    const wrong = move('AAA-02', MOVEMENT_TYPES.ISSUE, 60, '2025-01-01', 'm5')
+    const cancel = {
+      ...move('AAA-02', MOVEMENT_TYPES.ADJUST, 60, '2026-10-01', 'rev-m5'),
+      reverses: 'm5',
+    }
+    const all = [...movements, wrong, cancel]
+    const view = deriveLedger({
+      items,
+      movements: all,
+      settings: DEFAULT_SETTINGS,
+      seen: emptySeen(0),
+    })
+    expect(Object.fromEntries(view.rows.map((r) => [r.item.code, r.reorder]))).toEqual(
+      reorderOf(DEFAULT_SETTINGS),
+    )
+    const next = { ...DEFAULT_SETTINGS, defaultReorder: 6 }
+    expect(reorderImpact(items, all, DEFAULT_SETTINGS, next)).toBe(1)
+  })
 })

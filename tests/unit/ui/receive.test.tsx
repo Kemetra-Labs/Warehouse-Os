@@ -34,7 +34,12 @@ const onExit = vi.fn()
 function Harness(props: {
   initial: ReceiptDraft
   source: ScanSource
-  existing?: { id: string; deliveryNo: string; status: 'draft' | 'posted' | 'cancelled' }[]
+  existing?: {
+    id: string
+    deliveryNo: string
+    supplier: string
+    status: 'draft' | 'posted' | 'cancelled'
+  }[]
 }) {
   const [draft, setDraft] = useState(props.initial)
   return (
@@ -364,13 +369,40 @@ describe('Receive: scanning', () => {
           key={++mounts}
           initial={draftWith([], { deliveryNo: '' })}
           source={fake.source}
-          existing={[{ id: 'ex1', deliveryNo: '70000409', status: 'draft' }]}
+          existing={[
+            { id: 'ex1', deliveryNo: '70000409', supplier: 'المركز الدولي', status: 'draft' },
+          ]}
         />,
       )
     })
     await flush()
     act(() => fake.emit(qr('70000409')))
     expect(onOpenExisting).toHaveBeenCalledWith('ex1')
+  })
+
+  it('a QR of a number another company has stays here and says so', async () => {
+    for (const supplier of ['شركة س', '']) {
+      const fake = fakeScanSource()
+      await act(async () => {
+        root.render(
+          <Harness
+            key={++mounts}
+            initial={draftWith([goodLine(1, ITEM_A)], { deliveryNo: '', supplier })}
+            source={fake.source}
+            existing={[{ id: 'ex1', deliveryNo: '70000409', supplier: 'شركة ص', status: 'posted' }]}
+          />,
+        )
+      })
+      await flush()
+      later()
+      act(() => fake.emit(qr('70000409')))
+      expect(onOpenExisting).not.toHaveBeenCalled()
+      expect(latest.deliveryNo).toBe('70000409')
+      expect(host.querySelector('[data-testid="notice"]')?.textContent).toContain('(شركة ص)')
+      // The header sheet says it too, beside the field that settles it.
+      click(buttonByText(host, 'بيانات الإذن'))
+      expect(host.querySelector('[role="dialog"]')?.textContent).toContain('(شركة ص)')
+    }
   })
 })
 
@@ -684,7 +716,7 @@ describe('Receive: header sheet', () => {
           key={++mounts}
           initial={draftWith([], { deliveryNo: '' })}
           source={fake.source}
-          existing={[{ id: 'ex2', deliveryNo: '555', status: 'posted' }]}
+          existing={[{ id: 'ex2', deliveryNo: '555', supplier: 'المركز الدولي', status: 'posted' }]}
         />,
       )
     })
@@ -801,7 +833,7 @@ describe('Receive: a focused task in steps', () => {
           key={++mounts}
           initial={newDraft(DAY)}
           source={fake.source}
-          existing={[{ id: 'ex3', deliveryNo: '555', status: 'posted' }]}
+          existing={[{ id: 'ex3', deliveryNo: '555', supplier: '', status: 'posted' }]}
         />,
       )
     })
