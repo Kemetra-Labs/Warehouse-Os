@@ -10,14 +10,23 @@ import { useLedger } from '../../data/useLedger'
 import { validateManual, type ManualInput, type ManualProblem } from '../../domain/adjust'
 import { cairoToday } from '../../domain/dates'
 import { formatMoney } from '../../domain/money'
+import { negativeTrail, type NegativeTrail } from '../../domain/negative'
 import { Bdi } from '../components/Bdi'
 import { Button } from '../components/Button'
 import styles from './Adjust.module.css'
 import { ItemName } from '../components/ItemName'
-import { initialForm, toManualInput, type AdjustFormState, type Direction } from './adjustForm'
+import {
+  initialForm,
+  shelfForm,
+  toManualInput,
+  type AdjustFormState,
+  type Direction,
+  type ShelfCount,
+} from './adjustForm'
+import { NegativeCause, type Cause } from './NegativeCause'
 
 const RETURN_PRESETS = ['رجع من المندوب', 'مرتجع من المستشفى'] as const
-const ADJUST_PRESETS = ['جرد', 'تسوية رصيد سالب', 'تالف', 'فرق عدّ'] as const
+const ADJUST_PRESETS = ['جرد', 'تالف', 'فرق عدّ'] as const
 const SAVE_FAILED = 'ما قدرناش نسجّل الحركة. جرّب تاني.'
 
 const signedQty = (n: number): string => (n > 0 ? `+${n}` : String(n))
@@ -25,6 +34,8 @@ const signedQty = (n: number): string => (n > 0 ? `+${n}` : String(n))
 interface FieldsProps {
   readonly form: AdjustFormState
   readonly today: string
+  /** The kind is settled already: it is not asked. */
+  readonly returnOnly: boolean
   readonly onChange: (patch: Partial<AdjustFormState>) => void
 }
 
@@ -52,19 +63,21 @@ function Choice<T extends string>(props: {
   )
 }
 
-function Fields({ form, today, onChange }: FieldsProps) {
+function Fields({ form, today, returnOnly, onChange }: FieldsProps) {
   const presets = form.kind === 'return' ? RETURN_PRESETS : ADJUST_PRESETS
   return (
     <>
-      <Choice
-        legend="نوع الحركة"
-        value={form.kind}
-        options={[
-          { value: 'return', label: 'مرتجع (رجع للمخزن)' },
-          { value: 'adjust', label: 'تسوية (زيادة أو نقص)' },
-        ]}
-        onPick={(kind) => onChange({ kind })}
-      />
+      {returnOnly ? null : (
+        <Choice
+          legend="نوع الحركة"
+          value={form.kind}
+          options={[
+            { value: 'return', label: 'مرتجع (رجع للمخزن)' },
+            { value: 'adjust', label: 'تسوية (زيادة أو نقص)' },
+          ]}
+          onPick={(kind) => onChange({ kind })}
+        />
+      )}
       {form.kind === 'adjust' ? (
         <Choice<Direction>
           legend="اتجاه التسوية"
@@ -117,8 +130,42 @@ function Fields({ form, today, onChange }: FieldsProps) {
   )
 }
 
+function ShelfFields(props: {
+  readonly count: ShelfCount
+  readonly onChange: (patch: Partial<ShelfCount>) => void
+}) {
+  const { count, onChange } = props
+  return (
+    <>
+      <label className={`${styles.field} ${styles.qty}`}>
+        <span>موجود على الرف كام؟ (لو مفيش اكتب 0)</span>
+        <input
+          type="text"
+          inputMode="numeric"
+          dir="ltr"
+          autoComplete="off"
+          value={count.shelfText}
+          onChange={(e) => onChange({ shelfText: e.target.value })}
+        />
+      </label>
+      <label className={styles.field}>
+        <span>ملاحظة (اختياري)</span>
+        <input
+          type="text"
+          dir="auto"
+          autoComplete="off"
+          value={count.note}
+          onChange={(e) => onChange({ note: e.target.value })}
+        />
+      </label>
+    </>
+  )
+}
+
 export interface AdjustViewProps {
   readonly row: ItemRow
+  /** Where to look when the item is below zero. */
+  readonly trail: NegativeTrail
   /** Today in Cairo, `YYYY-MM-DD`. */
   readonly today: string
   /** Queues the movement. It works offline: the answer comes as soon as the outbox holds it. */
@@ -153,14 +200,26 @@ function Done({ saved, code }: { readonly saved: ManualInput; readonly code: str
 }
 
 /** A return (مرتجع) or a signed adjustment (تسوية) of one item: a new movement, with a reason. */
-export function AdjustView({ row, today, onSave }: AdjustViewProps) {
-  const [form, setForm] = useState(() => initialForm(row.balance, today))
+export function AdjustView({ row, trail, today, onSave }: AdjustViewProps) {
+  const [typed, setForm] = useState(() => initialForm(today))
+  const [cause, setCause] = useState<Cause | null>(null)
+  const [count, setCount] = useState<ShelfCount>({ shelfText: '', note: '' })
   const [saved, setSaved] = useState<ManualInput | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const { item } = row
+  // While it saves, the balance may already have moved: the question stays until it is done.
+  const below = row.balance < 0 || (busy && cause !== null)
+  const counting = below && cause === 'counted'
+  const returning = below && cause === 'return'
+  const form = counting
+    ? shelfForm(count, row.balance, today)
+    : returning
+      ? { ...typed, kind: 'return' as const }
+      : typed
+  const started = counting ? count.shelfText.trim() !== '' : form.reason.trim() !== ''
 
-  const { input, problems } = useMemo(() => currentProblems(form, row, today), [form, row, today])
+  const { input, problems } = currentProblems(form, row, today)
   const change = (patch: Partial<AdjustFormState>): void =>
     setForm((prev) => ({ ...prev, ...patch }))
 
@@ -196,7 +255,17 @@ export function AdjustView({ row, today, onSave }: AdjustViewProps) {
         <Done saved={saved} code={item.code} />
       ) : (
         <>
-          <Fields form={form} today={today} onChange={change} />
+          {below ? <NegativeCause trail={trail} cause={cause} onPick={setCause} /> : null}
+          {counting ? (
+            <ShelfFields count={count} onChange={(p) => setCount((prev) => ({ ...prev, ...p }))} />
+          ) : null}
+          {!below || returning ? (
+            <Fields form={form} today={today} returnOnly={returning} onChange={change} />
+          ) : null}
+        </>
+      )}
+      {saved || (below && !counting && !returning) ? null : (
+        <>
           <p className={styles.preview} data-testid="adjust-preview">
             السعر <Bdi>{formatMoney(item.priceMinor)}</Bdi> ج
             {input ? (
@@ -206,7 +275,7 @@ export function AdjustView({ row, today, onSave }: AdjustViewProps) {
               </>
             ) : null}
           </p>
-          {problems.length > 0 && form.reason.trim() !== '' ? (
+          {problems.length > 0 && started ? (
             <ul className={styles.issues} aria-label="لسه ناقص">
               {problems.map((p, i) => (
                 <li key={`${p.code}-${i}`}>{p.message}</li>
@@ -233,9 +302,13 @@ export function AdjustView({ row, today, onSave }: AdjustViewProps) {
 export function Adjust() {
   const { code = '' } = useParams()
   const ledger = useLedger()
-  const { outbox } = useData()
+  const { outbox, movements, receipts, issueBatches } = useData()
   const { state } = useAuth()
   const row = ledger.byCode.get(code)
+  const trail = useMemo(
+    () => negativeTrail({ itemCode: code, movements, receipts, issueBatches }),
+    [code, movements, receipts, issueBatches],
+  )
 
   if (!row) {
     return (
@@ -257,5 +330,5 @@ export function Adjust() {
     )
   }
   // The form opens from the balance as it is now; a different item gets a fresh form.
-  return <AdjustView key={code} row={row} today={cairoToday()} onSave={save} />
+  return <AdjustView key={code} row={row} trail={trail} today={cairoToday()} onSave={save} />
 }
