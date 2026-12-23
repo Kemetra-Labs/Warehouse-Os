@@ -2,6 +2,7 @@ import ExcelJS from 'exceljs'
 import { countedLines, scopeLabel } from '../domain/count'
 import { toMillis } from '../domain/dates'
 import type { CountRow, MovementRow, StoredDraft, StoredEntry } from '../domain/entry'
+import type { Kit } from '../domain/kits'
 import type { Order } from '../domain/orders'
 import type { SmallPhoto } from '../domain/photos'
 import type { IssueBatch, Item, Receipt, Settings } from '../domain/types'
@@ -331,6 +332,8 @@ export interface BackupData {
     readonly photos?: readonly SmallPhoto[]
     /** What is on the way. */
     readonly orders?: readonly Order[]
+    /** The kits of items that go out together. */
+    readonly kits?: readonly Kit[]
   }
 }
 
@@ -387,6 +390,7 @@ function storedRows(stored: BackupData['stored']): DataRow[] {
     ...stored.drafts.flatMap((draft) => dataRows('draft', draft.id, draft)),
     ...(stored.photos ?? []).flatMap((p) => dataRows('photo', p.itemCode, p)),
     ...(stored.orders ?? []).flatMap((o) => dataRows('order', o.itemCode, o)),
+    ...(stored.kits ?? []).flatMap((k) => dataRows('kit', k.id, k)),
     ...dataRows('settings', 'app', settingsJson(stored.settings, ms)),
   ]
 }

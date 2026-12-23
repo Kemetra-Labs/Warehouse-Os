@@ -61,6 +61,7 @@ export function RestoreBackup({ makeStore = createRestoreStore }: RestoreBackupP
         drafts: read.drafts,
         photos: read.photos,
         orders: read.orders,
+        kits: read.kits,
         settings: read.settings,
         ctx: { uid },
       })
@@ -83,6 +84,7 @@ export function RestoreBackup({ makeStore = createRestoreStore }: RestoreBackupP
         drafts: read.drafts,
         photos: read.photos,
         orders: read.orders,
+        kits: read.kits,
         settings: read.settings,
         ctx: { uid },
         onProgress: (p) => setStage({ kind: 'writing', done: p.doneOps, total: p.totalOps }),
@@ -169,6 +171,11 @@ export function RestoreBackup({ makeStore = createRestoreStore }: RestoreBackupP
                 سجلات طلبات هتتضاف: <b>{ready.summary.ordersToWrite}</b>
               </li>
             ) : null}
+            {ready.summary.kitsToWrite > 0 ? (
+              <li>
+                أطقم هتتضاف: <b>{ready.summary.kitsToWrite}</b>
+              </li>
+            ) : null}
             {ready.summary.settings ? <li>الإعدادات وسجل اللصق في الإكسيل هيرجعوا.</li> : null}
           </ul>
           {ready.read.settings === null ? (
@@ -180,6 +187,12 @@ export function RestoreBackup({ makeStore = createRestoreStore }: RestoreBackupP
           {ready.summary.photosRefused > 0 ? (
             <p className={styles.warning} role="alert">
               في النسخة {ready.summary.photosRefused} صورة مش هترجع دلوقتي، لأن قواعد السيرفر قديمة.
+              انشر نسخة البرنامج الجديدة واعمل الاستعادة تاني، ومفيش حاجة هتتكرر.
+            </p>
+          ) : null}
+          {ready.summary.kitsRefused > 0 ? (
+            <p className={styles.warning} role="alert">
+              في النسخة {ready.summary.kitsRefused} طقم مش هيرجع دلوقتي، لأن قواعد السيرفر قديمة.
               انشر نسخة البرنامج الجديدة واعمل الاستعادة تاني، ومفيش حاجة هتتكرر.
             </p>
           ) : null}
@@ -215,7 +228,8 @@ export function RestoreBackup({ makeStore = createRestoreStore }: RestoreBackupP
           اتستعاد {stage.summary.itemsToWrite} صنف و{stage.summary.movementsToWrite} حركة
           {stage.summary.draftsToWrite > 0 ? ` و${stage.summary.draftsToWrite} مسودة` : ''}
           {stage.summary.photosToWrite > 0 ? ` و${stage.summary.photosToWrite} صورة` : ''}
-          {stage.summary.ordersToWrite > 0 ? ` و${stage.summary.ordersToWrite} سجل طلب` : ''}.
+          {stage.summary.ordersToWrite > 0 ? ` و${stage.summary.ordersToWrite} سجل طلب` : ''}
+          {stage.summary.kitsToWrite > 0 ? ` و${stage.summary.kitsToWrite} طقم` : ''}.
         </p>
       ) : null}
     </section>

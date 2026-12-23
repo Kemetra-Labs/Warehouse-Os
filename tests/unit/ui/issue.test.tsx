@@ -7,6 +7,7 @@ import type { IssuePostResult } from '../../../src/data/posting'
 import { toDraftDoc, type IssueDraft } from '../../../src/domain/issue'
 import { addRequested, addSubstitute } from '../../../src/domain/issueEdit'
 import { Issue } from '../../../src/ui/screens/Issue'
+import type { KitsControl } from '../../../src/ui/screens/KitsSheet'
 import type { SealedBatch } from '../../../src/ui/screens/useIssueLoad'
 import {
   buttonByText,
@@ -61,6 +62,7 @@ function Harness(props: {
   sealed?: SealedBatch | null
   duplicateNumber?: boolean
   movements?: readonly MovementRow[]
+  kits?: KitsControl
 }) {
   const [draft, setDraft] = useState(props.initial)
   return (
@@ -72,6 +74,7 @@ function Harness(props: {
       sealed={props.sealed ?? null}
       duplicateNumber={props.duplicateNumber}
       movements={props.movements ?? []}
+      kits={props.kits}
       onChange={(d) => {
         latest = d
         setDraft(d)
@@ -827,5 +830,79 @@ describe('Issue: on a laptop', () => {
     type(inputByLabel(host, 'رقم إذن المريض (أرقام بس)'), '1002')
     act(() => root.render(null))
     expect(latest.permits).toEqual(['1002'])
+  })
+})
+
+describe('Issue: ready kits', () => {
+  const thigh = {
+    id: 'k1',
+    name: 'طقم فخذ',
+    lines: [
+      { itemCode: 'NAL-01', qty: 1 },
+      { itemCode: 'SCR-01', qty: 6 },
+      { itemCode: 'GONE', qty: 1 },
+    ],
+  }
+  const control = (over: Partial<KitsControl> = {}): KitsControl => ({
+    kits: [thigh],
+    denied: false,
+    onSave: vi.fn<KitsControl['onSave']>(),
+    onDelete: vi.fn<KitsControl['onDelete']>(),
+    ...over,
+  })
+
+  async function open(kits: KitsControl, initial = shortDraft()) {
+    latest = initial
+    await act(async () => {
+      root.render(<Harness key={++mounts} initial={initial} kits={kits} />)
+    })
+    await flush()
+    click(buttonByText(host, 'أطقم جاهزة'))
+    await flush()
+  }
+  const asked = () => latest.requested.map((r) => [r.itemCode, r.qty])
+
+  it('adds a kit to the batch in one tap, says what is gone, and takes it back', async () => {
+    await open(control())
+    click(sheetButton('طقم فخذ'))
+    await flush()
+    expect(asked()).toEqual([
+      ['NAL-01', 7],
+      ['SCR-01', 6],
+    ])
+    expect(host.textContent).toContain('مبقتش موجودة')
+    click(buttonByText(host.querySelector('[data-testid="undo"]')!, 'تراجع'))
+    expect(asked()).toEqual([['NAL-01', 6]])
+  })
+
+  it('keeps the items of the batch as a kit', async () => {
+    const onSave = vi.fn<KitsControl['onSave']>()
+    await open(control({ onSave }))
+    type(inputByLabel(dialog()!, 'كطقم'), 'طقم الكتف')
+    submit(dialog()!.querySelector('form'))
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({ name: 'طقم الكتف', lines: [{ itemCode: 'NAL-01', qty: 6 }] }),
+    )
+  })
+
+  it('deletes a kit only on the second tap', async () => {
+    const onDelete = vi.fn<KitsControl['onDelete']>()
+    await open(control({ onDelete }))
+    const remove = () => dialog()!.querySelector<HTMLButtonElement>('[aria-label$="«طقم فخذ»"]')
+    click(remove())
+    expect(onDelete).not.toHaveBeenCalled()
+    click(remove())
+    expect(onDelete).toHaveBeenCalledWith('k1')
+  })
+
+  it('says the new version has to be published when the server refuses kits', async () => {
+    await open(control({ denied: true }))
+    expect(dialog()!.textContent).toContain('نشر النسخة الجديدة')
+    expect(dialog()!.querySelector('form')).toBeNull()
+  })
+
+  it('has no button when the screen is given no kits', async () => {
+    await mount(shortDraft())
+    expect(buttonByText(host, 'أطقم جاهزة')).toBeNull()
   })
 })

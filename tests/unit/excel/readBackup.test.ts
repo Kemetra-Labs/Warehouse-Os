@@ -158,6 +158,18 @@ describe('readBackup', () => {
     expect(bad.errors).toEqual(['طلب الصنف SCR-01: البيانات مش سليمة.'])
   })
 
+  it('reads back the kits, and refuses one with nothing in it', async () => {
+    const kit = { id: 'k1', name: 'طقم فخذ', lines: [{ itemCode: 'SCR-01', qty: 6 }] }
+    const withKits = (kits: (typeof kit)[]) => ({ ...FULL, stored: { ...FULL.stored, kits } })
+    const back = await read(withKits([kit]))
+    expect(back.errors).toEqual([])
+    expect(back.kits).toEqual([kit])
+    expect((await read()).kits).toEqual([])
+    const bad = await read(withKits([{ ...kit, lines: [] }]))
+    expect(bad.kits).toEqual([])
+    expect(bad.errors.join()).toContain('الطقم k1')
+  })
+
   it('reads back a stock count, open or posted', async () => {
     const lines = [
       {

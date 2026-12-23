@@ -28,7 +28,7 @@ import { classify } from '../../domain/search'
 import type { Item } from '../../domain/types'
 import { Button } from '../components/Button'
 import { BATCH_NOUN, CancelAction, CancelledNote, CorrectAction } from '../components/CancelAction'
-import { itemLabel } from '../../domain/itemLabel'
+import { itemLabel, ltr } from '../../domain/itemLabel'
 import { PrintButton } from '../components/PrintButton'
 import { ReasonSheet } from '../components/ReasonSheet'
 import { Seal } from '../components/Seal'
@@ -46,6 +46,8 @@ import { PaperButton } from './PermitPaper'
 import { SubstituteSheet } from './SubstituteSheet'
 import type { IssueSeal, SealedBatch } from './useIssueLoad'
 import { useIssueRequest } from './useIssueRequest'
+import { KitsButton, type KitsControl } from './KitsSheet'
+import { addKit, removeKit, type Kit } from '../../domain/kits'
 
 export interface IssueProps {
   readonly draft: IssueDraft
@@ -75,6 +77,8 @@ export interface IssueProps {
   readonly reps?: readonly string[]
   /** The journal, to tell a quantity far from what the item usually goes out in. */
   readonly movements: readonly MovementRow[]
+  /** The kits kept, to add or to make. Without it: no button. */
+  readonly kits?: KitsControl
   /** The step, when the address holds it (so the phone's back goes review → items, not home). */
   readonly step?: View
   readonly onStep?: (step: View) => void
@@ -126,6 +130,13 @@ const isTyping = (): boolean => document.activeElement instanceof HTMLInputEleme
 interface Removed {
   readonly code: string
   readonly before: IssueDraft
+  readonly key: number
+}
+
+interface Added {
+  readonly kit: Kit
+  readonly before: IssueDraft
+  readonly missing: readonly string[]
   readonly key: number
 }
 
@@ -216,6 +227,8 @@ export function Issue(props: IssueProps) {
   const [reasonFor, setReasonFor] = useState<string | null>(null)
   /** The item removed last and the batch before it, with "تراجع" for a few seconds. */
   const [removed, setRemoved] = useState<Removed | null>(null)
+  /** The kit added last and the batch before it, with "تراجع" for a few seconds. */
+  const [added, setAdded] = useState<Added | null>(null)
   // Set once this screen cancels the batch: the editor keeps its own copy from a one-time load.
   const [cancelledNow, setCancelledNow] = useState<string | null>(null)
 
@@ -323,6 +336,7 @@ export function Issue(props: IssueProps) {
     onQtyValid: flow.setQtyValid,
     onRemove: (code) => {
       flow.setQtyValid(code, true)
+      setAdded(null)
       setRemoved((last) => ({ code, before: draft, key: (last?.key ?? 0) + 1 }))
       edit(removeRequested(draft, code))
       if (desk) toSearch()
@@ -330,6 +344,13 @@ export function Issue(props: IssueProps) {
     onSubstitute: setSubstituteFor,
     onReason: setReasonFor,
     onDropSubstitute: (forCode, subCode) => edit(removeSubstitute(draft, forCode, subCode, stock)),
+  }
+
+  const takeKit = (kit: Kit): void => {
+    const { draft: next, missing } = addKit(draft, kit, items, stock)
+    setRemoved(null)
+    setAdded((last) => ({ kit, before: draft, missing, key: (last?.key ?? 0) + 1 }))
+    edit(next)
   }
 
   const post = async (): Promise<void> => {
@@ -412,6 +433,17 @@ export function Issue(props: IssueProps) {
           onClose={() => setRemoved(null)}
         />
       ) : null}
+      {added ? (
+        <UndoBar
+          key={`kit-${added.key}`}
+          text={`اتضاف «${added.kit.name}»`}
+          onUndo={() => {
+            setAdded(null)
+            edit(removeKit(draft, added.before, added.kit, stock))
+          }}
+          onClose={() => setAdded(null)}
+        />
+      ) : null}
       {badQty.length > 0 ? (
         <p className={styles.blocked} role="status">
           كمّل الكمية: رقم صحيح، 1 أو أكتر.
@@ -424,6 +456,7 @@ export function Issue(props: IssueProps) {
         disabled={!canReview}
         onClick={() => {
           setRemoved(null)
+          setAdded(null)
           if (closeDetails()) setView('review')
         }}
       >
@@ -517,6 +550,14 @@ export function Issue(props: IssueProps) {
                 {requested}
               </div>
             )}
+            {added && added.missing.length > 0 ? (
+              <p className={styles.warning} role="status">
+                أصناف في الطقم مبقتش موجودة وما اتضافتش: {added.missing.map(ltr).join('، ')}
+              </p>
+            ) : null}
+            {props.kits ? (
+              <KitsButton control={props.kits} draft={draft} items={items} onAdd={takeKit} />
+            ) : null}
           </>
         )}
       </WorkSplit>
