@@ -16,6 +16,7 @@ import type { Item, Settings as StoredSettings } from '../../domain/types'
 import { Button } from '../components/Button'
 import { ParsedField, type Parsed } from '../components/ParsedField'
 import styles from './Settings.module.css'
+import { usePageBar } from '../components/PageBar'
 
 const SAVED = 'اتحفظ.'
 const QUEUED = 'اتحفظ على الجهاز، وهيتبعت لما النت يرجع.'
@@ -53,6 +54,7 @@ export interface SettingsViewProps {
  * cold start may arrive after the screen opens, so a late value is never hidden by a stale copy.
  */
 export function SettingsView({ settings, items, movements, save: write }: SettingsViewProps) {
+  usePageBar('إعدادات المخزن')
   const [edited, setEdited] = useState<SettingsDraft | null>(null)
   const [saving, setSaving] = useState(false)
   const [outcome, setOutcome] = useState<Settled | null>(null)
@@ -87,7 +89,7 @@ export function SettingsView({ settings, items, movements, save: write }: Settin
 
   return (
     <section data-column="form" className={styles.screen} aria-labelledby="settings-title">
-      <h1 id="settings-title" className={styles.title}>
+      <h1 data-page-title id="settings-title" className={styles.title}>
         إعدادات المخزن
       </h1>
       <p className={styles.note}>

@@ -12,6 +12,7 @@ import {
 import { Bdi } from '../../components/Bdi'
 import { ItemName } from '../../components/ItemName'
 import { changeLabel, percentLabel } from '../priceLabels'
+import { HowCounted } from './HowCounted'
 import { ReportShell } from './ReportShell'
 import styles from './Reports.module.css'
 
@@ -68,12 +69,12 @@ export default function Prices() {
               <dd>{rows.length - dearer}</dd>
             </div>
           </dl>
-          <p className={`${styles.explain} ${styles.keep}`}>
+          <HowCounted onPaper>
             السعر قبل المدة مقارنة بآخر سعر فيها، من الاستلامات المعتمدة ومن آخر سعر اتكتب بالإيد.
             لو مفيش سعر معروف قبل المدة، المقارنة بأول سعر فيها. اللي زاد ورجع لسعره مش في الكشف،
             واللي اتكتب بالإيد قبل آخر مرة مش متسجّل. الاستلام اللي اتلغى واتصلّح بيتحسب بيوم النسخة
             الجديدة.
-          </p>
+          </HowCounted>
           <ul className={styles.cards} aria-label="الأصناف اللي سعرها اتغير">
             {rows.map((r) => (
               <li key={r.item.code}>

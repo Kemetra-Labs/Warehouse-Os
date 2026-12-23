@@ -174,10 +174,15 @@ describe('ItemCardView: master data, balance and status', () => {
     expect(host.textContent).toContain('تجاوز — رصيد سالب')
   })
 
-  it('links to the edit form', () => {
+  it('offers the statement, the shelf card and the edit form beside the balance', () => {
     show()
-    const edit = [...host.querySelectorAll('a')].find((a) => a.textContent === 'تعديل')
-    expect(edit?.getAttribute('href')).toBe('/items/SCR-01/edit')
+    const quick = host.querySelector('[aria-label="ورق الصنف وبياناته"]')
+    const links = [...(quick?.querySelectorAll('a') ?? [])]
+    expect(links.map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
+      ['كشف حركة', '/reports/item/SCR-01'],
+      ['كارت الرف', '/reports/cards?code=SCR-01'],
+      ['تعديل البيانات', '/items/SCR-01/edit'],
+    ])
   })
 })
 

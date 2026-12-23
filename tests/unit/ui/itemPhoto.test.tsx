@@ -52,7 +52,10 @@ async function mount(): Promise<void> {
   await act(async () => root.render(<ItemPhoto code="SCR-01" name="مسمار" />))
   await flush()
 }
+/** The tile beside the name: the photo, or the place to add one. */
+const openSheet = (): void => click(host.querySelector('button'))
 async function pick(): Promise<void> {
+  openSheet()
   const input = host.querySelector<HTMLInputElement>('input[type=file]')!
   Object.defineProperty(input, 'files', { value: [new File(['x'], 'a.jpg')], configurable: true })
   await act(async () => void input.dispatchEvent(new Event('change', { bubbles: true })))
@@ -63,6 +66,8 @@ async function pick(): Promise<void> {
 describe('ItemPhoto', () => {
   it('offers the camera and the gallery, and saves both sizes of what was picked', async () => {
     await mount()
+    expect(host.querySelector('button')?.textContent).toBe('ضيف صورة')
+    openSheet()
     const inputs = [...host.querySelectorAll('input[type=file]')]
     expect(inputs.map((i) => i.getAttribute('capture'))).toEqual(['environment', null])
     await pick()
@@ -108,8 +113,16 @@ describe('ItemPhoto', () => {
   it('takes no photo while the rules refuse them, and says why', async () => {
     mocks.denied = true
     await mount()
-    expect(host.querySelectorAll('input:disabled')).toHaveLength(2)
+    expect(host.querySelector('button')?.disabled).toBe(true)
     expect(host.textContent).toContain('الصور هتشتغل بعد')
+  })
+
+  it('takes no new photo over one that is there while the rules refuse them', async () => {
+    mocks.denied = true
+    mocks.photos = new Map([['SCR-01', { itemCode: 'SCR-01', small: PAIR.small, version: 'v2' }]])
+    await mount()
+    openSheet()
+    expect(host.querySelectorAll('input:disabled')).toHaveLength(2)
   })
 
   it('removes a photo only after asking', async () => {

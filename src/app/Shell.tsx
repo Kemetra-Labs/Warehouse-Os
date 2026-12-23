@@ -3,6 +3,7 @@ import { Link, Outlet, useLocation, useNavigate } from 'react-router'
 import { useSyncState } from '../data/sync'
 import { BackLink } from '../ui/components/BackLink'
 import { BottomSheet } from '../ui/components/BottomSheet'
+import { PageBarProvider, type PageBar } from '../ui/components/PageBar'
 import { SyncPill } from '../ui/components/SyncPill'
 import { useWide } from '../ui/screens/movements/useWide'
 import {
@@ -96,7 +97,13 @@ export function Shell({ loading = false, stale = false, confirmed }: ShellProps)
   const task = isTaskPath(pathname)
   const wide = useWide()
   const place = placeOf(pathname)
+  const [page, setPage] = useState<PageBar | null>(null)
+  // A phone says the screen's name and the way back in the station bar; a task has its own bar.
+  const bar = wide || task ? null : page
+  // The way up the screen itself draws stays in the screen on a wide one; the shell's own, from
+  // the address, is drawn by whichever of the two is there.
   const back = backOf(pathname)
+  const barBack = page?.back ?? back
   const [start, end] = [NAV_ITEMS.slice(0, 2), NAV_ITEMS.slice(2)]
 
   // The update snackbar lives outside the router; it reads task mode from the root element so it
@@ -109,12 +116,34 @@ export function Shell({ loading = false, stale = false, confirmed }: ShellProps)
   }, [task])
 
   return (
-    <div className={styles.shell} data-task={task ? 'true' : undefined}>
+    <div
+      className={styles.shell}
+      data-task={task ? 'true' : undefined}
+      data-bar={bar ? 'true' : undefined}
+    >
       <header className={styles.header}>
-        <div className={styles.names}>
-          <b className={styles.store}>{STORE_NAME}</b>
-          <small className={styles.hospital}>{HOSPITAL_NAME}</small>
-        </div>
+        {bar ? (
+          <div className={styles.bar}>
+            {barBack ? (
+              <nav aria-label="رجوع">
+                <Link to={barBack.to} className={styles.up} aria-label={barBack.label}>
+                  <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+                    <path d="M6 3l5 5-5 5" />
+                  </svg>
+                </Link>
+              </nav>
+            ) : null}
+            {/* The screen's own heading says it to a screen reader. */}
+            <b className={styles.barTitle} aria-hidden="true">
+              {bar.title}
+            </b>
+          </div>
+        ) : (
+          <div className={styles.names}>
+            <b className={styles.store}>{STORE_NAME}</b>
+            <small className={styles.hospital}>{HOSPITAL_NAME}</small>
+          </div>
+        )}
         <SyncPill
           state={sync}
           checking={loading || !confirmed}
@@ -140,8 +169,10 @@ export function Shell({ loading = false, stale = false, confirmed }: ShellProps)
           <LoadingScreen online={online} />
         ) : (
           <ScreenBoundary resetKey={pathname}>
-            {back ? <BackLink to={back.to} label={back.label} /> : null}
-            <Outlet />
+            {back && !bar ? <BackLink to={back.to} label={back.label} /> : null}
+            <PageBarProvider value={setPage}>
+              <Outlet />
+            </PageBarProvider>
           </ScreenBoundary>
         )}
       </main>

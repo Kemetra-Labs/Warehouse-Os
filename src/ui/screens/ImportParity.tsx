@@ -16,6 +16,7 @@ import { AuthorityImport } from './AuthorityImport'
 import { alreadyImportedMessage } from './importView'
 import { ParityResult } from './ParityResult'
 import styles from './ImportParity.module.css'
+import { usePageBar } from '../components/PageBar'
 
 type Stage =
   | { readonly kind: 'idle' }
@@ -40,6 +41,7 @@ function messageOf(err: unknown): string {
 
 /** Import the workbook once (FR-004) and prove parity with its cached balances (FR-003). */
 export default function ImportParity() {
+  usePageBar('استيراد ملف الإكسيل')
   const { state } = useAuth()
   const { items, movements, settings } = useData()
   const [stage, setStage] = useState<Stage>({ kind: 'idle' })
@@ -116,7 +118,7 @@ export default function ImportParity() {
 
   return (
     <section data-column="form" className={styles.screen} aria-labelledby="import-title">
-      <h1 id="import-title" className={styles.title}>
+      <h1 data-page-title id="import-title" className={styles.title}>
         استيراد ملف الإكسيل
       </h1>
 

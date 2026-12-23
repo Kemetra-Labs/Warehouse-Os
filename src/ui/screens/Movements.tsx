@@ -21,6 +21,7 @@ import { Filters } from './movements/Filters'
 import { MovementCard, MovementTableRow } from './movements/rows'
 import { useWide } from './movements/useWide'
 import { useWindowedRows } from './movements/windowing'
+import { usePageBar } from '../components/PageBar'
 
 /** A first guess at a row's height, before it is measured. */
 const CARD_ESTIMATE = 112
@@ -173,6 +174,7 @@ export function MovementsView({
   today,
   wide,
 }: MovementsViewProps) {
+  usePageBar('حركات الأصناف')
   const shown = useMemo(() => filterMovementViews(views, query), [views, query])
   const [searchKey, setSearchKey] = useState(0)
   const clear = (): void => {
@@ -211,7 +213,7 @@ export function MovementsView({
       data-wide={wide || undefined}
     >
       <header className={styles.head}>
-        <h1 id="movements-title" className={styles.title}>
+        <h1 data-page-title id="movements-title" className={styles.title}>
           حركات الأصناف
         </h1>
         {views.length > 0 ? (

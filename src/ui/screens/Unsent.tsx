@@ -13,6 +13,7 @@ import { Button } from '../components/Button'
 import { saveUnsentExport } from './saveUnsentExport'
 import { itemLabel } from '../../domain/itemLabel'
 import styles from './Unsent.module.css'
+import { usePageBar } from '../components/PageBar'
 
 const REJECTED = 'السيرفر رفض المستند ده. كل بياناته محفوظة هنا.'
 const CONFLICT =
@@ -189,6 +190,7 @@ export function UnreadableDocs({ docs }: { readonly docs: readonly InvalidDoc[] 
 
 /** The documents the server has not accepted yet: nothing here is ever discarded (R12). */
 export default function Unsent() {
+  usePageBar('المستندات اللي ما اتبعتتش')
   const { outbox, items, invalidDocs } = useData()
   const { entries, loaded } = useOutboxEntries(outbox)
   const [notes, setNotes] = useState<Notes>({})
@@ -227,7 +229,7 @@ export default function Unsent() {
 
   return (
     <section data-column="work" className={styles.screen} aria-labelledby="unsent-title">
-      <h1 id="unsent-title" className={styles.title}>
+      <h1 data-page-title id="unsent-title" className={styles.title}>
         المستندات اللي ما اتبعتتش
       </h1>
       <p className={styles.note}>

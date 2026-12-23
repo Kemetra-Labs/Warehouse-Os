@@ -51,12 +51,16 @@ test('a photo is added on the card, shows in the lists, and stays offline', asyn
   ])
   await signInAsOwner(page, OWNER_UID)
   await page.getByRole('link', { name: 'الأصناف', exact: true }).click()
+  // On a phone the categories open from the first filter, which then says the chosen one.
+  await page.getByRole('button', { name: 'الفئات', exact: true }).click()
   const tile = page.getByRole('group', { name: 'الفئات' }).getByRole('button', { name: CATEGORY })
   await tile.click()
+  const chosen = page.getByRole('button', { name: CATEGORY, exact: true })
   const rows = page.getByRole('list', { name: 'الأصناف', exact: true }).getByRole('button')
   await expect(rows).toHaveCount(2)
   await rows.filter({ hasText: CODE }).click()
 
+  await page.getByRole('button', { name: 'ضيف صورة' }).click()
   await page
     .getByLabel('اختار من الصور')
     .setInputFiles({ name: 'plate.png', mimeType: 'image/png', buffer: await picture(page) })
@@ -68,7 +72,9 @@ test('a photo is added on the card, shows in the lists, and stays offline', asyn
 
   await page.goBack()
   await expect(rows.filter({ hasText: CODE }).locator('img')).toBeVisible()
+  await chosen.click()
   await expect(tile.locator('img')).toBeVisible()
+  await page.getByRole('button', { name: 'اقفل' }).click()
   await expect(page.getByText('متزامن')).toBeVisible()
 
   await page.context().setOffline(true)
@@ -77,6 +83,7 @@ test('a photo is added on the card, shows in the lists, and stays offline', asyn
   await expect(rows).toContainText(OTHER)
   await page.context().setOffline(false)
 
+  await chosen.click()
   await page.getByRole('link', { name: 'نظّم الفئات' }).click()
   await page.getByRole('combobox', { name: 'الفئة', exact: true }).selectOption(CATEGORY)
   await page.getByRole('checkbox', { name: new RegExp(OTHER) }).check()

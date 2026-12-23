@@ -67,7 +67,10 @@ export interface ItemPhotoProps {
   readonly name: string
 }
 
-/** The item's photo on its card: take or choose one, see it large, change it or remove it. */
+/**
+ * The item's photo beside its name: tap it to take or choose one, see it large, change it or
+ * remove it. What it has to say (saving, refused) takes a line of its own under the name.
+ */
 export function ItemPhoto({ code, name }: ItemPhotoProps) {
   const { photos, denied } = usePhotos()
   const wide = useWide()
@@ -95,7 +98,9 @@ export function ItemPhoto({ code, name }: ItemPhotoProps) {
     }
   }
 
-  const save = (file: File): void =>
+  const save = (file: File): void => {
+    // The file is in hand: the sheet goes, and the card says it is being saved.
+    close()
     void run(async () => {
       const photo = await shrinkPhoto(file)
       const write = savePhoto(code, photo)
@@ -103,6 +108,7 @@ export function ItemPhoto({ code, name }: ItemPhotoProps) {
       write.catch(() => setError(SAVE_FAILED))
       return (await settleQuickly(write)) === 'failed' ? SAVE_FAILED : null
     })
+  }
 
   const remove = (): void =>
     void run(async () =>
@@ -122,19 +128,61 @@ export function ItemPhoto({ code, name }: ItemPhotoProps) {
   )
 
   return (
-    <section className={styles.box} aria-label="صورة الصنف">
-      {shown === undefined ? (
-        picks
-      ) : (
-        <button
-          type="button"
-          className={styles.photo}
-          aria-label="كبّر الصورة أو غيّرها"
-          onClick={() => setOpen(true)}
-        >
-          <img src={shown} alt={`صورة ${name}`} data-testid="item-photo" />
-        </button>
-      )}
+    <>
+      <section className={styles.box} aria-label="صورة الصنف">
+        {shown === undefined ? (
+          <button
+            type="button"
+            className={styles.add}
+            aria-haspopup="dialog"
+            disabled={busy || denied}
+            onClick={() => setOpen(true)}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="M4 8h4l2-3h4l2 3h4v11H4zM12 10a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z" />
+            </svg>
+            ضيف صورة
+          </button>
+        ) : (
+          <button
+            type="button"
+            className={styles.photo}
+            aria-label="كبّر الصورة أو غيّرها"
+            onClick={() => setOpen(true)}
+          >
+            <img src={shown} alt={`صورة ${name}`} data-testid="item-photo" />
+          </button>
+        )}
+        <BottomSheet open={open} title={name} onClose={close}>
+          <div className={styles.sheet}>
+            {shown === undefined ? (
+              picks
+            ) : (
+              <>
+                <img className={styles.large} src={shown} alt={`صورة ${name}`} />
+                {confirming ? (
+                  <div className={styles.confirm}>
+                    <p>الصورة هتتمسح من كل الأجهزة. متأكد؟</p>
+                    <Button variant="danger" disabled={busy} onClick={remove}>
+                      أيوه، امسحها
+                    </Button>
+                    <Button disabled={busy} onClick={() => setConfirming(false)}>
+                      لأ
+                    </Button>
+                  </div>
+                ) : (
+                  <>
+                    {picks}
+                    <Button variant="danger" disabled={busy} onClick={() => setConfirming(true)}>
+                      امسح الصورة
+                    </Button>
+                  </>
+                )}
+              </>
+            )}
+          </div>
+        </BottomSheet>
+      </section>
       {denied ? <p className={styles.note}>{NOT_YET}</p> : null}
       {busy ? (
         <p className={styles.note} role="status">
@@ -146,29 +194,6 @@ export function ItemPhoto({ code, name }: ItemPhotoProps) {
           {error}
         </p>
       ) : null}
-      <BottomSheet open={open && shown !== undefined} title={name} onClose={close}>
-        <div className={styles.sheet}>
-          <img className={styles.large} src={shown} alt={`صورة ${name}`} />
-          {confirming ? (
-            <div className={styles.confirm}>
-              <p>الصورة هتتمسح من كل الأجهزة. متأكد؟</p>
-              <Button variant="danger" disabled={busy} onClick={remove}>
-                أيوه، امسحها
-              </Button>
-              <Button disabled={busy} onClick={() => setConfirming(false)}>
-                لأ
-              </Button>
-            </div>
-          ) : (
-            <>
-              {picks}
-              <Button variant="danger" disabled={busy} onClick={() => setConfirming(true)}>
-                امسح الصورة
-              </Button>
-            </>
-          )}
-        </div>
-      </BottomSheet>
-    </section>
+    </>
   )
 }

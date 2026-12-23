@@ -4,6 +4,7 @@ import { cairoToday } from '../../../domain/dates'
 import { formatDay } from '../../../domain/fieldInput'
 import { HOSPITAL_NAME, STORE_NAME } from '../../../app/nav'
 import { Button } from '../../components/Button'
+import { usePageBar } from '../../components/PageBar'
 import styles from './Reports.module.css'
 
 const MINISTRY = ['وزارة الصحة والسكان', 'مديرية الشئون الصحية بالقليوبية', HOSPITAL_NAME]
@@ -36,6 +37,7 @@ export interface ReportShellProps {
 export function ReportShell(props: ReportShellProps) {
   const { title, subtitle, controls, children, onDownload, signatures = [], empty } = props
   const { back = { to: '/more', label: 'المزيد' } } = props
+  usePageBar(title, back)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const download = (): void => {
@@ -53,7 +55,7 @@ export function ReportShell(props: ReportShellProps) {
       data-bare={props.bare ? 'true' : undefined}
       aria-labelledby="report-title"
     >
-      <nav className={styles.back} aria-label="تنقل">
+      <nav data-page-back className={styles.back} aria-label="تنقل">
         <Link to={back.to}>{back.label}</Link>
       </nav>
       <div className={styles.official} aria-hidden="true">
@@ -64,7 +66,7 @@ export function ReportShell(props: ReportShellProps) {
       </div>
       <header className={styles.head}>
         <div>
-          <h1 id="report-title" className={styles.title}>
+          <h1 data-page-title id="report-title" className={styles.title}>
             {title}
           </h1>
           {subtitle ? <p className={styles.subtitle}>{subtitle}</p> : null}

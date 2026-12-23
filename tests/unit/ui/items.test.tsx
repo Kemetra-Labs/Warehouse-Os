@@ -120,16 +120,21 @@ describe('ItemsView', () => {
     expect(buttonByText(host, 'الكل')?.getAttribute('data-tone')).toBeNull()
   })
 
-  it('shows each category once, with its items and shortages, and narrows to it', () => {
+  it('picks a category from a sheet on a phone, and goes back to all of them', () => {
     render(<Harness onOpen={() => undefined} />)
+    expect(host.querySelector('[aria-label="الفئات"]')).toBeNull()
+    const chip = (): HTMLButtonElement | null =>
+      host.querySelector('button[aria-haspopup="dialog"]')
+    click(chip())
     const tiles = [...host.querySelectorAll('[aria-label="الفئات"] button')]
     expect(tiles.map((t) => t.textContent)).toEqual(['مسامير2 صنف · 1 ناقص', 'شرائح2 صنف · 2 ناقص'])
     click(tiles[1] ?? null)
     expect(shown()).toEqual(['PLT-01', 'PLT-02'])
-    expect(tiles[1]?.getAttribute('aria-pressed')).toBe('true')
-    expect(host.querySelectorAll('[aria-label="الفئات"] button')).toHaveLength(1)
+    expect(chip()?.textContent).toBe('شرائح')
+    click(chip())
     click(buttonByText(host, 'كل الفئات'))
     expect(shown()).toHaveLength(4)
+    expect(chip()?.textContent).toBe('الفئات')
   })
 
   it('offers the items without a photo only once the photos are known', () => {
