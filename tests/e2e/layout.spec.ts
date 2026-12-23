@@ -44,6 +44,7 @@ const UNBREAKABLE = 'DHS_DCS_LCP_4.5_VA_2.5x30x120_TITANIUM_LOCKING_PLATE'
 const NAME_RECEIVE = `شريحة تثبيت عظم الفخذ الأمامية الجانبية للكبار ${UNBREAKABLE} ${RUN}`
 const NAME_SHORT = `مسمار نخاعي ديناميكي طويل للغاية مع براغي التثبيت ${LONG_TOKEN}-S ${RUN}`
 const NAME_SUBSTITUTE = `مسمار نخاعي ديناميكي بديل طويل للغاية ${LONG_TOKEN}-B ${RUN}`
+const NAME_BELOW = `سلك تثبيت رصيده تحت الصفر ${UNBREAKABLE} ${RUN}`
 const CATEGORY = `فئة بتسمية طويلة جدا للاختبار الأخير ${RUN}`
 const LONG_BATCH = `LOT-${RUN}-AAAAAAAAAAAAAAAAAAAA`
 
@@ -63,6 +64,7 @@ const ITEMS: readonly SeedItem[] = [
     priceMinor: 289_570,
     category: CATEGORY,
   },
+  { code: code(4), page: PAGE_BASE + 4, nameAr: NAME_BELOW, priceMinor: 289_570 },
 ]
 const STOCK: readonly SeedStock[] = [
   {
@@ -80,6 +82,16 @@ const STOCK: readonly SeedStock[] = [
     batchNo: LONG_BATCH,
     expiry: '2029-01',
     priceMinor: 289_570,
+  },
+  {
+    id: `e2e-${RUN}-3`,
+    itemCode: code(4),
+    qty: -2,
+    batchNo: LONG_BATCH,
+    expiry: '2029-01',
+    priceMinor: 289_570,
+    type: 'تسوية',
+    reason: UNBREAKABLE,
   },
 ]
 
@@ -187,6 +199,11 @@ test.describe('no horizontal overflow at 412 px', () => {
     await visit(page, `/items/${code(2)}`, 'item card')
     await visit(page, `/items/${code(2)}/edit`, 'item edit')
     await visit(page, `/items/${code(2)}/adjust`, 'adjust')
+    await visit(page, `/items/${code(4)}/adjust`, 'below zero')
+    await page.getByLabel('حاجة تانية أو مش عارف، هعدّ الرف').check()
+    await page.getByLabel(/موجود على الرف كام/).fill('3')
+    await expect(page.getByTestId('adjust-preview')).toContainText('الرصيد بعد الحركة')
+    await expectNoOverflow(page, 'below zero, counting')
     await visit(page, '/items/new', 'new item')
     await visit(page, '/items/categories', 'categories')
     await visit(page, '/documents', 'documents')

@@ -55,6 +55,54 @@ describe('negativeTrail', () => {
     })
     const { crossed } = trail({ movements: [came, out('a', '2026-02-01', 2), undo] })
     expect(crossed).toMatchObject({ qty: 5, link: '/receive/r', reason: null })
+    expect(crossed?.label).toMatch(/^إلغاء إذن استلام/)
+  })
+
+  it('does not blame a batch that was cancelled, nor what came back of it', () => {
+    const a = out('a', '2026-02-01', 5)
+    const back = mov({
+      id: 'ret-a-L1-0-1',
+      type: 'مرتجع',
+      qty: 1,
+      businessDate: '2026-02-02',
+      source: { kind: 'manual', id: 'a' },
+    })
+    const undo = (m: Row, qty: number) =>
+      mov({
+        id: `rev-${m.id}`,
+        type: 'تسوية',
+        qty,
+        businessDate: '2026-04-01',
+        reverses: m.id,
+        source: { kind: 'issue', id: 'a' },
+      })
+    const movements = [
+      mov({ businessDate: '2026-01-01', qty: 2 }),
+      a,
+      back,
+      out('b', '2026-03-01', 4),
+      undo(a, 5),
+      undo(back, -1),
+    ]
+    const found = trail({ movements })
+    expect(found.crossed).toMatchObject({ day: '2026-03-01', link: '/issue/b' })
+    expect(found.moves).toBe(6)
+  })
+
+  it('takes workbook rows of one day in their order', () => {
+    const row = (n: number, over: Partial<Row>) =>
+      mov({
+        id: `imp-r${n}`,
+        postedAt: { toMillis: () => 1 },
+        source: { kind: 'import', id: null },
+        ...over,
+      })
+    const movements = [
+      row(100, { type: 'صرف', qty: 1, docNumber: 'مية' }),
+      row(9, { qty: 2 }),
+      row(99, { type: 'صرف', qty: 3, docNumber: 'تسعة' }),
+    ]
+    expect(trail({ movements }).crossed?.label).toContain('تسعة')
   })
 
   it('finds the receipts not posted yet that hold the item', () => {
@@ -70,7 +118,10 @@ describe('negativeTrail', () => {
       lines: [{ ...line, itemCode: 'SCR-02' }],
     })
     expect(trail({ receipts: [receiptDoc(), other, draft] }).deliveries).toEqual([
-      { id: 'd', supplier: 'شركة الأمل', day: '2026-10-12', qty: 11 },
+      { id: 'd', supplier: 'شركة الأمل', day: '2026-10-12', counted: 8, invoiced: 13 },
+    ])
+    expect(trail({ receipts: [receiptDoc(), other, draft] }).receipts).toEqual([
+      { id: 'r1', supplier: 'شركة الأمل', deliveryNo: 'D-77/2', day: '2026-10-12', qty: 8 },
     ])
   })
 

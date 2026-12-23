@@ -175,9 +175,21 @@
 }
 
 /* Below zero: the question, then the documents that may answer it. */
-.why {
+.why,
+.advice {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
+}
+
+/* Nothing picked yet: no gap for it. */
+.advice:empty {
+  display: none;
+}
+
+/* An odd number of answers: the last takes the row. */
+.why .option:last-child {
+  grid-column: 1 / -1;
 }
 
 .why p {
@@ -187,6 +199,8 @@
 }
 
 .why p a {
+  display: inline-block;
+  padding-block: var(--space-2);
   color: var(--count-ink);
   font-weight: 800;
 }

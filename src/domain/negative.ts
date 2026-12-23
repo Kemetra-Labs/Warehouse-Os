@@ -7,6 +7,7 @@ import { toMillis } from './dates'
 import type { IssueRow, MovementRow, ReceiptRow } from './entry'
 import { buildHistory, describeDocument } from './itemHistory'
 import { returnableLines } from './returns'
+import { MOVEMENT_TYPES } from './types'
 
 export interface CrossedZero {
   readonly day: string
@@ -21,6 +22,15 @@ export interface CrossedZero {
 export interface OpenDelivery {
   readonly id: string
   readonly supplier: string
+  readonly day: string
+  readonly counted: number
+  readonly invoiced: number
+}
+
+export interface PostedReceipt {
+  readonly id: string
+  readonly supplier: string
+  readonly deliveryNo: string
   readonly day: string
   readonly qty: number
 }
@@ -39,8 +49,12 @@ export interface NegativeTrail {
   readonly crossed: CrossedZero | null
   /** Receipts not posted yet that hold the item. */
   readonly deliveries: readonly OpenDelivery[]
+  /** The latest receipts it came in, newest first. */
+  readonly receipts: readonly PostedReceipt[]
   /** The latest batches the item went out in, newest first. */
   readonly batches: readonly IssuedBatch[]
+  /** How many movements the book holds of it: a change means the balance is made of other things. */
+  readonly moves: number
 }
 
 export interface NegativeInput {
@@ -50,10 +64,27 @@ export interface NegativeInput {
   readonly issueBatches: readonly IssueRow[]
 }
 
-const MAX_BATCHES = 5
+const MAX_LISTED = 5
+
+/**
+ * Without issues and returns that were cancelled: they are put right already. A cancelled receipt
+ * stays, since the stock it took back is a reason of its own.
+ */
+function withoutUndone(own: readonly MovementRow[]): MovementRow[] {
+  const goods: readonly string[] = [MOVEMENT_TYPES.ISSUE, MOVEMENT_TYPES.RETURN]
+  const byId = new Map(own.map((m) => [m.id, m]))
+  const undone = new Set<string>()
+  for (const m of own) {
+    const original = m.reverses === null ? undefined : byId.get(m.reverses)
+    if (!original || !goods.includes(original.type)) continue
+    undone.add(original.id)
+    undone.add(m.id)
+  }
+  return own.filter((m) => !undone.has(m.id))
+}
 
 function crossedZero(own: readonly MovementRow[], itemCode: string): CrossedZero | null {
-  const history = buildHistory(own, itemCode, toMillis)
+  const history = buildHistory(withoutUndone(own), itemCode, toMillis)
   const at = history.map((h) => h.balanceAfter >= 0).lastIndexOf(true) + 1
   const entry = history[at]
   if (!entry) return null
@@ -62,7 +93,7 @@ function crossedZero(own: readonly MovementRow[], itemCode: string): CrossedZero
   return {
     day: m.businessDate,
     qty: -entry.effect,
-    label,
+    label: m.reverses === null ? label : `إلغاء ${label}`,
     link,
     // Only an issue keeps it apart from the label.
     reason: m.source.kind === 'issue' && m.reverses === null ? m.reason : null,
@@ -76,9 +107,27 @@ export function negativeTrail(input: NegativeInput): NegativeTrail {
     if (r.status !== 'draft') return []
     const lines = r.lines.filter((l) => l.itemCode === itemCode)
     if (lines.length === 0) return []
-    const qty = lines.reduce((n, l) => n + (l.countedQty || l.invoicedQty), 0)
-    return [{ id: r.id, supplier: r.supplier.trim(), day: r.businessDate, qty }]
+    return [
+      {
+        id: r.id,
+        supplier: r.supplier.trim(),
+        day: r.businessDate,
+        counted: lines.reduce((n, l) => n + l.countedQty, 0),
+        invoiced: lines.reduce((n, l) => n + l.invoicedQty, 0),
+      },
+    ]
   })
+  const posted = receipts
+    .flatMap((r): PostedReceipt[] => {
+      if (r.status !== 'posted') return []
+      const lines = r.lines.filter((l) => l.itemCode === itemCode)
+      if (lines.length === 0) return []
+      const qty = lines.reduce((n, l) => n + l.countedQty, 0)
+      const { id, deliveryNo, businessDate: day } = r
+      return [{ id, supplier: r.supplier.trim(), deliveryNo: deliveryNo.trim(), day, qty }]
+    })
+    .sort((a, b) => b.day.localeCompare(a.day))
+    .slice(0, MAX_LISTED)
   const batches = issueBatches
     .flatMap((b): IssuedBatch[] => {
       if (b.status !== 'posted') return []
@@ -86,6 +135,12 @@ export function negativeTrail(input: NegativeInput): NegativeTrail {
       return qty === 0 ? [] : [{ id: b.id, number: b.number, rep: b.rep, day: b.businessDate, qty }]
     })
     .sort((a, b) => b.day.localeCompare(a.day) || b.number - a.number)
-    .slice(0, MAX_BATCHES)
-  return { crossed: crossedZero(own, itemCode), deliveries, batches }
+    .slice(0, MAX_LISTED)
+  return {
+    crossed: crossedZero(own, itemCode),
+    deliveries,
+    receipts: posted,
+    batches,
+    moves: own.length,
+  }
 }

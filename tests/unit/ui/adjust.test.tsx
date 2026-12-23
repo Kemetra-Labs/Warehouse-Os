@@ -43,9 +43,12 @@ const rowOf = (balance: number): ItemRow => ({
 
 const TRAIL: NegativeTrail = {
   crossed: { day: '2026-10-10', qty: 3, label: 'كريم', link: '/issue/b7', reason: 'مستعجل' },
-  deliveries: [{ id: 'd1', supplier: '', day: '2026-10-11', qty: 4 }],
+  deliveries: [{ id: 'd1', supplier: '', day: '2026-10-11', counted: 0, invoiced: 4 }],
+  receipts: [{ id: 'r1', supplier: 'الأمل', deliveryNo: '55', day: '2026-10-01', qty: 1 }],
   batches: [{ id: 'b7', number: 7, rep: 'كريم', day: '2026-10-10', qty: 3 }],
+  moves: 4,
 }
+const COUNT = 'حاجة تانية أو مش عارف، هعدّ الرف'
 const SHELF = 'موجود على الرف كام؟ (لو مفيش اكتب 0)'
 
 const ok: ManualAttempt = { ok: true, committed: Promise.resolve('acked') }
@@ -55,8 +58,19 @@ async function mount(el: ReactElement): Promise<void> {
   await flush()
 }
 
-const view = (balance: number, onSave: (i: ManualInput) => Promise<ManualAttempt>) => (
-  <AdjustView row={rowOf(balance)} trail={TRAIL} today={TODAY} onSave={onSave} />
+const view = (
+  balance: number,
+  onSave: (i: ManualInput) => Promise<ManualAttempt>,
+  over: { trail?: NegativeTrail; draftsKnown?: boolean } = {},
+) => (
+  <AdjustView
+    row={rowOf(balance)}
+    trail={TRAIL}
+    draftsKnown
+    today={TODAY}
+    onSave={onSave}
+    {...over}
+  />
 )
 
 const field = (label: string) => inputByLabel(host, label)
@@ -119,6 +133,8 @@ describe('AdjustView', () => {
     pick('بضاعة وصلت وما اتسجّلتش')
     expect(links()).toEqual(['/issue/b7', '/receive/d1', '/receive'])
     expect(host.textContent).toContain('هتتحسب مرتين')
+    expect(host.textContent).toContain('4 في الفاتورة ولسه ما اتعدّش')
+    expect(host.textContent).not.toContain('ما اتحمّلتش')
     expect(field('الكمية')).toBeNull()
   })
 
@@ -126,7 +142,8 @@ describe('AdjustView', () => {
     const onSave = vi.fn(() => Promise.resolve(ok))
     await mount(view(-2, onSave))
     pick('صرف اتسجّل غلط')
-    expect(links()).toEqual(['/issue/b7', '/issue/b7'])
+    expect(links()).toEqual(['/issue/b7', '/issue/b7', '/items/SCR-01'])
+    expect(host.textContent).toContain('لسه برّه منها 3')
     expect(host.textContent).toContain('دفعة 7 · كريم')
     expect(host.querySelector('[data-testid="adjust-preview"]')).toBeNull()
     pick('حاجة رجعت وما اتسجّلتش')
@@ -141,7 +158,7 @@ describe('AdjustView', () => {
   it('settles to what is on the shelf, not to zero', async () => {
     const onSave = vi.fn(() => Promise.resolve(ok))
     await mount(view(-2, onSave))
-    pick('مش عارف، هعدّ الرف')
+    pick(COUNT)
     expect(host.textContent).toContain('اعتمده الأول')
     expect(save('سجّل التسوية')?.disabled).toBe(true)
     expect(host.querySelector('[aria-label="لسه ناقص"]')).toBeNull()
@@ -172,19 +189,77 @@ describe('AdjustView', () => {
   it('takes an empty shelf as a count of 0', async () => {
     const onSave = vi.fn(() => Promise.resolve(ok))
     await mount(view(-2, onSave))
-    pick('مش عارف، هعدّ الرف')
+    pick(COUNT)
     type(field(SHELF), '0')
     click(save('سجّل التسوية'))
     await flush()
     expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ qty: 2, reason: 'عدّ الرف: 0' }))
   })
 
-  it('says so when nothing is known of the item', async () => {
-    const none = { crossed: null, deliveries: [], batches: [] }
-    await mount(<AdjustView row={rowOf(-1)} trail={none} today={TODAY} onSave={vi.fn()} />)
+  it('asks for a new count when the balance moves while the number waits', async () => {
+    const onSave = vi.fn(() => Promise.resolve(ok))
+    await mount(view(-2, onSave))
+    pick(COUNT)
+    type(field(SHELF), '3')
+    await mount(view(-5, onSave, { trail: { ...TRAIL, moves: 5 } }))
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('عدّ تاني')
+    expect(field(SHELF)?.value).toBe('')
+    expect(save('سجّل التسوية')?.disabled).toBe(true)
+    type(field(SHELF), '3')
+    expect(host.querySelector('[role="alert"]')).toBeNull()
+    // Two movements that cancel out leave the balance as it was, and the shelf maybe not.
+    await mount(view(-5, onSave, { trail: { ...TRAIL, moves: 7 } }))
+    expect(save('سجّل التسوية')?.disabled).toBe(true)
+    type(field(SHELF), '0')
+    click(save('سجّل التسوية'))
+    await flush()
+    expect(onSave).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ qty: 5 }))
+  })
+
+  it('says so when the balance came right by itself, and opens as usual', async () => {
+    await mount(view(-2, () => Promise.resolve(ok)))
+    pick(COUNT)
+    type(field(SHELF), '3')
+    await mount(view(4, () => Promise.resolve(ok)))
+    expect(host.querySelector('[role="status"]')?.textContent).toContain('ومبقاش بالسالب')
+    expect(field('الكمية')?.value).toBe('')
+  })
+
+  it('sends a wrong receipt to its cancel, or to a count of the shelf', async () => {
+    await mount(view(-2, () => Promise.resolve(ok)))
+    pick('استلام اتسجّل غلط')
+    expect(host.textContent).toContain('الأمل · إذن 55')
+    expect(links()).toEqual(['/issue/b7', '/receive/r1', '/documents'])
+    click(buttonByText(host, 'عدّ الرف وسوّي الرصيد'))
+    expect(field(SHELF)).not.toBeNull()
+  })
+
+  it('leaves no dead end when nothing is known of the item', async () => {
+    const none = { crossed: null, deliveries: [], receipts: [], batches: [], moves: 0 }
+    await mount(view(-1, vi.fn(), { trail: none, draftsKnown: false }))
+    pick('استلام اتسجّل غلط')
+    expect(host.textContent).toContain('مفيش استلام معتمد')
+    pick('حاجة رجعت وما اتسجّلتش')
+    expect(field('الكمية')).not.toBeNull()
     pick('صرف اتسجّل غلط')
-    expect(host.textContent).toContain('مفيش دفعات صرف متسجّلة')
-    expect(links()).toEqual([])
+    expect(host.textContent).toContain('مفيش دفعة صرف تتصلّح هنا')
+    click(buttonByText(host, 'عدّ الرف وسوّي الرصيد'))
+    expect(field(SHELF)).not.toBeNull()
+    expect(host.textContent).toContain('مسودات الاستلام لسه ما اتحمّلتش')
+  })
+
+  it('forgets an error and what was typed when the answer changes', async () => {
+    await mount(view(-2, () => Promise.reject(new Error('x'))))
+    pick('حاجة رجعت وما اتسجّلتش')
+    type(field('الكمية'), '2')
+    type(field('السبب'), 'رجع')
+    click(save('سجّل المرتجع'))
+    await flush()
+    expect(host.querySelector('[role="alert"]')).not.toBeNull()
+    pick(COUNT)
+    expect(host.querySelector('[role="alert"]')).toBeNull()
+    pick('حاجة رجعت وما اتسجّلتش')
+    expect(field('الكمية')?.value).toBe('')
   })
 
   it('keeps save off until there is a quantity and a reason', async () => {

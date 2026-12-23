@@ -27,16 +27,18 @@ export interface ShelfCount {
   readonly shelfText: string
   /** What the user knows of the reason; may be empty. */
   readonly note: string
+  /** The balance and the movements it was made of when the number was typed. */
+  readonly book: { readonly balance: number; readonly moves: number }
 }
 
 /** The adjustment that makes the book agree with the shelf. The reason keeps the number counted. */
-export function shelfForm(count: ShelfCount, balance: number, today: string): AdjustFormState {
+export function shelfForm(count: ShelfCount, today: string): AdjustFormState {
   const shelf = count.shelfText.trim() === '' ? null : parseQtyInput(count.shelfText)
   const note = count.note.trim()
   return {
     kind: 'adjust',
     direction: 'up',
-    qtyText: shelf === null ? '-' : String(shelf - balance),
+    qtyText: shelf === null ? '-' : String(shelf - count.book.balance),
     reason: `عدّ الرف: ${shelf ?? ''}${note === '' ? '' : ` · ${note}`}`,
     businessDate: today,
   }

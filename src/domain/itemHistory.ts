@@ -33,7 +33,8 @@ export function buildHistory(
     (a, b) =>
       a.businessDate.localeCompare(b.businessDate) ||
       millisOf(a.postedAt) - millisOf(b.postedAt) ||
-      a.id.localeCompare(b.id),
+      // Workbook rows share one posting time, and are numbered: row 99 comes before row 100.
+      a.id.localeCompare(b.id, undefined, { numeric: true }),
   )
   let balance = 0
   return sorted.map((movement) => {

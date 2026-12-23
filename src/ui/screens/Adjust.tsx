@@ -131,8 +131,8 @@ function Fields({ form, today, returnOnly, onChange }: FieldsProps) {
 }
 
 function ShelfFields(props: {
-  readonly count: ShelfCount
-  readonly onChange: (patch: Partial<ShelfCount>) => void
+  readonly count: Pick<ShelfCount, 'shelfText' | 'note'>
+  readonly onChange: (patch: Partial<Pick<ShelfCount, 'shelfText' | 'note'>>) => void
 }) {
   const { count, onChange } = props
   return (
@@ -166,6 +166,8 @@ export interface AdjustViewProps {
   readonly row: ItemRow
   /** Where to look when the item is below zero. */
   readonly trail: NegativeTrail
+  /** False while the open receipts may not all be here. */
+  readonly draftsKnown: boolean
   /** Today in Cairo, `YYYY-MM-DD`. */
   readonly today: string
   /** Queues the movement. It works offline: the answer comes as soon as the outbox holds it. */
@@ -200,10 +202,14 @@ function Done({ saved, code }: { readonly saved: ManualInput; readonly code: str
 }
 
 /** A return (مرتجع) or a signed adjustment (تسوية) of one item: a new movement, with a reason. */
-export function AdjustView({ row, trail, today, onSave }: AdjustViewProps) {
+export function AdjustView({ row, trail, draftsKnown, today, onSave }: AdjustViewProps) {
   const [typed, setForm] = useState(() => initialForm(today))
   const [cause, setCause] = useState<Cause | null>(null)
-  const [count, setCount] = useState<ShelfCount>({ shelfText: '', note: '' })
+  const [count, setCount] = useState<ShelfCount>(() => ({
+    shelfText: '',
+    note: '',
+    book: { balance: row.balance, moves: trail.moves },
+  }))
   const [saved, setSaved] = useState<ManualInput | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -212,16 +218,32 @@ export function AdjustView({ row, trail, today, onSave }: AdjustViewProps) {
   const below = row.balance < 0 || (busy && cause !== null)
   const counting = below && cause === 'counted'
   const returning = below && cause === 'return'
+  const settledItself = !below && cause !== null
+  // Pieces may have moved since the shelf was counted: the number no longer says what is there.
+  const recount =
+    counting &&
+    !busy &&
+    count.shelfText !== '' &&
+    (count.book.balance !== row.balance || count.book.moves !== trail.moves)
+  const shelf = recount ? { ...count, shelfText: '' } : count
   const form = counting
-    ? shelfForm(count, row.balance, today)
+    ? shelfForm(shelf, today)
     : returning
       ? { ...typed, kind: 'return' as const }
       : typed
-  const started = counting ? count.shelfText.trim() !== '' : form.reason.trim() !== ''
+  const started = counting ? shelf.shelfText.trim() !== '' : form.reason.trim() !== ''
 
   const { input, problems } = currentProblems(form, row, today)
   const change = (patch: Partial<AdjustFormState>): void =>
     setForm((prev) => ({ ...prev, ...patch }))
+
+  const pick = (next: Cause): void => {
+    setCause(next)
+    setForm(initialForm(today))
+    setError(null)
+  }
+  const changeCount = (patch: Partial<ShelfCount>): void =>
+    setCount({ ...shelf, book: { balance: row.balance, moves: trail.moves }, ...patch })
 
   const save = (): void => {
     if (!input) return
@@ -255,10 +277,26 @@ export function AdjustView({ row, trail, today, onSave }: AdjustViewProps) {
         <Done saved={saved} code={item.code} />
       ) : (
         <>
-          {below ? <NegativeCause trail={trail} cause={cause} onPick={setCause} /> : null}
-          {counting ? (
-            <ShelfFields count={count} onChange={(p) => setCount((prev) => ({ ...prev, ...p }))} />
+          {below ? (
+            <NegativeCause
+              code={item.code}
+              trail={trail}
+              draftsKnown={draftsKnown}
+              cause={cause}
+              onPick={pick}
+            />
           ) : null}
+          {settledItself ? (
+            <p className={styles.preview} role="status">
+              الرصيد اتغيّر وبقى <Bdi>{row.balance}</Bdi>، ومبقاش بالسالب.
+            </p>
+          ) : null}
+          {recount ? (
+            <p className={styles.error} role="alert">
+              الرصيد اتغيّر بعد ما عدّيت. عدّ تاني واكتب الرقم.
+            </p>
+          ) : null}
+          {counting ? <ShelfFields count={shelf} onChange={changeCount} /> : null}
           {!below || returning ? (
             <Fields form={form} today={today} returnOnly={returning} onChange={change} />
           ) : null}
@@ -275,7 +313,7 @@ export function AdjustView({ row, trail, today, onSave }: AdjustViewProps) {
               </>
             ) : null}
           </p>
-          {problems.length > 0 && started ? (
+          {problems.length > 0 && started && !busy ? (
             <ul className={styles.issues} aria-label="لسه ناقص">
               {problems.map((p, i) => (
                 <li key={`${p.code}-${i}`}>{p.message}</li>
@@ -302,7 +340,7 @@ export function AdjustView({ row, trail, today, onSave }: AdjustViewProps) {
 export function Adjust() {
   const { code = '' } = useParams()
   const ledger = useLedger()
-  const { outbox, movements, receipts, issueBatches } = useData()
+  const { outbox, movements, receipts, issueBatches, issueBatchesLoaded, stale } = useData()
   const { state } = useAuth()
   const row = ledger.byCode.get(code)
   const trail = useMemo(
@@ -330,5 +368,14 @@ export function Adjust() {
     )
   }
   // The form opens from the balance as it is now; a different item gets a fresh form.
-  return <AdjustView key={code} row={row} trail={trail} today={cairoToday()} onSave={save} />
+  return (
+    <AdjustView
+      key={code}
+      row={row}
+      trail={trail}
+      draftsKnown={issueBatchesLoaded && !stale}
+      today={cairoToday()}
+      onSave={save}
+    />
+  )
 }
