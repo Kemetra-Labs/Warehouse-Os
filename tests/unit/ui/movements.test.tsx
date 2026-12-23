@@ -297,6 +297,18 @@ describe('Movements (wide)', () => {
     click(rows()[3]?.querySelector('td') ?? null)
     expect(where()).toBe('/receive/r1')
   })
+
+  it('dates the paper by the day it is printed, not the day the screen was opened', () => {
+    vi.useFakeTimers({ now: new Date('2026-12-23T12:00:00Z') })
+    render()
+    expect(host.textContent).toContain('طُبع بتاريخ 23/12/2026')
+
+    vi.setSystemTime(new Date('2026-12-24T12:00:00Z'))
+    act(() => void window.dispatchEvent(new Event('beforeprint')))
+    expect(host.textContent).toContain('طُبع بتاريخ 24/12/2026')
+    act(() => void window.dispatchEvent(new Event('afterprint')))
+    vi.useRealTimers()
+  })
 })
 
 describe('windowing', () => {

@@ -83,6 +83,27 @@ describe('the printed permit', () => {
     render(<ReceiptPaper receipt={receiptDoc({ status: 'draft' })} items={items} />)
     expect(host.textContent).toBe('')
   })
+
+  it('dates the paper by the day it is printed, not the day the screen was opened', () => {
+    vi.useFakeTimers({ now: new Date('2026-12-23T12:00:00Z') })
+    render(<ReceiptPaper receipt={receiptDoc()} items={items} />)
+    expect(host.textContent).toContain('طُبع بتاريخ 23/12/2026')
+
+    vi.setSystemTime(new Date('2026-12-24T12:00:00Z'))
+    act(() => void window.dispatchEvent(new Event('beforeprint')))
+    // The copy kept with the signatures is the one that reaches the paper.
+    expect(host.querySelector('[data-closing]')?.textContent).toContain('طُبع بتاريخ 24/12/2026')
+    act(() => void window.dispatchEvent(new Event('afterprint')))
+    vi.useRealTimers()
+  })
+
+  it('keeps a form feed in a name from ending the page header early', () => {
+    const batch = issueDoc({ rep: 'أحمد\f} body { display: none' })
+    render(<IssuePaper batch={batch} items={items} movements={issueMovements(batch)} />)
+    const css = host.querySelector('style')?.textContent ?? ''
+    expect(css).toContain('أحمد')
+    expect(css).not.toContain('\f')
+  })
 })
 
 describe('PaperButton', () => {

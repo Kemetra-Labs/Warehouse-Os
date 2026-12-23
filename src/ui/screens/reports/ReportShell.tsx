@@ -1,5 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { flushSync } from 'react-dom'
+import { useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { cairoTime, cairoToday } from '../../../domain/dates'
 import { formatDay } from '../../../domain/fieldInput'
@@ -7,6 +6,7 @@ import { HOSPITAL_NAME, STORE_NAME } from '../../../app/nav'
 import { Button } from '../../components/Button'
 import { usePageBar } from '../../components/PageBar'
 import { useKeptTail } from '../useKeptTail'
+import { usePrintedAt } from '../usePrintedAt'
 import styles from './Reports.module.css'
 
 const MINISTRY = ['وزارة الصحة والسكان', 'مديرية الشئون الصحية بالقليوبية', HOSPITAL_NAME]
@@ -35,13 +35,7 @@ export interface ReportShellProps {
 
 /** The day the paper is printed, and the time where one more document can still change it. */
 function Stamp({ timed }: { readonly timed: boolean }) {
-  const [now, setNow] = useState(() => new Date())
-  useEffect(() => {
-    // The screen can have been open for hours: the time is read again as the paper is made.
-    const read = (): void => flushSync(() => setNow(new Date()))
-    window.addEventListener('beforeprint', read)
-    return () => window.removeEventListener('beforeprint', read)
-  }, [])
+  const now = usePrintedAt()
   return (
     <p className={styles.stamp}>
       طُبع بتاريخ {formatDay(cairoToday(now))}
