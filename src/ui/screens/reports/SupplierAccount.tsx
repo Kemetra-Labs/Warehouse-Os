@@ -14,6 +14,7 @@ import {
   type SupplierStatement,
 } from '../../../domain/supplierStatement'
 import { Bdi } from '../../components/Bdi'
+import { HowCounted } from './HowCounted'
 import { ReportShell } from './ReportShell'
 import styles from './Reports.module.css'
 import { usePeriod } from './usePeriod'
@@ -350,10 +351,10 @@ export default function SupplierAccount() {
       ) : (
         <>
           <Totals of={total} />
-          <p className={explain}>
+          <HowCounted onPaper>
             المدة بتاريخ الاستلام، والقيمة بسعر الفاتورة. الاستلام اللي اتلغى واتصلّح بيتحسب بيوم
             النسخة الجديدة. الملغي وملف الإكسيل القديم مش محسوبين.
-          </p>
+          </HowCounted>
           {total.short > 0 ? (
             <p className={styles.explain}>
               لو الشركة كمّلت الناقص بعد كده في إذن تاني، الكشف مش هيعرف لوحده. راجعه قبل ما تطالب.

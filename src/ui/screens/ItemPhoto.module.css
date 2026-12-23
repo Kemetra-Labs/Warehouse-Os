@@ -1,26 +1,58 @@
 .box {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-2);
 }
 
 /* The whole item, never cropped: a long plate is told by its ends. */
+.photo,
+.add {
+  inline-size: 112px;
+  block-size: 112px;
+  padding: 0;
+  overflow: hidden;
+  border-radius: var(--radius-md);
+  font-family: inherit;
+  cursor: pointer;
+}
+
 .photo {
   display: grid;
   place-items: center;
-  block-size: 200px;
-  padding: 0;
-  overflow: hidden;
   border: 0;
-  border-radius: var(--radius-md);
   background: #ffffff;
-  cursor: zoom-in;
 }
 
 .photo img {
-  inline-size: 100%;
-  block-size: 200px;
+  inline-size: 112px;
+  block-size: 112px;
   object-fit: contain;
+}
+
+.add {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: var(--space-1);
+  border: 2px dashed var(--control-line);
+  background: none;
+  color: var(--bone);
+  font-size: var(--text-sm);
+  font-weight: 800;
+}
+
+.add:disabled,
+.add[aria-disabled='true'] {
+  border-color: var(--hair);
+  color: var(--muted);
+  cursor: default;
+}
+
+.add svg {
+  inline-size: 26px;
+  block-size: 26px;
+  fill: none;
+  stroke: var(--count-ink);
+  stroke-width: 2;
+  stroke-linejoin: round;
 }
 
 .picks {
@@ -88,6 +120,7 @@
 .confirm p,
 .note,
 .error {
+  grid-column: 1 / -1;
   margin: 0;
   font-size: var(--text-md);
 }
@@ -102,7 +135,7 @@
 }
 
 @media print {
-  .picks {
+  .add {
     display: none;
   }
 }

@@ -1,7 +1,8 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router'
-import { cairoToday, isRealDay } from '../../../domain/dates'
+import { cairoToday, expiryEndDay, isRealDay } from '../../../domain/dates'
 import { formatDay } from '../../../domain/fieldInput'
+import { previousMonth } from '../../../domain/reports'
 import styles from './Reports.module.css'
 
 /** A year still being typed passes through 0002 and 0020: real days, but not ones meant. */
@@ -14,7 +15,7 @@ export interface Period {
   readonly params: URLSearchParams
   /** Changes the address; an empty value is taken off it. */
   readonly set: (next: Record<string, string>) => void
-  /** The two date fields. */
+  /** The ready periods, and the two date fields for any other. */
   readonly fields: ReactNode
 }
 
@@ -55,10 +56,65 @@ export function usePeriod(usualFrom: string): Period {
     params,
     set,
     fields: (
-      <>
+      <PeriodPicker today={today} from={from} to={to} onPick={set}>
         {field('from', 'من يوم', usualFrom)}
         {field('to', 'لحد يوم', today)}
-      </>
+      </PeriodPicker>
     ),
   }
+}
+
+/** The periods asked for most: this month, the one before it, and the last three. */
+function readyPeriods(today: string) {
+  const last = previousMonth(today)
+  return [
+    { label: 'الشهر ده', from: `${today.slice(0, 7)}-01`, to: today },
+    { label: 'اللي فات', from: `${last}-01`, to: expiryEndDay(last) ?? today },
+    { label: '3 شهور', from: `${previousMonth(last)}-01`, to: today },
+  ]
+}
+
+function PeriodPicker({
+  today,
+  from,
+  to,
+  onPick,
+  children,
+}: {
+  readonly today: string
+  readonly from: string
+  readonly to: string
+  readonly onPick: (next: Record<string, string>) => void
+  /** The two date fields. */
+  readonly children: ReactNode
+}) {
+  const ready = readyPeriods(today)
+  const at = ready.findIndex((p) => p.from === from && p.to === to)
+  // Opened by hand, or because the days asked for are none of the ready ones. It stays open while
+  // a date is typed, even if the days pass through a ready period.
+  const [own, setOwn] = useState(at < 0)
+  const open = own || at < 0
+  return (
+    <div className={styles.period} role="group" aria-label="المدة">
+      <div className={styles.seg}>
+        {ready.map((p, i) => (
+          <button
+            key={p.label}
+            type="button"
+            aria-pressed={!open && i === at}
+            onClick={() => {
+              setOwn(false)
+              onPick({ from: p.from, to: p.to })
+            }}
+          >
+            {p.label}
+          </button>
+        ))}
+        <button type="button" aria-pressed={open} onClick={() => setOwn(true)}>
+          أيام تانية
+        </button>
+      </div>
+      {open ? <div className={styles.own}>{children}</div> : null}
+    </div>
+  )
 }

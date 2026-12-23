@@ -24,6 +24,7 @@ import {
   type ShelfCount,
 } from './adjustForm'
 import { NegativeCause, type Cause } from './NegativeCause'
+import { usePageBar } from '../components/PageBar'
 
 const RETURN_PRESETS = ['رجع من المندوب', 'مرتجع من المستشفى'] as const
 const ADJUST_PRESETS = ['جرد', 'تالف', 'فرق عدّ'] as const
@@ -203,6 +204,7 @@ function Done({ saved, code }: { readonly saved: ManualInput; readonly code: str
 
 /** A return (مرتجع) or a signed adjustment (تسوية) of one item: a new movement, with a reason. */
 export function AdjustView({ row, trail, draftsKnown, today, onSave }: AdjustViewProps) {
+  usePageBar('مرتجع وتسوية', { to: `/items/${row.item.code}`, label: 'كارت الصنف' })
   const [typed, setForm] = useState(() => initialForm(today))
   const [cause, setCause] = useState<Cause | null>(null)
   const [count, setCount] = useState<ShelfCount>(() => ({
@@ -260,11 +262,11 @@ export function AdjustView({ row, trail, draftsKnown, today, onSave }: AdjustVie
 
   return (
     <section data-column="form" className={styles.screen} aria-labelledby="adjust-title">
-      <nav aria-label="تنقل">
+      <nav data-page-back aria-label="تنقل">
         <Link to={`/items/${item.code}`}>كارت الصنف</Link>
       </nav>
       <header className={styles.head}>
-        <h1 id="adjust-title" className={styles.title}>
+        <h1 data-page-title id="adjust-title" className={styles.title}>
           مرتجع وتسوية
         </h1>
         <p className={styles.meta}>

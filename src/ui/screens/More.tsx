@@ -2,6 +2,7 @@ import { Link } from 'react-router'
 import { useData } from '../../data/DataProvider'
 import { useOutboxEntries } from '../../data/useOutboxEntries'
 import styles from './More.module.css'
+import { usePageBar } from '../components/PageBar'
 
 export interface MoreLink {
   readonly to: string
@@ -81,7 +82,7 @@ export const REPORT_LINKS: readonly MoreLink[] = [
   },
 ]
 
-/** Everything else that is not a daily place. */
+/** Everything else that is not a daily place. A new item is added from the items screen. */
 export const MORE_LINKS: readonly MoreLink[] = [
   {
     to: '/count',
@@ -113,28 +114,40 @@ export const MORE_LINKS: readonly MoreLink[] = [
     hint: 'اللي مستني النت أو السيرفر رفضه',
     icon: 'M4 6l8 6 8-6M4 6h16v12H4z',
   },
-  {
-    to: '/items/new',
-    label: 'صنف جديد',
-    hint: 'إضافة صنف للقايمة',
-    icon: 'M12 5v14M5 12h14',
-  },
 ]
+
+const GROUPED = [
+  { name: 'حسابات', paths: ['/reports/reps', '/reports/companies'] },
+  {
+    name: 'متابعة الأصناف',
+    paths: [
+      '/reports/expiry',
+      '/reports/shortages',
+      '/reports/stagnant',
+      '/reports/prices',
+      '/reports/batch',
+      '/reports/cards',
+    ],
+  },
+  { name: 'الملفات والإعدادات', paths: ['/exports', '/import', '/unsent', '/settings'] },
+]
+
+/** The places grouped by the work they are for. One that no group names is regular work. */
+export function moreGroups(): readonly { name: string; links: readonly MoreLink[] }[] {
+  const all = [...REPORT_LINKS, ...MORE_LINKS]
+  const groups = GROUPED.map((g) => ({
+    name: g.name,
+    links: g.paths.flatMap((path) => all.filter((l) => l.to === path)),
+  }))
+  const named = new Set(GROUPED.flatMap((g) => g.paths))
+  return [{ name: 'الشغل المتكرر', links: all.filter((l) => !named.has(l.to)) }, ...groups]
+}
 
 /** What the unsent screen holds: outbox entries (waiting or refused) and unreadable documents. */
 function useUnsentCount(): number {
   const { outbox, invalidDocs } = useData()
   const open = useOutboxEntries(outbox).entries.filter((e) => e.status !== 'reviewed')
   return open.length + invalidDocs.length
-}
-
-/** "كمّل" chevron: points the way RTL reads on (towards the left). */
-function Chevron() {
-  return (
-    <svg viewBox="0 0 16 16" className={styles.chevron} aria-hidden="true" focusable="false">
-      <path d="M10 3L5 8l5 5" />
-    </svg>
-  )
 }
 
 function Links({
@@ -169,7 +182,6 @@ function Links({
                   {count}
                 </b>
               ) : null}
-              <Chevron />
             </Link>
           </li>
         )
@@ -178,18 +190,21 @@ function Links({
   )
 }
 
-/** The route `/more`: the reports, then exports, import, settings, unsent and a new item. */
+/** The route `/more`: every report and office job, grouped, each a tile. */
 export function More() {
+  usePageBar('المزيد')
   const unsent = useUnsentCount()
   return (
-    <section data-column="form" className={styles.screen} aria-labelledby="more-title">
-      <h1 id="more-title" className={styles.title}>
+    <section data-column="work" className={styles.screen} aria-labelledby="more-title">
+      <h1 data-page-title id="more-title" className={styles.title}>
         المزيد
       </h1>
-      <h2 className={styles.group}>الكشوف</h2>
-      <Links links={REPORT_LINKS} unsent={unsent} label="الكشوف" />
-      <h2 className={styles.group}>المخزن والملفات</h2>
-      <Links links={MORE_LINKS} unsent={unsent} label="المخزن والملفات" />
+      {moreGroups().map((g) => (
+        <div key={g.name} className={styles.part}>
+          <h2 className={styles.group}>{g.name}</h2>
+          <Links links={g.links} unsent={unsent} label={g.name} />
+        </div>
+      ))}
     </section>
   )
 }

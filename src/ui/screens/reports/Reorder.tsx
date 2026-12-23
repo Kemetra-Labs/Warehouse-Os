@@ -21,6 +21,7 @@ import { Button } from '../../components/Button'
 import { ItemName } from '../../components/ItemName'
 import { downloadReorder } from '../exportActions'
 import { EditOrder, OrderSheet, type Asked } from './OrderSheets'
+import { HowCounted } from './HowCounted'
 import { ReportShell } from './ReportShell'
 import styles from './Reports.module.css'
 
@@ -218,10 +219,10 @@ export default function Reorder() {
         <p className={styles.empty}>مفيش أصناف محتاجة طلب دلوقتي.</p>
       ) : (
         <>
-          <p className={styles.explain}>
+          <HowCounted>
             الكمية المقترحة = متوسط المطلوب في الشهر × المدة، ناقص الرصيد واللي في الطريق. الصنف
             اللي اتصرف بداله بديل محسوب عليه هو، مش على البديل.
-          </p>
+          </HowCounted>
           <ul className={styles.cards} aria-label="كشف الطلبات">
             {rows.map((r) => (
               <li key={r.item.code}>

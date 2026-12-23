@@ -14,6 +14,7 @@ import { pricesBeforeReceipts, priceTrail, type PricePoint } from '../../domain/
 import { receivedBatches, type ReceivedBatch } from '../../domain/reports'
 import { STATUS_LABELS, UNSPECIFIED_BATCH_LABEL } from '../../domain/types'
 import { Bdi } from '../components/Bdi'
+import { usePageBar } from '../components/PageBar'
 import { ItemPhoto } from './ItemPhoto'
 import { ItemHistory } from './ItemHistory'
 import { PriceTrail } from './PriceTrail'
@@ -44,6 +45,25 @@ function toneOf(row: ItemRow): Tone {
   if (row.balance <= 0 || row.pendingSettlement) return 'short'
   return row.status === STATUS_LABELS.REORDER ? 'attn' : 'ok'
 }
+
+/** What else is done with an item, each one tap from its card. */
+const QUICK = [
+  {
+    label: 'كشف حركة',
+    to: (code: string) => `/reports/item/${code}`,
+    icon: 'M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6',
+  },
+  {
+    label: 'كارت الرف',
+    to: (code: string) => `/reports/cards?code=${code}`,
+    icon: 'M3 6h18v12H3zM7 10v4M10 10v4M13 10v4M17 10v4',
+  },
+  {
+    label: 'تعديل البيانات',
+    to: (code: string) => `/items/${code}/edit`,
+    icon: 'M4 20l1-5L16 4l4 4L9 19zM14 6l4 4',
+  },
+]
 
 const GLYPHS: Readonly<Record<Tone, string>> = {
   short: 'M4 4l8 8M12 4l-8 8',
@@ -136,31 +156,31 @@ export function ItemCardView({
 }: ItemCardViewProps) {
   const { item } = row
   const tone = toneOf(row)
+  usePageBar('كارت الصنف', { to: '/items', label: 'الأصناف' })
   return (
     <article className={styles.card} aria-labelledby="item-name">
-      <nav className={styles.top} aria-label="تنقل">
+      <nav data-page-back className={styles.top} aria-label="تنقل">
         <Link to="/items">الأصناف</Link>
-        <Link to={`/reports/item/${item.code}`}>كشف حركة</Link>
-        <Link to={`/reports/cards?code=${item.code}`}>اطبع كارت الصنف</Link>
       </nav>
 
       <div className={styles.about}>
-        <header className={styles.head}>
-          <h1 id="item-name" className={styles.name}>
-            {item.nameAr}
-          </h1>
-          {item.nameEn === '' ? null : (
-            <p className={styles.english} dir="ltr">
-              {item.nameEn}
+        <div className={styles.lead}>
+          <header className={styles.head}>
+            <h1 id="item-name" className={styles.name}>
+              {item.nameAr}
+            </h1>
+            {item.nameEn === '' ? null : (
+              <p className={styles.english} dir="ltr">
+                {item.nameEn}
+              </p>
+            )}
+            <p className={styles.sub}>
+              ص <Bdi>{item.page}</Bdi> · <Bdi>{item.code}</Bdi>
+              {item.active ? '' : ' · موقوف'}
             </p>
-          )}
-          <p className={styles.sub}>
-            ص <Bdi>{item.page}</Bdi> · <Bdi>{item.code}</Bdi>
-            {item.active ? '' : ' · موقوف'}
-          </p>
-        </header>
-
-        <ItemPhoto code={item.code} name={item.nameAr} />
+          </header>
+          <ItemPhoto code={item.code} name={item.nameAr} />
+        </div>
 
         <section className={`${styles.balance} ${styles[tone]}`} aria-label="الرصيد والحالة">
           <div>
@@ -193,6 +213,17 @@ export function ItemCardView({
           </div>
         </section>
 
+        <nav className={styles.quick} aria-label="ورق الصنف وبياناته">
+          {QUICK.map((q) => (
+            <Link key={q.label} to={q.to(item.code)}>
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path d={q.icon} />
+              </svg>
+              {q.label}
+            </Link>
+          ))}
+        </nav>
+
         <MasterData row={row} />
 
         <section aria-labelledby="batches-title" className={styles.section}>
@@ -220,9 +251,6 @@ export function ItemCardView({
       <div className={styles.actions}>
         <Link to={`/items/${item.code}/adjust`} className={`${styles.action} ${styles.primary}`}>
           مرتجع / تسوية
-        </Link>
-        <Link to={`/items/${item.code}/edit`} className={styles.action}>
-          تعديل
         </Link>
       </div>
     </article>

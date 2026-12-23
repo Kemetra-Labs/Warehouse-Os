@@ -13,9 +13,11 @@ import { Button } from '../../components/Button'
 import styles from './Count.module.css'
 import { HeldCounts } from './HeldCounts'
 import { scopeRows } from './scope'
+import { usePageBar } from '../../components/PageBar'
 
 /** The route `/count`: go on with an open count, start one, or look at the ones before. */
 export default function CountStart() {
+  usePageBar('الجرد')
   const { counts } = useData()
   const { rows } = useLedger()
   const navigate = useNavigate()
@@ -31,7 +33,7 @@ export default function CountStart() {
 
   return (
     <section data-column="form" className={styles.start} aria-labelledby="count-start-title">
-      <h1 id="count-start-title" className={styles.title}>
+      <h1 data-page-title id="count-start-title" className={styles.title}>
         الجرد
       </h1>
       <HeldCounts />

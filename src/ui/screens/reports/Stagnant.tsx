@@ -12,6 +12,7 @@ import {
 } from '../../../domain/stagnant'
 import { Bdi } from '../../components/Bdi'
 import { ItemName } from '../../components/ItemName'
+import { HowCounted } from './HowCounted'
 import { ReportShell } from './ReportShell'
 import styles from './Reports.module.css'
 
@@ -87,12 +88,12 @@ export default function Stagnant() {
               </dd>
             </div>
           </dl>
-          <p className={`${styles.explain} ${styles.keep}`}>
+          <HowCounted onPaper>
             المدة من آخر صرف، أو من يوم ما الصنف دخل لو ما اتصرفش منه بعدها. «على الأقل» يعني كان
             موجود من قبل ما التسجيل يبدأ{start === null ? '' : ` يوم ${formatDay(start)}`}. الصرف
             اللي رجع كله على دفعته مش محسوب، والمرتجع المكتوب بالإيد ما بيلغيش صرف. القيمة بالسعر
             الحالي.
-          </p>
+          </HowCounted>
           <ul className={styles.cards} aria-label="الأصناف الراكدة">
             {rows.map((r) => (
               <li key={r.item.code}>

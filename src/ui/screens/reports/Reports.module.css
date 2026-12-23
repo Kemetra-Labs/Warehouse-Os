@@ -400,6 +400,190 @@
   font-size: var(--text-xs);
 }
 
+/* ---------------------------------------------------------------- the period, the explanation */
+
+.period {
+  display: grid;
+  gap: var(--space-2);
+}
+
+/* One panel of choices, the chosen one ringed. */
+.seg {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  padding: var(--space-1);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+}
+
+.seg button {
+  flex: 1 0 auto;
+  min-block-size: var(--tap-min);
+  padding-inline: var(--space-3);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.seg button[aria-pressed='true'] {
+  background: var(--panel-2);
+  box-shadow: inset 0 0 0 2px var(--bone);
+  color: var(--bone);
+}
+
+.own {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.how button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-block-size: var(--tap-min);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--count-ink);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.how button span {
+  display: grid;
+  place-items: center;
+  inline-size: 20px;
+  block-size: 20px;
+  border: 2px solid currentColor;
+  border-radius: 50%;
+  font-size: var(--text-xs);
+  line-height: 1;
+}
+
+@media screen {
+  .how p[data-folded] {
+    display: none;
+  }
+
+  /* The totals are one panel, ruled between the figures. */
+  .totals {
+    gap: 0;
+    padding-block: var(--space-2);
+    border-radius: var(--radius-md);
+    background: var(--panel);
+  }
+
+  .totals > div {
+    padding-block: var(--space-1);
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .totals > div + div {
+    border-inline-start: 1px solid var(--hair);
+  }
+}
+
+@media screen and (max-width: 899px) {
+  .totals {
+    grid-template-columns: repeat(auto-fit, minmax(72px, 1fr));
+  }
+
+  .totals .wideTotal,
+  .totals:not(:has(.wideTotal)) > div:last-child:nth-child(4) {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-3);
+    margin-block-start: var(--space-2);
+    padding-block-start: var(--space-2);
+    border-block-start: 1px solid var(--hair);
+    border-inline-start: 0;
+  }
+
+  /* The list is one panel with hairlines, so more of it is in sight. */
+  ul.cards {
+    gap: 0;
+    overflow: hidden;
+    border-radius: var(--radius-md);
+    background: var(--panel);
+  }
+
+  ul.cards > li + li {
+    border-block-start: 1px solid var(--hair);
+  }
+
+  ul.cards .card {
+    border-radius: 0;
+    background: none;
+  }
+
+  /* The panel clips what sits outside a row, so the focus ring is drawn inside it. */
+  ul.cards :focus-visible {
+    outline-offset: -3px;
+  }
+
+  /* The title beside its buttons, or above them on the smallest phones; the fields the width of
+     the screen. */
+  .head > :first-child {
+    flex: 1 1 8rem;
+    min-inline-size: 0;
+  }
+
+  .actions {
+    flex: none;
+    flex-wrap: nowrap;
+    gap: var(--space-2);
+  }
+
+  .controls > .period {
+    flex: 1 0 100%;
+  }
+
+  .controls > .field {
+    flex: 1 1 40%;
+  }
+
+  .own > .field {
+    flex: 1;
+  }
+
+  .field select,
+  .field input {
+    min-inline-size: 0;
+    inline-size: 100%;
+  }
+}
+
+/* A heading or a unit is never cut in the middle of a word. A name column still gives way. */
+.table th,
+.table td {
+  overflow-wrap: normal;
+}
+
+.table .nameCol,
+.table .breaks {
+  overflow-wrap: anywhere;
+}
+
+/* The widest tables on the narrowest laptop: the columns give up padding, not their words. */
+@media screen and (min-width: 900px) and (max-width: 1199px) {
+  .table th,
+  .table td {
+    padding-inline: var(--space-1);
+  }
+}
+
 /* ---------------------------------------------------------------- paper */
 
 @page wide {
@@ -428,6 +612,7 @@
   }
 
   .back,
+  .how button,
   .actions,
   .controls,
   .cards,

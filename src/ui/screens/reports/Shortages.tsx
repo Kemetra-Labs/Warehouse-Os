@@ -9,6 +9,7 @@ import { previousMonth } from '../../../domain/reports'
 import { shortages, type ShortageRow } from '../../../domain/shortages'
 import { Bdi } from '../../components/Bdi'
 import { ItemName } from '../../components/ItemName'
+import { HowCounted } from './HowCounted'
 import { ReportShell } from './ReportShell'
 import styles from './Reports.module.css'
 import { usePeriod } from './usePeriod'
@@ -71,11 +72,11 @@ export default function Shortages() {
               </dd>
             </div>
           </dl>
-          <p className={`${styles.explain} ${styles.keep}`}>
+          <HowCounted onPaper>
             من دفعات الصرف المعتمدة على التطبيق، من غير الملغي. الفرق = سعر البديل ناقص سعر الصنف
             المطلوب يوم الصرف، قبل أي مرتجع. «بسبب نقص» يعني الدفعة مكتوب فيها سبب الصرف والرصيد مش
             مكفي.
-          </p>
+          </HowCounted>
           <ul className={styles.cards} aria-label="العجز والبدائل">
             {rows.map((r) => (
               <li key={r.item.code}>
