@@ -1,7 +1,6 @@
 import { Link, useSearchParams } from 'react-router'
 import { useData } from '../../../data/DataProvider'
 import { useLedger } from '../../../data/useLedger'
-import { cairoToday } from '../../../domain/dates'
 import { formatDay } from '../../../domain/fieldInput'
 import { formatMoney } from '../../../domain/money'
 import {
@@ -16,6 +15,7 @@ import { SizeText } from '../../components/SizeText'
 import { HowCounted } from './HowCounted'
 import { ReportShell } from './ReportShell'
 import { SortTh, useSort, type SortColumns } from './sort'
+import { useCairoToday } from '../../useCairoToday'
 import styles from './Reports.module.css'
 
 const WAITS: readonly number[] = [3, 6, 12, 24]
@@ -44,7 +44,7 @@ export default function Stagnant() {
   const { movements } = useData()
   const { rows: stock } = useLedger()
   const [params, setParams] = useSearchParams()
-  const today = cairoToday()
+  const today = useCairoToday()
   const start = journalStart(movements)
   const recorded = start === null ? 0 : monthsBetween(start, today)
   const asked = Number(params.get('months'))

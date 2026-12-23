@@ -1,6 +1,5 @@
 import { Link, useSearchParams } from 'react-router'
 import { useData } from '../../../data/DataProvider'
-import { cairoToday } from '../../../domain/dates'
 import { formatDay } from '../../../domain/fieldInput'
 import { formatMoney } from '../../../domain/money'
 import {
@@ -16,6 +15,7 @@ import { changeLabel, percentLabel } from '../priceLabels'
 import { HowCounted } from './HowCounted'
 import { ReportShell } from './ReportShell'
 import { SortTh, useSort, type SortColumns } from './sort'
+import { useCairoToday } from '../../useCairoToday'
 import styles from './Reports.module.css'
 
 const SPANS: readonly number[] = [3, 6, 12, 24]
@@ -39,7 +39,7 @@ const SORTS: SortColumns<PriceChange> = {
 export default function Prices() {
   const { stored, movements, receipts } = useData()
   const [params, setParams] = useSearchParams()
-  const today = cairoToday()
+  const today = useCairoToday()
   const asked = Number(params.get('months'))
   const months = SPANS.includes(asked) ? asked : USUAL
   const since = monthsBefore(today, months)

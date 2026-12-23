@@ -52,6 +52,7 @@ beforeEach(() => {
 
 afterEach(() => {
   act(() => root.unmount())
+  vi.useRealTimers()
   host.remove()
   document.querySelectorAll('[role="dialog"]').forEach((d) => d.remove())
 })
@@ -178,5 +179,13 @@ describe('following the missing pieces', () => {
     await mount()
     expect(buttonByText(host, 'اقفل الناقص ده')).toBeNull()
     expect(host.textContent).toContain('لسه ما عرفناش اللي اتقفل')
+  })
+
+  it('moves to the new day when left open past midnight', async () => {
+    vi.useFakeTimers({ now: new Date('2026-12-23T21:59:50Z'), toFake: ['Date', 'setInterval'] })
+    await mount()
+    expect(host.textContent).toContain('لحد 23/12/2026')
+    act(() => void vi.advanceTimersByTime(30_000))
+    expect(host.textContent).toContain('لحد 24/12/2026')
   })
 })
