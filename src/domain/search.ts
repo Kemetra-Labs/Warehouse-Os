@@ -152,6 +152,19 @@ export function normalizeArabic(input: string): string {
     .toLowerCase()
 }
 
+/**
+ * A person's or a company's name as it is compared. Names are typed by hand: letter forms, dots,
+ * spaces and invisible direction marks must not split one in two. Empty when nothing is left.
+ */
+export const nameKey = (name: string): string =>
+  normalizeArabic(normalizeDigits(name))
+    .replace(/\p{Cf}/gu, '')
+    .replace(/ٱ/g, 'ا')
+    .replace(/ؤ/g, 'و')
+    .replace(/[ئی]/g, 'ي')
+    .replace(/ک/g, 'ك')
+    .replace(/[\s.]+/g, '')
+
 /** The plural words the storekeeper says, as the workbook writes them (one piece per item). */
 const SINGULARS: Readonly<Record<string, string>> = {
   شرائح: 'شريح',

@@ -52,6 +52,9 @@ offline and refused after the app was closed and opened again is not told.
 - Two companies can use one delivery number (decided 2026-12-23). A company's number is taken once.
   Under another name, or none, posting asks first, since it can be the same delivery. A receipt with
   no company cannot be posted with a number another one has.
+- One paper posted from two offline devices is two receipts, and nothing on the server stops it. Home
+  lists them until one is cancelled (`repeatedDeliveries`): one number of one company, or one number,
+  invoice and set of pieces under another name. The company statement is not final until then.
 - Issuing is by item and quantity only, with no batch and no earliest-expiry-first rule.
   Balances are per item.
 - Batch and expiry are recorded at receiving only. An expired batch is flagged, never blocked.
@@ -90,6 +93,9 @@ offline and refused after the app was closed and opened again is not told.
   returned beyond what a batch issued are left out and pointed at. Names are free text, so
   spellings that differ only in Arabic letter forms, dots or spaces are one person, and the
   statement lists them.
+- **Company statement** (`src/domain/supplierStatement.ts`). Posted receipts of a period per company:
+  invoiced against counted, line by line, at the invoice's price. Short and over are never set against
+  each other. Missing pieces that came later in another receipt are not known, and the screen says so.
 - **Batch trace** (`src/domain/batchTrace.ts`), for a recall. Issues carry no batch, so it lists
   where the batch came from (cancelled receipts too), the most that can be left, and every issue it
   could have left with, even one below zero before the receipt was recorded. Where the journal
@@ -189,6 +195,10 @@ is posted as one entry.
   does not reset the reminder.
 
 ## Backup
+
+A batch of an import or a restore that gets no answer neither fails nor ends: Firestore keeps it and
+sends it when the network is back (reads and the settings transaction do fail, with a message). The screen says so after 15 seconds (`useStalled`), and a run
+that was cut off is started again only after what it left on the device has been answered.
 
 A backup is only worth something off the device: where the browser can ask (Chrome on Android and on
 the laptop), the person chooses the place first, then the file is built and written there. Closing

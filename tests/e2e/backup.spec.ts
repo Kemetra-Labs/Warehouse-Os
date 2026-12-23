@@ -66,8 +66,14 @@ test.describe('back up and restore', () => {
     await fresh.goto('/exports')
     await fresh.getByLabel('ملف النسخة الاحتياطية').setInputFiles(file)
     await expect(fresh.getByTestId('restore-summary')).toContainText('حركات هتتضاف: 1')
+    // The network drops as it writes: the screen says so, and goes on when it is back.
+    const writes = '**/google.firestore.v1.Firestore/Write/**'
+    await fresh.route(writes, (route) => route.abort())
     await fresh.getByRole('button', { name: 'استعد دلوقتي' }).click()
-    await expect(fresh.getByTestId('restore-done')).toBeVisible({ timeout: 30_000 })
+    await expect(fresh.getByTestId('stalled')).toBeVisible({ timeout: 25_000 })
+    await expect(fresh.getByTestId('restore-done')).toHaveCount(0)
+    await fresh.unroute(writes)
+    await expect(fresh.getByTestId('restore-done')).toBeVisible({ timeout: 60_000 })
     await expect(fresh.getByTestId('ledger-count')).toContainText('مفيش سطور جديدة')
     await fresh.goto('/items/BKP-01')
     await expect(fresh.getByTestId('item-balance')).toHaveText('7')

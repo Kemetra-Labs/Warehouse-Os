@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { cairoToday, expiryEndDay } from '../../../src/domain/dates'
 import {
   findDuplicateDelivery,
+  repeatedDeliveries,
   lineValueMinor,
   newDraft,
   newLine,
@@ -506,5 +507,73 @@ describe('previewPost (FR-033: warn before posting)', () => {
     expect(kinds({})).toEqual([])
     expect(kinds({ supplier: ' ', deliveryNo: '' })).toEqual(['no-supplier', 'no-delivery-no'])
     expect(codes(draft([line()], { supplier: '', deliveryNo: '' }))).toEqual([])
+  })
+})
+
+describe('names with invisible marks', () => {
+  const held = { id: 'x', deliveryNo: 'D-1', supplier: 'شركة س', status: 'posted' } as const
+
+  it('a mark inside a name does not make another company', () => {
+    const typed = { deliveryNo: 'D-1', supplier: 'شر\u200fكه س.' }
+    expect(findDuplicateDelivery([held], typed)?.id).toBe('x')
+  })
+
+  it('a company of marks only is no company', () => {
+    const { issues, warnings } = previewPost(draft([line()], { supplier: '\u200f' }), {
+      ...vctx({ existing: [held] }),
+      items: [item('SCR-01')],
+    })
+    expect(issues.map((i) => i.code)).toEqual(['duplicate-delivery'])
+    expect(warnings.map((w) => w.kind)).toEqual(['no-supplier'])
+  })
+})
+
+describe('repeatedDeliveries', () => {
+  const posted = (id: string, supplier: string, counted: number, day = '2026-10-12') => ({
+    id,
+    supplier,
+    deliveryNo: ' D-1',
+    invoiceNo: 'INV-1',
+    status: 'posted' as const,
+    businessDate: day,
+    lines: [line({ countedQty: counted })],
+  })
+  const ids = (rows: Parameters<typeof repeatedDeliveries>[0]) =>
+    repeatedDeliveries(rows).map((d) => d.receipts.map((r) => r.id))
+
+  it('tells one company posting a number twice, whatever was counted, the oldest first', () => {
+    expect(ids([posted('b', 'شركه س', 4, '2026-10-13'), posted('a', 'شركة س', 5)])).toEqual([
+      ['a', 'b'],
+    ])
+  })
+
+  it('tells the same pieces under another name or none, and joins all that belong together', () => {
+    expect(ids([posted('a', 'شركة س', 5), posted('b', '', 5)])).toEqual([['a', 'b']])
+    const three = [posted('a', 'شركة س', 5), posted('b', 'شركة ص', 4), posted('c', 'شركة ص', 5)]
+    expect(ids(three)).toEqual([['a', 'b', 'c']])
+  })
+
+  it('compares the pieces per item, however they are split into lines', () => {
+    const split = [
+      line({ countedQty: 3 }),
+      line({ countedQty: 2 }),
+      line({ itemCode: 'X', countedQty: 0 }),
+    ]
+    expect(ids([posted('a', 'شركة س', 5), { ...posted('b', '', 5), lines: split }])).toEqual([
+      ['a', 'b'],
+    ])
+  })
+
+  it('leaves two companies with the same pieces alone when their invoices differ or are missing', () => {
+    const [a, b] = [posted('a', 'شركة س', 5), posted('b', 'شركة ص', 5)]
+    expect(ids([a, { ...b, invoiceNo: 'INV-2' }])).toEqual([])
+    expect(ids([a, b].map((r) => ({ ...r, invoiceNo: '' })))).toEqual([])
+  })
+
+  it('leaves two companies with one number, cancelled receipts and blank numbers alone', () => {
+    expect(ids([posted('a', 'شركة س', 5), posted('b', 'شركة ص', 4)])).toEqual([])
+    const [a, b] = [posted('a', 'شركة س', 5), posted('b', 'شركة س', 5)]
+    expect(ids([a, { ...b, status: 'cancelled' as const }])).toEqual([])
+    expect(ids([a, b].map((r) => ({ ...r, deliveryNo: ' ' })))).toEqual([])
   })
 })

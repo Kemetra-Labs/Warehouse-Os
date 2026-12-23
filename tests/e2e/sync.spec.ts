@@ -141,6 +141,30 @@ test.describe('two devices, offline and back', () => {
     }
   })
 
+  test('one paper posted from both offline: home tells both devices, until one is cancelled', async () => {
+    const paper = { deliveryNo: 'SYNC-3', pageNo: 301, itemName: 'صنف مزامنة استلام', qty: 6 }
+    for (const device of [phone, laptop]) await device.context.setOffline(true)
+    for (const device of [phone, laptop]) await receiveOneLine(device.page, paper)
+    for (const device of [phone, laptop]) {
+      await device.context.setOffline(false)
+      await expect(pill(device.page, 'synced')).toBeVisible(SYNC)
+      await backHome(device.page)
+    }
+    for (const device of [phone, laptop]) {
+      const warning = device.page.getByTestId('repeated-deliveries')
+      await expect(warning.getByRole('link')).toHaveCount(2, SYNC)
+      const item = row(device.page, 'صنف مزامنة استلام')
+      await expect(item.getByLabel('الرصيد 12', { exact: true })).toBeVisible(SYNC)
+    }
+    await phone.page.getByTestId('repeated-deliveries').getByRole('link').last().click()
+    await phone.page.getByRole('button', { name: 'إلغاء الإذن' }).click()
+    const sheet = phone.page.getByRole('dialog')
+    await sheet.getByRole('textbox').fill('متسجّل مرتين')
+    await sheet.getByRole('button', { name: 'تأكيد إلغاء الإذن' }).click()
+    await expect(phone.page.getByTestId('cancelled-note')).toBeVisible()
+    await expect(laptop.page.getByTestId('repeated-deliveries')).toHaveCount(0, SYNC)
+  })
+
   test('one draft posted from both with other counts: the second is told, not counted', async ({
     request,
   }) => {

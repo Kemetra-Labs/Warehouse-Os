@@ -4,6 +4,7 @@ import { BackupReminder } from '../components/BackupReminder'
 import { StuckDocuments } from '../components/StuckDocuments'
 import styles from './Home.module.css'
 import { DuplicateNumbers } from './DuplicateNumbers'
+import { RepeatedDeliveries } from './RepeatedDeliveries'
 import { Tile } from './HomeTile'
 import { LatestDocuments } from './LatestDocuments'
 import { useWide } from './movements/useWide'
@@ -66,6 +67,7 @@ function Jobs() {
 function Open() {
   return (
     <>
+      <RepeatedDeliveries />
       <DuplicateNumbers />
       <OpenBatches />
       <OpenDrafts />

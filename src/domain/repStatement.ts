@@ -4,8 +4,9 @@
  * past month says what is still with them of it today.
  */
 import type { IssueRow, MovementRow } from './entry'
+import { namesByUse } from './recentNames'
 import { extraReturns, returnableLines, returnsOfBatch } from './returns'
-import { normalizeArabic, normalizeDigits } from './search'
+import { nameKey } from './search'
 
 export const NO_REP = 'من غير مندوب'
 
@@ -52,15 +53,7 @@ export interface RepStatement extends Taken {
   readonly unsettled: readonly Unsettled[]
 }
 
-/** Names are typed by hand: letter forms, dots and spaces must not split one person in two. */
-export const repKey = (name: string): string =>
-  normalizeArabic(normalizeDigits(name.trim() === '' ? NO_REP : name))
-    .replace(/\p{Cf}/gu, '')
-    .replace(/ٱ/g, 'ا')
-    .replace(/ؤ/g, 'و')
-    .replace(/[ئی]/g, 'ي')
-    .replace(/ک/g, 'ك')
-    .replace(/[\s.]+/g, '')
+export const repKey = (name: string): string => nameKey(name.trim() === '' ? NO_REP : name)
 
 export const netOf = (t: Taken): number => t.issued - t.returned
 export const netMinorOf = (t: Taken): number => t.issuedMinor - t.returnedMinor
@@ -94,13 +87,6 @@ function takenOf(movements: readonly MovementRow[], batchId: string): Map<string
     out.set(itemCode, plus(out.get(itemCode) ?? NOTHING, taken))
   }
   return out
-}
-
-/** The names of a representative, the most written first. */
-function byUse(names: readonly string[]): string[] {
-  const counts = new Map<string, number>()
-  for (const name of names) counts.set(name, (counts.get(name) ?? 0) + 1)
-  return [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'ar')).map(([n]) => n)
 }
 
 export interface RepInput {
@@ -144,7 +130,7 @@ export function repStatements(input: RepInput): RepStatement[] {
       if (own.length === 0 && older.length === 0) return []
       const back = older.flatMap((o) => o.back)
       const written = (b: IssueRow): string => b.rep.trim() || NO_REP
-      const [name = NO_REP] = byUse(all.map(written))
+      const [name = NO_REP] = namesByUse(all.map(written))
       const items = new Map<string, Taken>()
       const rows = own.map((b): RepBatch => {
         const taken = takenOf(movementsOf(b), b.id)
@@ -161,7 +147,7 @@ export function repStatements(input: RepInput): RepStatement[] {
         {
           key,
           name,
-          spellings: byUse(own.map(written)).filter((n) => n !== name),
+          spellings: namesByUse(own.map(written)).filter((n) => n !== name),
           batches: rows.sort((a, b) => a.day.localeCompare(b.day) || a.number - b.number),
           items: [...items]
             .map(([itemCode, t]) => ({ itemCode, ...t }))

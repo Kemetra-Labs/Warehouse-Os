@@ -9,7 +9,15 @@ import {
   type SeedItem,
   type SeedStock,
 } from './emulatorApi'
-import { addRequest, currentStep, field, fillBatchHeader, receiveOneLine, toReview } from './flows'
+import {
+  addRequest,
+  approveReceipt,
+  currentStep,
+  field,
+  fillBatchHeader,
+  receiveOneLine,
+  toReview,
+} from './flows'
 
 /**
  * No horizontal overflow at phone width (T093), end to end. Every main route, and the screens
@@ -317,6 +325,20 @@ test.describe('no horizontal overflow at 412 px', () => {
     await toReview(page).click()
     await expect(page.getByRole('table')).toBeVisible()
     await expectNoOverflow(page, 'receipt review, a count difference')
+
+    // Posted, it is one piece short on the company's statement.
+    await page.getByRole('button', { name: 'اكتب سبب الفرق' }).click()
+    await page.getByRole('dialog').getByRole('textbox').fill(`ناقص ${UNBREAKABLE}`)
+    await page.getByRole('dialog').getByRole('button', { name: 'حفظ السبب' }).click()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    const accept = page.getByRole('checkbox')
+    if (await accept.isVisible()) await accept.check()
+    await approveReceipt(page)
+    await visit(page, '/reports/companies', 'companies')
+    const companies = page.getByRole('list', { name: 'الشركات' })
+    await companies.getByRole('link', { name: LONG_TOKEN }).click()
+    await expect(page.getByRole('list', { name: 'أصناف فيها فرق' })).toContainText('ناقص 1')
+    await expectNoOverflow(page, 'one company')
   })
 
   test('the sealed receipt page with long item names; the bottom bar still takes clicks', async ({

@@ -11,6 +11,7 @@ import { importWorkbook } from '../../excel/importWorkbook'
 import { computeParity, type ParityReport } from '../../excel/parity'
 import type { ImportResult } from '../../excel/types'
 import { Button } from '../components/Button'
+import { STALLED, useStalled } from '../useStalled'
 import { AuthorityImport } from './AuthorityImport'
 import { alreadyImportedMessage } from './importView'
 import { ParityResult } from './ParityResult'
@@ -111,6 +112,7 @@ export default function ImportParity() {
 
   const busy = stage.kind === 'reading' || stage.kind === 'writing'
   const progress = stage.kind === 'writing' ? stage.progress : null
+  const stalled = useStalled(stage.kind === 'writing' ? `${progress?.doneOps ?? 'start'}` : null)
 
   return (
     <section data-column="form" className={styles.screen} aria-labelledby="import-title">
@@ -179,6 +181,12 @@ export default function ImportParity() {
             {progress.doneOps} / {progress.totalOps}
           </span>
         </div>
+      ) : null}
+
+      {stalled ? (
+        <p className={styles.error} role="alert" data-testid="stalled">
+          {STALLED}
+        </p>
       ) : null}
 
       {stage.kind === 'done' ? (
