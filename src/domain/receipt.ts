@@ -1,6 +1,6 @@
 import { cairoToday, expiryEndDay, isRealDay } from './dates'
 import { hasValidCheckDigit } from './items'
-import { lineTotalMinor } from './money'
+import { formatMoney, lineTotalMinor } from './money'
 import { nameKey, normalizeDigits } from './search'
 import {
   MOVEMENT_TYPES,
@@ -9,6 +9,7 @@ import {
   type Receipt,
   type ReceiptLine,
 } from './types'
+import { isUnusualPieces, isUnusualPrice } from './unusual'
 
 /** The editable part of a receipt: header and lines. Status and timestamps live on the document. */
 export interface ReceiptDraft {
@@ -100,6 +101,12 @@ export type PostWarning =
   | {
       /** Goods came in at price 0: the ledger would keep 0 for good. */
       readonly kind: 'zero-price'
+      readonly line: number
+      readonly message: string
+    }
+  | {
+      /** A number that looks mistyped (see `unusual.ts`). */
+      readonly kind: 'unusual-qty' | 'unusual-price'
       readonly line: number
       readonly message: string
     }
@@ -478,6 +485,49 @@ function priceWarnings(resolved: readonly ResolvedLine[]): PostWarning[] {
     }))
 }
 
+/**
+ * Lines whose pieces or price look mistyped. Pieces are summed per item, so splitting by batch does
+ * not hide them; the invoice's number counts too, since a short count can be given a reason.
+ */
+function unusualWarnings(
+  resolved: readonly ResolvedLine[],
+  usual: ReadonlyMap<string, number>,
+): PostWarning[] {
+  const perItem = new Map<string, ReceiptLine[]>()
+  for (const { line, item } of resolved) {
+    perItem.set(item.code, [...(perItem.get(item.code) ?? []), line])
+  }
+  const out: PostWarning[] = [...perItem].flatMap(([code, lines]): PostWarning[] => {
+    const counted = lines.reduce((n, l) => n + l.countedQty, 0)
+    const invoiced = lines.reduce((n, l) => n + l.invoicedQty, 0)
+    const qty = Math.max(counted, invoiced)
+    const most = usual.get(code)
+    const [first] = lines
+    if (!first || !isUnusualPieces(qty, most)) return []
+    const where =
+      lines.length === 1
+        ? `السطر ${first.n}: ${qty} قطعة`
+        : `السطور ${lines.map((l) => l.n).join('، ')}: ${qty} قطعة من صنف واحد`
+    const paper = invoiced > counted ? ' في الفاتورة' : ''
+    return [
+      {
+        kind: 'unusual-qty',
+        line: first.n,
+        message: `${where}${paper}، وأكبر استلام قبل كده للصنف ده ${most}. اتأكد من الرقم`,
+      },
+    ]
+  })
+  for (const { line } of resolved) {
+    if (!isUnusualPrice(line.priceMinor, line.prevPriceMinor)) continue
+    out.push({
+      kind: 'unusual-price',
+      line: line.n,
+      message: `السطر ${line.n}: السعر ${formatMoney(line.priceMinor)} ج بعيد عن اللي قبله (${formatMoney(line.prevPriceMinor)} ج). اتأكد من الرقم`,
+    })
+  }
+  return out
+}
+
 /** A posted receipt is never edited, so what its header lacks is said before. */
 function headerWarnings(
   draft: ReceiptDraft,
@@ -539,7 +589,11 @@ export interface PostPreview {
  */
 export function previewPost(
   draft: ReceiptDraft,
-  ctx: ValidationContext & { readonly items: readonly PostItem[] },
+  ctx: ValidationContext & {
+    readonly items: readonly PostItem[]
+    /** The most of each item one receipt brought before (`usualPieces`). */
+    readonly usual?: ReadonlyMap<string, number>
+  },
 ): PostPreview {
   const byCode = new Map(ctx.items.map((i) => [i.code, i]))
   const resolved = draft.lines.flatMap((line): ResolvedLine[] => {
@@ -550,6 +604,7 @@ export function previewPost(
     issues: validateForPost(draft, ctx),
     warnings: [
       ...headerWarnings(draft, ctx.existing, ctx.selfId),
+      ...unusualWarnings(resolved, ctx.usual ?? new Map()),
       ...planWarnings(resolved, planGtins(resolved, ctx.items).warnings),
     ],
   }

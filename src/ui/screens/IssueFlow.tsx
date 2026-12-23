@@ -118,6 +118,7 @@ function IssueEditor({ id, initial, sealed, isNew }: EditorProps) {
       draft={draft}
       items={items}
       stock={stock}
+      movements={movements}
       today={cairoToday()}
       sealed={sealed}
       duplicateNumber={hasDuplicateNumber(issueBatches, id, draft.number)}

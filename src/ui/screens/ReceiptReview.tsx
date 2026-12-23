@@ -1,6 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import type { CancelAttempt } from '../../data/posting'
 import type { PostResult } from '../../data/posting'
+import type { MovementRow } from '../../domain/entry'
 import { countOf } from '../../domain/arabicCount'
 import { formatDay } from '../../domain/fieldInput'
 import { formatMoney } from '../../domain/money'
@@ -12,7 +13,8 @@ import {
   type ReceiptDraft,
 } from '../../domain/receipt'
 import { isBlankDraft, lineDiff, patchLine, resolveLine } from '../../domain/receiptEdit'
-import type { Item } from '../../domain/types'
+import { MOVEMENT_TYPES, type Item } from '../../domain/types'
+import { usualPieces } from '../../domain/unusual'
 import { Button } from '../components/Button'
 import {
   CancelAction,
@@ -49,6 +51,8 @@ export interface ReceiptReviewProps {
   readonly selfId: string
   /** Today in Cairo, `YYYY-MM-DD`. */
   readonly today: string
+  /** The journal, to tell a quantity far from what the item usually comes in. */
+  readonly movements: readonly MovementRow[]
   readonly sealed: SealInfo | null
   readonly onChange: (draft: ReceiptDraft) => void
   readonly onBack: () => void
@@ -167,9 +171,10 @@ export function ReceiptReview(props: ReceiptReviewProps) {
   /** Posted on this screen just now (not cancelled since): offer print, a new receipt, home. */
   const justPosted = done && cancelledNow === null
 
+  const usual = useMemo(() => usualPieces(props.movements, MOVEMENT_TYPES.ADD), [props.movements])
   const { issues, warnings } = useMemo(
-    () => previewPost(draft, { today, existing, selfId, items }),
-    [draft, today, existing, selfId, items],
+    () => previewPost(draft, { today, existing, selfId, items, usual }),
+    [draft, today, existing, selfId, items, usual],
   )
 
   const warningsKey = JSON.stringify(warnings.map((w) => [w.kind, w.line, w.message]))

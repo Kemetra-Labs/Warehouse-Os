@@ -1,3 +1,5 @@
+import type { MovementRow } from '../../../src/domain/entry'
+import { mov } from '../../helpers/exportFixtures'
 import { act, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -58,6 +60,7 @@ function Harness(props: {
   initial: IssueDraft
   sealed?: SealedBatch | null
   duplicateNumber?: boolean
+  movements?: readonly MovementRow[]
 }) {
   const [draft, setDraft] = useState(props.initial)
   return (
@@ -68,6 +71,7 @@ function Harness(props: {
       today={TODAY}
       sealed={props.sealed ?? null}
       duplicateNumber={props.duplicateNumber}
+      movements={props.movements ?? []}
       onChange={(d) => {
         latest = d
         setDraft(d)
@@ -84,6 +88,7 @@ async function mount(
   initial: IssueDraft = draftOf({ rep: '', permits: [] }),
   sealed?: SealedBatch,
   duplicateNumber = false,
+  movements?: readonly MovementRow[],
 ) {
   latest = initial
   await act(async () => {
@@ -93,6 +98,7 @@ async function mount(
         initial={initial}
         sealed={sealed}
         duplicateNumber={duplicateNumber}
+        movements={movements}
       />,
     )
   })
@@ -583,6 +589,36 @@ describe('Issue: step 3, the review', () => {
       'ناقص 2. اختار بديل',
     )
     expect(postButton()?.disabled).toBe(true)
+  })
+})
+
+describe('Issue: a number far from the usual', () => {
+  const went = (id: string, qty: number) =>
+    mov({ id: `${id}-L1`, type: 'صرف', itemCode: 'SCR-01', qty, source: { kind: 'issue', id } })
+
+  it('is asked about before posting, and again when it changes', async () => {
+    const usual = [went('a', 2), went('b', 3)]
+    await mount(addRequested(draftOf(), SCR_01, 20, stock), undefined, false, usual)
+    toReview()
+    const warning = () => host.querySelector('[data-testid="unusual"]')
+    expect(warning()?.textContent).toContain('20 قطعة، وأكبر صرف قبل كده 3')
+    expect(postButton()?.disabled).toBe(true)
+    expect(warning()?.textContent).toContain('SCR-01')
+    click(warning()!.querySelector('input'))
+    expect(postButton()?.disabled).toBe(false)
+    click(buttonByText(host, 'ارجع للأصناف'))
+    type(qtyOf(SCR_01.nameAr), '25')
+    toReview()
+    expect(warning()?.textContent).toContain('25 قطعة')
+    expect(postButton()?.disabled).toBe(true)
+  })
+
+  it('says nothing of a usual number', async () => {
+    const usual = [went('a', 8), went('b', 6)]
+    await mount(addRequested(draftOf(), SCR_01, 20, stock), undefined, false, usual)
+    toReview()
+    expect(host.querySelector('[data-testid="unusual"]')).toBeNull()
+    expect(postButton()?.disabled).toBe(false)
   })
 })
 

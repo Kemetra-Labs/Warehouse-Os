@@ -133,6 +133,7 @@ function ReceiptEditor({ id, initial, sealed, isNew, onNew }: EditorProps) {
         existing={existing}
         selfId={id}
         today={cairoToday()}
+        movements={movements}
         sealed={seal}
         onChange={update}
         onBack={() => setParams({})}
