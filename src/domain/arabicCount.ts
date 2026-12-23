@@ -10,6 +10,7 @@ const NOUNS = {
   line: { one: 'سطر واحد', two: 'سطرين', few: 'سطور', many: 'سطر' },
   piece: { one: 'قطعة واحدة', two: 'قطعتين', few: 'قطع', many: 'قطعة' },
   item: { one: 'صنف واحد', two: 'صنفين', few: 'أصناف', many: 'صنف' },
+  day: { one: 'يوم واحد', two: 'يومين', few: 'أيام', many: 'يوم' },
 } as const satisfies Record<string, Noun>
 
 /** A count with its noun, the way it is said. */

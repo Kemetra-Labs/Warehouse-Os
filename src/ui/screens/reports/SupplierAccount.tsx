@@ -1,8 +1,11 @@
 import { useMemo, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { useData } from '../../../data/DataProvider'
+import { useSettlements } from '../../../data/SettlementsProvider'
+import { countOf } from '../../../domain/arabicCount'
 import { cairoToday } from '../../../domain/dates'
 import { formatDay } from '../../../domain/fieldInput'
+import { followShortages } from '../../../domain/missing'
 import { formatMoney } from '../../../domain/money'
 import { repeatedDeliveries } from '../../../domain/receipt'
 import { supplierReturns } from '../../../domain/supplierReturn'
@@ -377,6 +380,7 @@ function Statement({ of }: { readonly of: SupplierStatement }) {
 /** كشف حساب الشركة: every company of the period, or one with its shortages and receipts. */
 export default function SupplierAccount() {
   const { receipts, movements } = useData()
+  const { settlements } = useSettlements()
   const { from, to, params, set, fields } = usePeriod(`${cairoToday().slice(0, 7)}-01`)
   const name = params.get('name') ?? ''
   const returns = useMemo(() => supplierReturns(movements), [movements])
@@ -397,6 +401,18 @@ export default function SupplierAccount() {
   const empty = key === null ? companies.length === 0 : !chosen
   const total = chosen ?? totalDelivered(companies)
   const returnedMinor = listed.reduce((n, c) => n + c.returnedMinor, 0)
+  // Of the shortages of the receipts listed here, what was closed since and what is still owed.
+  const shortages = useMemo(() => followShortages(receipts, settlements), [receipts, settlements])
+  const followed = useMemo(() => {
+    const ids = new Set(listed.flatMap((c) => c.receipts.map((r) => r.id)))
+    return shortages.filter((s) => ids.has(s.receiptId))
+  }, [shortages, listed])
+  const stillOwed = followed.reduce((n, s) => n + s.remaining, 0)
+  const closedLater = followed.reduce((n, s) => n + s.short - s.remaining, 0)
+  const missingLink =
+    key === null
+      ? '/reports/missing'
+      : `/reports/missing?${new URLSearchParams({ name: shownName }).toString()}`
   const linkTo = (company: string): string =>
     `?${new URLSearchParams({ name: company, from, to }).toString()}`
 
@@ -440,7 +456,12 @@ export default function SupplierAccount() {
           </HowCounted>
           {total.short > 0 ? (
             <p className={styles.explain}>
-              لو الشركة كمّلت الناقص بعد كده في إذن تاني، الكشف مش هيعرف لوحده. راجعه قبل ما تطالب.
+              {closedLater > 0
+                ? `اتقفل من الناقص ده ${countOf(closedLater, 'piece')} بعد كده. `
+                : ''}
+              <Link to={missingLink}>
+                تابع الناقص ({countOf(stillOwed, 'piece')} لسه مستنية من الاستلامات دي)
+              </Link>
             </p>
           ) : null}
           <Notices of={listed} />

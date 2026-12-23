@@ -63,6 +63,12 @@ export const REPORT_LINKS: readonly MoreLink[] = [
     icon: 'M4 20V8l8-4 8 4v12M9 20v-6h6v6M3 20h18',
   },
   {
+    to: '/reports/missing',
+    label: 'متابعة الناقص',
+    hint: 'الناقص من الفواتير لحد ما الشركة تكمّله أو تخصمه',
+    icon: 'M5 4h14v16H5zM9 12h6',
+  },
+  {
     to: '/reports/expiry',
     label: 'الصلاحيات',
     hint: 'تشغيلات انتهت أو قربت تنتهي',
@@ -123,7 +129,7 @@ export const MORE_LINKS: readonly MoreLink[] = [
 ]
 
 const GROUPED = [
-  { name: 'حسابات', paths: ['/reports/reps', '/reports/companies'] },
+  { name: 'حسابات', paths: ['/reports/reps', '/reports/companies', '/reports/missing'] },
   {
     name: 'متابعة الأصناف',
     paths: [

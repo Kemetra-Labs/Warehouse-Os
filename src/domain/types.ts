@@ -21,7 +21,7 @@ export const STATUS_LABELS = {
 export const UNSPECIFIED_BATCH_LABEL = 'تشغيلة غير محددة'
 
 export const ITEM_CODE_PATTERN = /^[A-Z]{3}-\d{2,3}$/
-const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
+export const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
 const EXPIRY_PATTERN = /^\d{4}-\d{2}(-\d{2})?$/
 
 /** A server timestamp: a Firestore Timestamp, a Date, or the write-time sentinel. Opaque here. */

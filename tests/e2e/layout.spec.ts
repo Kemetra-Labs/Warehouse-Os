@@ -239,6 +239,7 @@ test.describe('no horizontal overflow at 412 px', () => {
     await expectNoOverflow(page, 'on the way')
     await visit(page, '/reports/expiry', 'expiry list')
     await visit(page, '/reports/shortages', 'shortages')
+    await visit(page, '/reports/missing', 'missing pieces')
     await visit(page, '/reports/reps', 'representatives')
     await visit(page, '/reports/stagnant', 'stagnant items')
     await visit(page, '/reports/prices', 'price changes')
@@ -342,6 +343,9 @@ test.describe('no horizontal overflow at 412 px', () => {
     await expectNoOverflow(page, 'one company')
     await visit(page, '/reports/day', 'end of day, with a receipt')
     await expect(page.getByRole('list', { name: 'اللي دخل' })).toContainText(NAME_RECEIVE)
+    await visit(page, '/reports/missing', 'missing pieces, with one')
+    await page.getByRole('button', { name: 'اقفل الناقص ده' }).first().click()
+    await expectNoOverflow(page, 'closing a missing piece')
 
     // One piece goes back to the company, on a permit that its statement lists.
     await visit(page, '/company-return', 'returns to a company')

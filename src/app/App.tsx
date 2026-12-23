@@ -2,6 +2,7 @@ import { BrowserRouter } from 'react-router'
 import { isOwner } from '../data/auth'
 import { DataProvider, useData } from '../data/DataProvider'
 import { KitsProvider } from '../data/KitsProvider'
+import { SettlementsProvider } from '../data/SettlementsProvider'
 import { OrdersProvider } from '../data/OrdersProvider'
 import { PhotosProvider } from '../data/PhotosProvider'
 import { missingFirebaseConfig } from '../data/firebase'
@@ -35,7 +36,9 @@ function AuthGate() {
       <PhotosProvider>
         <OrdersProvider>
           <KitsProvider>
-            <DataGate />
+            <SettlementsProvider>
+              <DataGate />
+            </SettlementsProvider>
           </KitsProvider>
         </OrdersProvider>
       </PhotosProvider>

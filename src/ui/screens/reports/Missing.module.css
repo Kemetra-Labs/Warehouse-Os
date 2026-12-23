@@ -1,0 +1,127 @@
+.list,
+.card,
+.form,
+.history {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.card {
+  padding: var(--space-3) 14px;
+  border-radius: var(--radius-md);
+  background: var(--panel);
+  overflow-wrap: anywhere;
+}
+
+.card a {
+  color: inherit;
+}
+
+.card small {
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+
+.history {
+  margin: 0;
+  padding: var(--space-2) 0 0;
+  border-block-start: 1px solid var(--hair);
+  list-style: none;
+}
+
+.written {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+}
+
+.form {
+  gap: var(--space-3);
+}
+
+.kinds {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+  gap: var(--space-2);
+}
+
+.arrivals {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.arrivals legend {
+  padding: 0;
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+
+.arrivals label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-block-size: var(--tap-min);
+  cursor: pointer;
+}
+
+.field {
+  display: grid;
+  gap: var(--space-1);
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+
+.field input {
+  min-block-size: var(--tap-min);
+  padding-inline: var(--space-3);
+  border: 1px solid var(--control-line);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+  color: var(--bone);
+  font-family: inherit;
+  font-size: var(--text-md);
+}
+
+.note,
+.error {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.error {
+  color: var(--short-ink);
+}
+
+.closed summary {
+  display: flex;
+  align-items: center;
+  min-block-size: var(--tap-min);
+  cursor: pointer;
+}
+
+/* The claim is for paper: the screen shows the cards. */
+@media screen {
+  .paper {
+    display: none !important;
+  }
+}
+
+@media print {
+  .list,
+  .closed {
+    display: none !important;
+  }
+}

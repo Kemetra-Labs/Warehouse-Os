@@ -51,6 +51,7 @@ const PATHS = [
   'photoFiles/SCR-01',
   'orders/SCR-01',
   'kits/k1',
+  'settlements/s1',
   'other/x',
 ]
 

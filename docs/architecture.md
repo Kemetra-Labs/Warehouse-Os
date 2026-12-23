@@ -10,6 +10,7 @@
 | `settings/app` | App settings | Schema-checked |
 | `orders/{code}` | What is on the way of an item | Schema-checked |
 | `kits/{id}` | Items that go out together, under a name | Schema-checked |
+| `settlements/{id}` | How a missing piece was closed | Owner creates and deletes, never edits |
 | `photos/{code}` | An item's small photo (320 px) | Owner only, JPEG, size-limited |
 | `photoFiles/{code}` | Its large photo (1200 px) | The same |
 
@@ -109,7 +110,8 @@ balances do not set what is usual.
   statement lists them.
 - **Company statement** (`src/domain/supplierStatement.ts`). Posted receipts of a period per company:
   invoiced against counted, line by line, at the invoice's price. Short and over are never set against
-  each other. Missing pieces that came later in another receipt are not known, and the screen says so.
+  each other. The statement's own figures are what the receipts said then; what was closed since is
+  counted beside them, from Missing pieces below.
 - **Batch trace** (`src/domain/batchTrace.ts`), for a recall. Issues carry no batch, so it lists
   where the batch came from (cancelled receipts too), the most that can be left, and every issue it
   could have left with, even one below zero before the receipt was recorded. Where the journal
@@ -151,6 +153,18 @@ been picked: stock, substitutes and reasons work as for any item. It is no docum
 A name that exists is replaced. An item that was stopped or removed is left out and named. The last
 device to write a kit wins. A backup holds kits, and a restore writes only the ones that are missing.
 An app older than kits refuses a backup that has them. Deploy the rules first.
+
+## Missing pieces
+
+`src/domain/missing.ts`. A shortage (invoiced more than counted on a posted receipt) stays owed until
+it is closed: it came on a later receipt, a credit note took it off the bill, or it was dropped from
+the claim. Each closing is written once in `settlements/{id}` and can only be deleted. It moves no
+stock. A closing whose receipt was cancelled follows the corrected copy by company and delivery
+number; if none takes it, it closes nothing and the screen lists it for deletion. Two devices with no
+network can close the same pieces twice; the screen and the printed claim say so.
+
+The rules must be deployed before the first closing, and an app older than this refuses a backup
+that holds any.
 
 ## Orders
 
