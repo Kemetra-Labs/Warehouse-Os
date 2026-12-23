@@ -17,6 +17,7 @@ import { Bdi } from '../../components/Bdi'
 import { SizeText } from '../../components/SizeText'
 import { HowCounted } from './HowCounted'
 import { ReportShell } from './ReportShell'
+import { SortTh, useSort, type SortColumns } from './sort'
 import styles from './Reports.module.css'
 import { usePeriod } from './usePeriod'
 
@@ -56,6 +57,15 @@ function Totals({ of }: { readonly of: Taken }) {
   )
 }
 
+const SORTS: SortColumns<Row> = {
+  issued: (r) => r.issued,
+  returned: (r) => r.returned,
+  net: (r) => netOf(r),
+  issuedMinor: (r) => r.issuedMinor,
+  returnedMinor: (r) => r.returnedMinor,
+  netMinor: (r) => netMinorOf(r),
+}
+
 /** Any of the three lists: cards on the phone, a table on the desk and on paper. */
 function Rows(props: {
   readonly label: string
@@ -65,6 +75,7 @@ function Rows(props: {
   readonly total: Taken
 }) {
   const { label, titleHead, detailHead, rows, total } = props
+  const { sorted, head } = useSort(SORTS)
   return (
     <>
       <ul className={styles.cards} aria-label={label}>
@@ -96,16 +107,28 @@ function Rows(props: {
               {titleHead}
             </th>
             <th scope="col">{detailHead}</th>
-            <th scope="col">خد</th>
-            <th scope="col">رجّع</th>
-            <th scope="col">الصافي</th>
-            <th scope="col">قيمة اللي خده</th>
-            <th scope="col">قيمة المرتجع</th>
-            <th scope="col">قيمة الصافي (ج)</th>
+            <SortTh {...head('issued')} numbers>
+              خد
+            </SortTh>
+            <SortTh {...head('returned')} numbers>
+              رجّع
+            </SortTh>
+            <SortTh {...head('net')} numbers>
+              الصافي
+            </SortTh>
+            <SortTh className={styles.money} {...head('issuedMinor')} numbers>
+              قيمة اللي خده
+            </SortTh>
+            <SortTh className={styles.money} {...head('returnedMinor')} numbers>
+              قيمة المرتجع
+            </SortTh>
+            <SortTh className={styles.money} {...head('netMinor')} numbers>
+              قيمة الصافي (ج)
+            </SortTh>
           </tr>
         </thead>
         <tbody>
-          {rows.map((r, i) => (
+          {sorted(rows).map((r, i) => (
             <tr key={r.key}>
               <td>{i + 1}</td>
               <td className={styles.nameCol}>{r.title}</td>
@@ -115,9 +138,9 @@ function Rows(props: {
               <td className={styles.strong}>
                 <Bdi>{netOf(r)}</Bdi>
               </td>
-              <td>{formatMoney(r.issuedMinor)}</td>
-              <td>{formatMoney(r.returnedMinor)}</td>
-              <td>
+              <td className={styles.money}>{formatMoney(r.issuedMinor)}</td>
+              <td className={styles.money}>{formatMoney(r.returnedMinor)}</td>
+              <td className={styles.money}>
                 <Bdi>{formatMoney(netMinorOf(r))}</Bdi>
               </td>
             </tr>
@@ -133,9 +156,9 @@ function Rows(props: {
             <td>
               <Bdi>{netOf(total)}</Bdi>
             </td>
-            <td>{formatMoney(total.issuedMinor)}</td>
-            <td>{formatMoney(total.returnedMinor)}</td>
-            <td>
+            <td className={styles.money}>{formatMoney(total.issuedMinor)}</td>
+            <td className={styles.money}>{formatMoney(total.returnedMinor)}</td>
+            <td className={styles.money}>
               <Bdi>{formatMoney(netMinorOf(total))}</Bdi>
             </td>
           </tr>

@@ -14,7 +14,7 @@ import {
   type OnTheWay,
   type StillToCome,
 } from '../../../domain/orders'
-import { reorderList } from '../../../domain/reports'
+import { reorderList, type ReorderRow } from '../../../domain/reports'
 import type { Item } from '../../../domain/types'
 import { Bdi } from '../../components/Bdi'
 import { Button } from '../../components/Button'
@@ -24,6 +24,7 @@ import { downloadReorder } from '../exportActions'
 import { EditOrder, OrderSheet, type Asked } from './OrderSheets'
 import { HowCounted } from './HowCounted'
 import { ReportShell } from './ReportShell'
+import { SortTh, useSort, type SortColumns } from './sort'
 import styles from './Reports.module.css'
 
 const COVERS = [1, 2, 3, 6, 12]
@@ -87,8 +88,20 @@ function OnTheWayList(props: {
   )
 }
 
+const SORTS: SortColumns<ReorderRow> = {
+  name: (r) => r.item.nameAr,
+  company: (r) => r.item.supplier.trim(),
+  balance: (r) => r.balance,
+  reorder: (r) => r.reorder,
+  monthly: (r) => r.monthly,
+  suggested: (r) => r.suggested,
+  price: (r) => r.item.priceMinor,
+  value: (r) => r.valueMinor,
+}
+
 /** كشف الطلبات: what is out or low, and how much to ask for. */
 export default function Reorder() {
+  const { sorted, head } = useSort(SORTS)
   const { movements } = useData()
   const { rows: stock, months } = useLedger()
   const [params, setParams] = useSearchParams()
@@ -252,22 +265,34 @@ export default function Reorder() {
                 <th scope="col">م</th>
                 <th scope="col">ص</th>
                 <th scope="col">الكود</th>
-                <th scope="col" className={styles.nameCol}>
+                <SortTh className={styles.nameCol} {...head('name')}>
                   الصنف
-                </th>
+                </SortTh>
                 <th scope="col">المقاس</th>
-                <th scope="col">الشركة</th>
-                <th scope="col">الرصيد</th>
-                <th scope="col">حد الطلب</th>
-                <th scope="col">المطلوب في الشهر</th>
+                <SortTh {...head('company')}>الشركة</SortTh>
+                <SortTh {...head('balance')} numbers>
+                  الرصيد
+                </SortTh>
+                <SortTh {...head('reorder')} numbers>
+                  حد الطلب
+                </SortTh>
+                <SortTh {...head('monthly')} numbers>
+                  المطلوب في الشهر
+                </SortTh>
                 <th scope="col">في الطريق</th>
-                <th scope="col">الكمية المقترحة</th>
-                <th scope="col">السعر</th>
-                <th scope="col">القيمة</th>
+                <SortTh {...head('suggested')} numbers>
+                  الكمية المقترحة
+                </SortTh>
+                <SortTh className={styles.money} {...head('price')} numbers>
+                  السعر
+                </SortTh>
+                <SortTh className={styles.money} {...head('value')} numbers>
+                  القيمة
+                </SortTh>
               </tr>
             </thead>
             <tbody>
-              {rows.map((r, i) => (
+              {sorted(rows).map((r, i) => (
                 <tr key={r.item.code}>
                   <td>{i + 1}</td>
                   <td>{r.item.page}</td>
@@ -288,10 +313,10 @@ export default function Reorder() {
                   <td>{r.monthly}</td>
                   <td>{r.onTheWay === 0 ? '' : r.onTheWay}</td>
                   <td className={styles.strong}>{r.suggested}</td>
-                  <td>
+                  <td className={styles.money}>
                     <Bdi>{formatMoney(r.item.priceMinor)}</Bdi>
                   </td>
-                  <td>
+                  <td className={styles.money}>
                     <Bdi>{formatMoney(r.valueMinor)}</Bdi>
                   </td>
                 </tr>
@@ -304,7 +329,7 @@ export default function Reorder() {
                 </th>
                 <td>{pieces}</td>
                 <td />
-                <td>
+                <td className={styles.money}>
                   <Bdi>{formatMoney(value)}</Bdi>
                 </td>
               </tr>

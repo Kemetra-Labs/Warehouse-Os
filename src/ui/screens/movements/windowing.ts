@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { usePrinting } from './usePrinting'
 
 /**
  * Simple windowing for a long list that scrolls with the page: only the rows near the viewport
@@ -147,14 +148,17 @@ export function useWindowedRows<E extends HTMLElement>(
   useEffect(() => () => observer.current?.disconnect(), [])
 
   const offsets = useMemo(() => offsetsOf(keys, heights, estimate), [keys, heights, estimate])
-  const { start, end } = rangeFor(offsets, band.top, band.bottom, overscan)
+  const printing = usePrinting()
+  const shown = rangeFor(offsets, band.top, band.bottom, overscan)
+  const start = printing ? 0 : shown.start
+  const end = printing ? keys.length : shown.end
   const total = offsets[offsets.length - 1] ?? 0
   return {
     attachList: setList,
     measureRow,
     start,
     end,
-    padStart: offsets[start] ?? 0,
-    padEnd: Math.max(0, total - (offsets[end] ?? total)),
+    padStart: printing ? 0 : (offsets[start] ?? 0),
+    padEnd: printing ? 0 : Math.max(0, total - (offsets[end] ?? total)),
   }
 }

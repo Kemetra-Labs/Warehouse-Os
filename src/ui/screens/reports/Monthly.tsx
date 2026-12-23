@@ -4,14 +4,32 @@ import { useData } from '../../../data/DataProvider'
 import { cairoToday } from '../../../domain/dates'
 import { formatDay } from '../../../domain/fieldInput'
 import { formatMoney } from '../../../domain/money'
-import { isMonth, monthlyReport, moved, previousMonth } from '../../../domain/reports'
+import {
+  isMonth,
+  monthlyReport,
+  moved,
+  previousMonth,
+  type MonthlyRow,
+} from '../../../domain/reports'
 import { Bdi } from '../../components/Bdi'
 import { downloadMonthly } from '../exportActions'
 import { ReportShell } from './ReportShell'
 import { signedOrDash, monthLabel, orDash } from './text'
 import { ItemName } from '../../components/ItemName'
 import { itemLabel } from '../../../domain/itemLabel'
+import { SortTh, useSort, type SortColumns } from './sort'
 import styles from './Reports.module.css'
+
+const SORTS: SortColumns<MonthlyRow> = {
+  name: (r) => r.item.nameAr,
+  opening: (r) => r.opening,
+  received: (r) => r.received,
+  issued: (r) => r.issued,
+  returned: (r) => r.returned,
+  closing: (r) => r.closing,
+  price: (r) => r.priceMinor,
+  value: (r) => r.valueMinor,
+}
 
 /** Every month from the first movement to this one, newest first. */
 function monthsSince(first: string, today: string): string[] {
@@ -39,6 +57,7 @@ export default function Monthly() {
     [stored.items, movements, month, today],
   )
   const rows = movedOnly ? report.rows.filter(moved) : report.rows
+  const { sorted, head } = useSort(SORTS)
   const running = report.until.slice(0, 7) === month && report.until === today
   const t = report.totals
   const set = (next: Record<string, string>): void =>
@@ -144,23 +163,37 @@ export default function Monthly() {
                 <th scope="col">م</th>
                 <th scope="col">ص</th>
                 <th scope="col">الكود</th>
-                <th scope="col" className={styles.nameCol}>
+                <SortTh className={styles.nameCol} {...head('name')}>
                   الصنف
-                </th>
+                </SortTh>
                 <th scope="col">الوحدة</th>
-                <th scope="col">أول المدة</th>
-                <th scope="col">الوارد</th>
-                <th scope="col">المنصرف</th>
-                <th scope="col">المرتجع</th>
+                <SortTh {...head('opening')} numbers>
+                  أول المدة
+                </SortTh>
+                <SortTh {...head('received')} numbers>
+                  الوارد
+                </SortTh>
+                <SortTh {...head('issued')} numbers>
+                  المنصرف
+                </SortTh>
+                <SortTh {...head('returned')} numbers>
+                  المرتجع
+                </SortTh>
                 <th scope="col">التسويات</th>
                 <th scope="col">إلغاء مستندات سابقة</th>
-                <th scope="col">آخر المدة</th>
-                <th scope="col">السعر</th>
-                <th scope="col">القيمة</th>
+                <SortTh {...head('closing')} numbers>
+                  آخر المدة
+                </SortTh>
+                <SortTh className={styles.money} {...head('price')} numbers>
+                  السعر
+                </SortTh>
+                <SortTh className={styles.money} {...head('value')} numbers>
+                  القيمة
+                </SortTh>
               </tr>
             </thead>
             <tbody>
-              {rows.map((r, i) => (
+              {sorted(rows).map((r, i) => (
                 <tr key={r.item.code}>
                   <td>{i + 1}</td>
                   <td>{r.item.page}</td>
@@ -184,10 +217,10 @@ export default function Monthly() {
                   <td className={styles.strong}>
                     <Bdi>{r.closing}</Bdi>
                   </td>
-                  <td>
+                  <td className={styles.money}>
                     <Bdi>{formatMoney(r.priceMinor)}</Bdi>
                   </td>
-                  <td>
+                  <td className={styles.money}>
                     <Bdi>{formatMoney(r.valueMinor)}</Bdi>
                   </td>
                 </tr>
@@ -214,7 +247,7 @@ export default function Monthly() {
                   <Bdi>{t.closing}</Bdi>
                 </td>
                 <td />
-                <td>
+                <td className={styles.money}>
                   <Bdi>{formatMoney(t.valueMinor)}</Bdi>
                 </td>
               </tr>

@@ -21,6 +21,7 @@ import { Bdi } from '../../components/Bdi'
 import { SizeText } from '../../components/SizeText'
 import { HowCounted } from './HowCounted'
 import { ReportShell } from './ReportShell'
+import { SortTh, useSort, type SortColumns } from './sort'
 import styles from './Reports.module.css'
 import { usePeriod } from './usePeriod'
 
@@ -58,6 +59,15 @@ interface Row extends Delivered {
   readonly detail: ReactNode
 }
 
+const SORTS: SortColumns<Row> = {
+  invoiced: (r) => r.invoiced,
+  counted: (r) => r.counted,
+  short: (r) => r.short,
+  over: (r) => r.over,
+  value: (r) => r.invoicedMinor,
+  shortValue: (r) => r.shortMinor,
+}
+
 /** The companies, or the receipts of one: cards on the phone, a table on the desk and on paper. */
 function Rows(props: {
   readonly label: string
@@ -67,6 +77,7 @@ function Rows(props: {
   readonly total: Delivered
 }) {
   const { label, titleHead, detailHead, rows, total } = props
+  const { sorted, head } = useSort(SORTS)
   return (
     <>
       <ul className={styles.cards} aria-label={label}>
@@ -101,16 +112,28 @@ function Rows(props: {
               {titleHead}
             </th>
             <th scope="col">{detailHead}</th>
-            <th scope="col">في الفاتورة</th>
-            <th scope="col">اتعدّ</th>
-            <th scope="col">ناقص</th>
-            <th scope="col">زيادة</th>
-            <th scope="col">قيمة الفاتورة</th>
-            <th scope="col">قيمة الناقص (ج)</th>
+            <SortTh {...head('invoiced')} numbers>
+              في الفاتورة
+            </SortTh>
+            <SortTh {...head('counted')} numbers>
+              اتعدّ
+            </SortTh>
+            <SortTh {...head('short')} numbers>
+              ناقص
+            </SortTh>
+            <SortTh {...head('over')} numbers>
+              زيادة
+            </SortTh>
+            <SortTh className={styles.money} {...head('value')} numbers>
+              قيمة الفاتورة
+            </SortTh>
+            <SortTh className={styles.money} {...head('shortValue')} numbers>
+              قيمة الناقص (ج)
+            </SortTh>
           </tr>
         </thead>
         <tbody>
-          {rows.map((r, i) => (
+          {sorted(rows).map((r, i) => (
             <tr key={r.key}>
               <td>{i + 1}</td>
               <td className={styles.nameCol}>{r.title}</td>
@@ -119,8 +142,8 @@ function Rows(props: {
               <td>{r.counted}</td>
               <td className={styles.strong}>{r.short}</td>
               <td>{r.over}</td>
-              <td>{formatMoney(r.invoicedMinor)}</td>
-              <td className={styles.strong}>{formatMoney(r.shortMinor)}</td>
+              <td className={styles.money}>{formatMoney(r.invoicedMinor)}</td>
+              <td className={`${styles.strong} ${styles.money}`}>{formatMoney(r.shortMinor)}</td>
             </tr>
           ))}
         </tbody>
@@ -133,8 +156,8 @@ function Rows(props: {
             <td>{total.counted}</td>
             <td>{total.short}</td>
             <td>{total.over}</td>
-            <td>{formatMoney(total.invoicedMinor)}</td>
-            <td>{formatMoney(total.shortMinor)}</td>
+            <td className={styles.money}>{formatMoney(total.invoicedMinor)}</td>
+            <td className={styles.money}>{formatMoney(total.shortMinor)}</td>
           </tr>
         </tfoot>
       </table>

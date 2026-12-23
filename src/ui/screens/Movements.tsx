@@ -1,7 +1,9 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { useData, type DataStatus } from '../../data/DataProvider'
+import { HOSPITAL_NAME, STORE_NAME } from '../../app/nav'
 import { cairoToday, toMillis } from '../../domain/dates'
+import { formatDay } from '../../domain/fieldInput'
 import { formatMoney } from '../../domain/money'
 import {
   buildMovementViews,
@@ -19,6 +21,7 @@ import { DocumentTabs } from './DocumentTabs'
 import styles from './Movements.module.css'
 import { Filters } from './movements/Filters'
 import { MovementCard, MovementTableRow } from './movements/rows'
+import { usePrinting } from './movements/usePrinting'
 import { useWide } from './movements/useWide'
 import { useWindowedRows } from './movements/windowing'
 import { usePageBar } from '../components/PageBar'
@@ -212,7 +215,11 @@ export function MovementsView({
       className={styles.screen}
       aria-labelledby="movements-title"
       data-wide={wide || undefined}
+      data-report
     >
+      <p className={styles.paperStore}>
+        {STORE_NAME} · {HOSPITAL_NAME} · طُبع بتاريخ {formatDay(today)}
+      </p>
       <header className={styles.head}>
         <h1 data-page-title id="movements-title" className={styles.title}>
           حركات الأصناف
@@ -254,6 +261,8 @@ export function Movements() {
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   const wide = useWide()
+  // A sheet of paper is narrower than the laptop, but it takes the table all the same.
+  const printing = usePrinting()
   const query = useMemo(() => queryFromParams(params), [params])
   const views = useMemo(
     () =>
@@ -269,7 +278,7 @@ export function Movements() {
       onQueryChange={(next) => setParams(paramsFromQuery(next), { replace: true })}
       onOpen={(link) => void navigate(link)}
       today={today}
-      wide={wide}
+      wide={wide || printing}
     />
   )
 }

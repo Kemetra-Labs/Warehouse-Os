@@ -12,6 +12,7 @@ import { ItemName } from '../../components/ItemName'
 import { SizeText } from '../../components/SizeText'
 import { HowCounted } from './HowCounted'
 import { ReportShell } from './ReportShell'
+import { SortTh, useSort, type SortColumns } from './sort'
 import styles from './Reports.module.css'
 import { usePeriod } from './usePeriod'
 
@@ -29,6 +30,14 @@ function Substitutes({ row }: { readonly row: ShortageRow }) {
   ))
 }
 
+const SORTS: SortColumns<ShortageRow> = {
+  name: (r) => r.item.nameAr,
+  batches: (r) => r.batches,
+  substituted: (r) => r.substituted,
+  difference: (r) => r.differenceMinor,
+  balance: (r) => r.balance,
+}
+
 /** كشف العجز والبدائل: the paper behind a supply request. */
 export default function Shortages() {
   const { movements, issueBatches } = useData()
@@ -39,6 +48,7 @@ export default function Shortages() {
     () => shortages({ rows: stock, movements, issueBatches, from, to }),
     [stock, movements, issueBatches, from, to],
   )
+  const { sorted, head } = useSort(SORTS)
   const pieces = rows.reduce((n, r) => n + r.substituted, 0)
   const difference = rows.reduce((n, r) => n + r.differenceMinor, 0)
 
@@ -114,20 +124,28 @@ export default function Shortages() {
                 <th scope="col">م</th>
                 <th scope="col">ص</th>
                 <th scope="col">الكود</th>
-                <th scope="col" className={styles.nameCol}>
+                <SortTh className={styles.nameCol} {...head('name')}>
                   الصنف اللي نقص
-                </th>
+                </SortTh>
                 <th scope="col">المقاس</th>
-                <th scope="col">عدد الدفعات</th>
-                <th scope="col">قطع اتصرف بدالها</th>
+                <SortTh {...head('batches')} numbers>
+                  عدد الدفعات
+                </SortTh>
+                <SortTh {...head('substituted')} numbers>
+                  قطع اتصرف بدالها
+                </SortTh>
                 <th scope="col">البدائل</th>
-                <th scope="col">فرق السعر</th>
+                <SortTh className={styles.money} {...head('difference')} numbers>
+                  فرق السعر
+                </SortTh>
                 <th scope="col">صرف بسبب نقص</th>
-                <th scope="col">الرصيد دلوقتي</th>
+                <SortTh {...head('balance')} numbers>
+                  الرصيد دلوقتي
+                </SortTh>
               </tr>
             </thead>
             <tbody>
-              {rows.map((r, i) => (
+              {sorted(rows).map((r, i) => (
                 <tr key={r.item.code}>
                   <td>{i + 1}</td>
                   <td>{r.item.page}</td>
@@ -145,7 +163,7 @@ export default function Shortages() {
                   <td>
                     <Substitutes row={r} />
                   </td>
-                  <td>
+                  <td className={styles.money}>
                     <Bdi>{signed(r.differenceMinor)}</Bdi>
                   </td>
                   <td>{r.belowZero > 0 ? `${times(r.belowZero)}: ${r.reasons.join('، ')}` : ''}</td>
@@ -162,7 +180,7 @@ export default function Shortages() {
                 </th>
                 <td>{pieces}</td>
                 <td />
-                <td>
+                <td className={styles.money}>
                   <Bdi>{signed(difference)}</Bdi>
                 </td>
                 <td />

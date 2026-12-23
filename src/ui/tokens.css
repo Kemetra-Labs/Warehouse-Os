@@ -215,6 +215,26 @@
     --column: 100%;
     --bar-inset: 0px;
   }
+
+  /* The end of a printed table and its signatures, kept on one page (useKeptTail). */
+  [data-moved] {
+    display: none !important;
+  }
+
+  tbody[data-closing] {
+    break-inside: avoid;
+  }
+
+  tbody[data-closing] tr {
+    break-inside: auto;
+  }
+
+  tbody[data-closing] td[data-tail-cell] {
+    border: 0;
+    padding: 0;
+    text-align: start;
+    white-space: normal;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

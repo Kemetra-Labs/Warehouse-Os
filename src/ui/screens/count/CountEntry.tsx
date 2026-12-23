@@ -168,7 +168,8 @@ export function CountEntry(props: CountEntryProps) {
         </div>
       ) : null}
       <p className={styles.sr} role="status">
-        {read ? `${read.nameAr}: ${counts.get(read.code) ?? 0}` : ''}
+        {/* A cleared count says nothing: 0 is only for a 0 that was typed. */}
+        {read && counts.has(read.code) ? `${read.nameAr}: ${counts.get(read.code)}` : ''}
       </p>
       {read ? (
         <div ref={card} key={read.code} className={styles.last} data-testid="last-read">

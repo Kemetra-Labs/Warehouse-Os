@@ -66,6 +66,7 @@ describe('the printed permit', () => {
     ])
     expect(rows[2]?.[7]).toContain(items[0]?.nameAr)
     expect(rows.slice(3)).toEqual([
+      ['عدد القطع', '7', ''],
       ['قيمة المطلوب', '652.00'],
       ['قيمة المصروف', '576.50'],
       ['الفرق', '-75.50'],

@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { STORE_NAME } from '../../app/nav'
 import type { MovementDoc } from '../../data/deriveLedger'
 import { cairoToday } from '../../domain/dates'
@@ -22,11 +22,14 @@ import {
 import { Bdi } from '../components/Bdi'
 import { Button, type ButtonProps } from '../components/Button'
 import styles from './PermitPaper.module.css'
+import { useKeptTail } from './useKeptTail'
 
 type ItemInfo = Pick<Item, 'code' | 'nameAr' | 'size' | 'page'>
 
 interface PaperProps {
   readonly title: string
+  /** Names the document at the head of every page after the first. */
+  readonly running: string
   readonly cancelled: boolean
   readonly wide?: boolean
   /** The lines above the table: who, when, which numbers. */
@@ -40,20 +43,45 @@ interface PaperProps {
  * An official document as the browser prints it: the same heading, columns, totals and signatures
  * as its Excel file. It is never shown on screen; printing shows it in place of the screen.
  */
-function Paper({ title, cancelled, wide, info, columns, signatures, children }: PaperProps) {
+/** A CSS string: nothing typed into a name can end it early. */
+const cssString = (text: string): string => `"${text.replace(/["\\\n\r]/g, ' ')}"`
+
+/**
+ * The second page on says which document it belongs to. It is written in the page's margin, so a
+ * permit of one page looks as it did.
+ */
+function runningHead(page: string, text: string): string {
+  return (
+    `@page ${page} { @top-center { content: ${cssString(text)}; font-size: 12px; } }` +
+    `@page ${page}:first { @top-center { content: none; } }`
+  )
+}
+
+function Paper(props: PaperProps) {
+  const { title, running, cancelled, wide, info, columns, signatures, children } = props
+  const heading = cancelled ? `ملغي — ${title}` : title
+  const paper = useRef<HTMLDivElement>(null)
+  useKeptTail(paper)
   return (
     <div
+      ref={paper}
       className={`${styles.paper} ${wide ? styles.wide : styles.tall}`}
       data-report
       data-testid="permit-paper"
       aria-hidden="true"
     >
+      <style>
+        {runningHead(
+          wide ? 'permit-wide' : 'permit-tall',
+          cancelled ? `ملغي — ${running}` : running,
+        )}
+      </style>
       <div className={styles.official}>
         {[...HEADER_LINES, STORE_NAME].map((line) => (
           <p key={line}>{line}</p>
         ))}
       </div>
-      <p className={styles.title}>{cancelled ? `ملغي — ${title}` : title}</p>
+      <p className={styles.title}>{heading}</p>
       <div className={styles.info}>
         {info.map((line) => (
           <p key={line}>{line}</p>
@@ -71,7 +99,7 @@ function Paper({ title, cancelled, wide, info, columns, signatures, children }: 
         </thead>
         {children}
       </table>
-      <div className={styles.signatures}>
+      <div className={styles.signatures} data-tail>
         {signatures.map((s) => (
           <p key={s}>
             <b>{s}</b>
@@ -81,7 +109,9 @@ function Paper({ title, cancelled, wide, info, columns, signatures, children }: 
           </p>
         ))}
       </div>
-      <p className={styles.stamp}>طُبع بتاريخ {formatDay(cairoToday())}</p>
+      <p className={styles.stamp} data-tail>
+        طُبع بتاريخ {formatDay(cairoToday())}
+      </p>
     </div>
   )
 }
@@ -106,9 +136,11 @@ export function IssuePaper({ batch, items, movements }: IssuePaperProps) {
     return item ? itemLabel(item) : code
   }
   const totals = postedTotals(batch)
+  const pieces = batch.issued.reduce((n, l) => n + l.qty, 0)
   return (
     <Paper
       title={`إذن صرف — دفعة ${batch.number}`}
+      running={`إذن صرف — دفعة ${batch.number} · ${batch.rep}`}
       cancelled={batch.status === 'cancelled'}
       info={[
         `المندوب: ${batch.rep}`,
@@ -140,7 +172,14 @@ export function IssuePaper({ batch, items, movements }: IssuePaperProps) {
           )
         })}
       </tbody>
-      <tbody className={styles.totals}>
+      <tbody className={styles.totals} data-totals>
+        <tr>
+          <th colSpan={4} scope="row">
+            عدد القطع
+          </th>
+          <td>{pieces}</td>
+          <td colSpan={3} />
+        </tr>
         {[
           ['قيمة المطلوب', totals.requestedMinor] as const,
           ['قيمة المصروف', totals.issuedMinor] as const,
@@ -173,6 +212,7 @@ export function ReceiptPaper({ receipt, items }: ReceiptPaperProps) {
     <Paper
       wide
       title="إذن استلام"
+      running={`إذن استلام رقم ${ltr(receipt.deliveryNo)} · ${receipt.supplier}`}
       cancelled={receipt.status === 'cancelled'}
       info={[
         `الشركة: ${receipt.supplier}`,
@@ -210,7 +250,7 @@ export function ReceiptPaper({ receipt, items }: ReceiptPaperProps) {
           )
         })}
       </tbody>
-      <tbody className={styles.totals}>
+      <tbody className={styles.totals} data-totals>
         <tr>
           <th colSpan={7} scope="row">
             الإجمالي
@@ -251,6 +291,7 @@ export function ReturnPaper({
     <Paper
       wide
       title={`إذن مرتجع للشركة رقم ${permit.number}`}
+      running={`إذن مرتجع للشركة رقم ${permit.number} · ${permit.supplier}`}
       cancelled={permit.cancelled}
       info={[
         `الشركة: ${permit.supplier}`,
@@ -284,7 +325,7 @@ export function ReturnPaper({
           )
         })}
       </tbody>
-      <tbody className={styles.totals}>
+      <tbody className={styles.totals} data-totals>
         <tr>
           <th colSpan={6} scope="row">
             الإجمالي
@@ -322,6 +363,7 @@ export function LoanPaper({
     <Paper
       wide
       title={`${LOAN_TITLES[loan.side][itself ? 'loan' : 'back']} رقم ${permit.number}`}
+      running={`${LOAN_TITLES[loan.side][itself ? 'loan' : 'back']} رقم ${permit.number} · ${loan.hospital}`}
       cancelled={permit.cancelled}
       info={[
         `المستشفى: ${loan.hospital}`,
@@ -357,7 +399,7 @@ export function LoanPaper({
           )
         })}
       </tbody>
-      <tbody className={styles.totals}>
+      <tbody className={styles.totals} data-totals>
         <tr>
           <th colSpan={6} scope="row">
             الإجمالي

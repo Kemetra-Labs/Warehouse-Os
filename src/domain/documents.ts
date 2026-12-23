@@ -1,6 +1,7 @@
 import { scopeLabel } from './count'
 import { toMillis } from './dates'
-import { plainWord, searchHay, searchWords } from './search'
+import { normalizeDigits, plainWord, searchHay, searchWords } from './search'
+import type { SupplierReturn } from './supplierReturn'
 
 interface DocBase {
   readonly id: string
@@ -30,14 +31,14 @@ export interface CountLike extends DocBase {
   readonly lines: readonly unknown[]
 }
 
-export type DocumentKind = 'receipt' | 'issue' | 'count'
+export type DocumentKind = 'receipt' | 'issue' | 'count' | 'return'
 
 export interface StoreDocument {
   readonly key: string
   readonly kind: DocumentKind
   readonly status: DocBase['status']
   readonly title: string
-  /** Its own number: the delivery permit or the issue batch; a count has none. */
+  /** Its own number: the delivery permit, issue batch or return permit; a count has none. */
   readonly ref: string
   /** The company, the representative, or what was counted. */
   readonly party: string
@@ -60,6 +61,7 @@ export function allDocuments(
   receipts: readonly ReceiptLike[],
   batches: readonly BatchLike[],
   counts: readonly CountLike[] = [],
+  returns: readonly SupplierReturn[] = [],
 ): StoreDocument[] {
   const common = (d: DocBase) => ({
     status: d.status,
@@ -103,7 +105,27 @@ export function allDocuments(
     items: c.lines.length,
     link: `/count/${encodeURIComponent(c.id)}`,
   }))
-  return [...fromReceipts, ...fromBatches, ...fromCounts].sort((a, b) => b.postedMs - a.postedMs)
+  // A return is never a draft: it is written when it is saved.
+  const fromReturns = returns.map((r): StoreDocument => ({
+    ...common({
+      id: r.id,
+      status: r.cancelled ? 'cancelled' : 'posted',
+      businessDate: r.day,
+      postedAt: r.postedAt,
+    }),
+    key: `s-${r.id}`,
+    kind: 'return',
+    title: `مرتجع للشركة · إذن ${r.number}`,
+    ref: `إذن ${r.number}`,
+    party: r.supplier || 'من غير شركة',
+    numbers: [],
+    otherNumbers: [],
+    items: r.lines.length,
+    link: `/company-return/${encodeURIComponent(r.id)}`,
+  }))
+  return [...fromReceipts, ...fromBatches, ...fromCounts, ...fromReturns].sort(
+    (a, b) => b.postedMs - a.postedMs,
+  )
 }
 
 /** The posted and cancelled documents, last posted first. */
@@ -113,7 +135,41 @@ export const postedDocuments = (
   counts: readonly CountLike[] = [],
 ): StoreDocument[] => allDocuments(receipts, batches, counts).filter((d) => d.status !== 'draft')
 
-/** Of one kind (null is all), with every typed word in its title, party or numbers. */
+const MONTHS = [
+  'يناير',
+  'فبراير',
+  'مارس',
+  'ابريل',
+  'مايو',
+  'يونيو',
+  'يوليو',
+  'اغسطس',
+  'سبتمبر',
+  'اكتوبر',
+  'نوفمبر',
+  'ديسمبر',
+].map(searchHay)
+
+/**
+ * Whether a typed word names the day or the month of a `YYYY-MM-DD` date: `23/12`, `23/12/2026`,
+ * `12/2026` or the month's name. A bare number is never a date, so that looking for a permit's
+ * number does not bring up a whole month.
+ */
+function namesDay(word: string, date: string): boolean {
+  const [year = 0, month = 0, day = 0] = date.split('-').map(Number)
+  if (MONTHS[month - 1] === searchHay(word)) return true
+  const parts = /^(\d{1,4})[/-](\d{1,4})(?:[/-](\d{2}|\d{4}))?$/.exec(normalizeDigits(word))
+  if (parts === null) return false
+  const [, first = '', second = '', third] = parts
+  if (second.length === 4) {
+    return third === undefined && Number(first) === month && Number(second) === year
+  }
+  if (first.length > 2 || second.length > 2) return false
+  if (Number(first) !== day || Number(second) !== month) return false
+  return third === undefined || Number(third.length === 2 ? `20${third}` : third) === year
+}
+
+/** Of one kind (null is all), with every typed word in its title, party, numbers or date. */
 export function filterDocuments(
   documents: readonly StoreDocument[],
   kind: DocumentKind | null,
@@ -125,7 +181,7 @@ export function filterDocuments(
     const hay = searchHay([d.title, d.party, ...d.numbers, ...d.otherNumbers].join(' '))
     // As typed, or the way item search reads it: a company may be named "المسامير".
     return typed.every((w) => {
-      if (hay.includes(plainWord(w))) return true
+      if (hay.includes(plainWord(w)) || namesDay(w, d.businessDate)) return true
       const parts = searchWords(w)
       return parts.length > 0 && parts.every((p) => hay.includes(p))
     })

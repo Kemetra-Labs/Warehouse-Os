@@ -15,6 +15,7 @@ import { SizeText } from '../../components/SizeText'
 import { changeLabel, percentLabel } from '../priceLabels'
 import { HowCounted } from './HowCounted'
 import { ReportShell } from './ReportShell'
+import { SortTh, useSort, type SortColumns } from './sort'
 import styles from './Reports.module.css'
 
 const SPANS: readonly number[] = [3, 6, 12, 24]
@@ -22,6 +23,17 @@ const USUAL = 12
 const spanLabel = (n: number): string => (n <= 10 ? `${n} شهور` : `${n} شهر`)
 
 const from = (r: PriceChange): string => (r.how === 'manual' ? 'اتكتب بالإيد' : r.supplier)
+
+const SORTS: SortColumns<PriceChange> = {
+  name: (r) => r.item.nameAr,
+  before: (r) => r.before,
+  now: (r) => r.now,
+  difference: (r) => r.now - r.before,
+  percent: (r) => r.percent,
+  day: (r) => r.day,
+  company: (r) => from(r),
+  times: (r) => r.times,
+}
 
 /** كشف تغير الأسعار: what costs something else than it did, and who sold it. */
 export default function Prices() {
@@ -32,6 +44,7 @@ export default function Prices() {
   const months = SPANS.includes(asked) ? asked : USUAL
   const since = monthsBefore(today, months)
   const rows = priceChanges(stored.items, movements, since, pricesBeforeReceipts(receipts))
+  const { sorted, head } = useSort(SORTS)
   const dearer = rows.filter((r) => r.now > r.before).length
 
   return (
@@ -111,21 +124,33 @@ export default function Prices() {
                 <th scope="col">م</th>
                 <th scope="col">ص</th>
                 <th scope="col">الكود</th>
-                <th scope="col" className={styles.nameCol}>
+                <SortTh className={styles.nameCol} {...head('name')}>
                   الصنف
-                </th>
+                </SortTh>
                 <th scope="col">المقاس</th>
-                <th scope="col">السعر قبل</th>
-                <th scope="col">السعر دلوقتي</th>
-                <th scope="col">الفرق</th>
-                <th scope="col">النسبة</th>
-                <th scope="col">آخر تغيير</th>
-                <th scope="col">الشركة</th>
-                <th scope="col">مرات التغيير</th>
+                <SortTh className={styles.money} {...head('before')} numbers>
+                  السعر قبل
+                </SortTh>
+                <SortTh className={styles.money} {...head('now')} numbers>
+                  السعر دلوقتي
+                </SortTh>
+                <SortTh className={styles.money} {...head('difference')} numbers>
+                  الفرق
+                </SortTh>
+                <SortTh {...head('percent')} numbers>
+                  النسبة
+                </SortTh>
+                <SortTh {...head('day')} numbers>
+                  آخر تغيير
+                </SortTh>
+                <SortTh {...head('company')}>الشركة</SortTh>
+                <SortTh {...head('times')} numbers>
+                  مرات التغيير
+                </SortTh>
               </tr>
             </thead>
             <tbody>
-              {rows.map((r, i) => (
+              {sorted(rows).map((r, i) => (
                 <tr key={r.item.code}>
                   <td>{i + 1}</td>
                   <td>{r.item.page}</td>
@@ -139,13 +164,13 @@ export default function Prices() {
                   <td>
                     <SizeText size={r.item.size} />
                   </td>
-                  <td>
+                  <td className={styles.money}>
                     <Bdi>{formatMoney(r.before)}</Bdi>
                   </td>
-                  <td className={styles.strong}>
+                  <td className={`${styles.strong} ${styles.money}`}>
                     <Bdi>{formatMoney(r.now)}</Bdi>
                   </td>
-                  <td>{changeLabel(r.before, r.now, null)}</td>
+                  <td className={styles.money}>{changeLabel(r.before, r.now, null)}</td>
                   <td>{percentLabel(r.percent)}</td>
                   <td>{formatDay(r.day)}</td>
                   <td>{from(r)}</td>

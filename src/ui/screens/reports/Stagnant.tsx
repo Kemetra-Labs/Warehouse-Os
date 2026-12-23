@@ -15,6 +15,7 @@ import { ItemName } from '../../components/ItemName'
 import { SizeText } from '../../components/SizeText'
 import { HowCounted } from './HowCounted'
 import { ReportShell } from './ReportShell'
+import { SortTh, useSort, type SortColumns } from './sort'
 import styles from './Reports.module.css'
 
 const WAITS: readonly number[] = [3, 6, 12, 24]
@@ -28,6 +29,16 @@ const monthsLabel = (n: number): string =>
 const waited = (r: StagnantRow): string =>
   `${monthsLabel(r.months)}${r.atLeast ? ' على الأقل' : ''}`
 
+const SORTS: SortColumns<StagnantRow> = {
+  name: (r) => r.item.nameAr,
+  company: (r) => r.supplier,
+  received: (r) => r.lastReceived,
+  issued: (r) => r.lastIssued,
+  waited: (r) => r.months,
+  balance: (r) => r.balance,
+  value: (r) => r.valueMinor,
+}
+
 /** كشف الأصناف الراكدة: what to offer back, lend out, or stop ordering. */
 export default function Stagnant() {
   const { movements } = useData()
@@ -40,6 +51,7 @@ export default function Stagnant() {
   const usual = recorded < USUAL_WAIT ? FIRST_WAIT : USUAL_WAIT
   const atLeast = WAITS.includes(asked) ? asked : usual
   const rows = stagnantItems({ rows: stock, movements, today, atLeast })
+  const { sorted, head } = useSort(SORTS)
   const pieces = rows.reduce((n, r) => n + r.balance, 0)
   const value = rows.reduce((n, r) => n + r.valueMinor, 0)
 
@@ -137,20 +149,30 @@ export default function Stagnant() {
                 <th scope="col">م</th>
                 <th scope="col">ص</th>
                 <th scope="col">الكود</th>
-                <th scope="col" className={styles.nameCol}>
+                <SortTh className={styles.nameCol} {...head('name')}>
                   الصنف
-                </th>
+                </SortTh>
                 <th scope="col">المقاس</th>
-                <th scope="col">الشركة</th>
-                <th scope="col">آخر استلام</th>
-                <th scope="col">آخر صرف</th>
-                <th scope="col">واقف من</th>
-                <th scope="col">الرصيد</th>
-                <th scope="col">القيمة (ج)</th>
+                <SortTh {...head('company')}>الشركة</SortTh>
+                <SortTh {...head('received')} numbers>
+                  آخر استلام
+                </SortTh>
+                <SortTh {...head('issued')} numbers>
+                  آخر صرف
+                </SortTh>
+                <SortTh {...head('waited')} numbers>
+                  واقف من
+                </SortTh>
+                <SortTh {...head('balance')} numbers>
+                  الرصيد
+                </SortTh>
+                <SortTh className={styles.money} {...head('value')} numbers>
+                  القيمة (ج)
+                </SortTh>
               </tr>
             </thead>
             <tbody>
-              {rows.map((r, i) => (
+              {sorted(rows).map((r, i) => (
                 <tr key={r.item.code}>
                   <td>{i + 1}</td>
                   <td>{r.item.page}</td>
@@ -168,7 +190,7 @@ export default function Stagnant() {
                   <td>{r.lastIssued === null ? 'مفيش' : formatDay(r.lastIssued)}</td>
                   <td>{waited(r)}</td>
                   <td className={styles.strong}>{r.balance}</td>
-                  <td>
+                  <td className={styles.money}>
                     <Bdi>{formatMoney(r.valueMinor)}</Bdi>
                   </td>
                 </tr>
@@ -180,7 +202,7 @@ export default function Stagnant() {
                   الإجمالي
                 </th>
                 <td>{pieces}</td>
-                <td>
+                <td className={styles.money}>
                   <Bdi>{formatMoney(value)}</Bdi>
                 </td>
               </tr>

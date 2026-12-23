@@ -186,17 +186,21 @@ describe('issue print (إذن صرف)', () => {
 
   it('prints the stored totals: requested, issued and the difference', async () => {
     const sheet = await reload(await issuePrintFile(input))
-    // Three lines (rows 10-12), a blank row, then the three totals.
+    // Three lines (rows 10-12), a blank row, the pieces, then the three totals.
     expect([sheet.getRow(14).getCell(1).value, sheet.getRow(14).getCell(5).value]).toEqual([
+      'عدد القطع',
+      7,
+    ])
+    expect([sheet.getRow(15).getCell(1).value, sheet.getRow(15).getCell(5).value]).toEqual([
       'قيمة المطلوب',
       652,
     ])
-    expect([sheet.getRow(15).getCell(1).value, sheet.getRow(15).getCell(5).value]).toEqual([
+    expect([sheet.getRow(16).getCell(1).value, sheet.getRow(16).getCell(5).value]).toEqual([
       'قيمة المصروف',
       576.5,
     ])
-    expect(sheet.getRow(16).getCell(1).value).toBe('الفرق')
-    expect(sheet.getRow(16).getCell(5).value).toBe(-75.5)
+    expect(sheet.getRow(17).getCell(1).value).toBe('الفرق')
+    expect(sheet.getRow(17).getCell(5).value).toBe(-75.5)
   })
 
   it('ends with two signature boxes', async () => {
@@ -204,9 +208,9 @@ describe('issue print (إذن صرف)', () => {
     // A merged span reports its value from every cell, so look at distinct labels.
     const labels = new Set(allText(sheet).filter((t) => t === 'أمين المخزن' || t === 'المندوب'))
     expect([...labels]).toEqual(['أمين المخزن', 'المندوب'])
-    expect(sheet.getRow(18).getCell(8).value).toBe('المندوب')
-    expect(sheet.getRow(18).getCell(1).value).toBe('أمين المخزن')
-    expect(sheet.getRow(18).getCell(6).value).toBe('المندوب')
+    expect(sheet.getRow(19).getCell(8).value).toBe('المندوب')
+    expect(sheet.getRow(19).getCell(1).value).toBe('أمين المخزن')
+    expect(sheet.getRow(19).getCell(6).value).toBe('المندوب')
   })
 
   it('prints a red ملغي banner for a cancelled batch', async () => {

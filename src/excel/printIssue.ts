@@ -82,7 +82,7 @@ function addLines(
   return row
 }
 
-/** The stored totals: requested value, issued value, and the difference. */
+/** The pieces handed over, then the stored totals: requested value, issued value, difference. */
 function addTotals(sheet: ExcelJS.Worksheet, batch: PrintableBatch, startRow: number): number {
   const totals = postedTotals(batch)
   const rows: readonly (readonly [string, number])[] = [
@@ -90,15 +90,18 @@ function addTotals(sheet: ExcelJS.Worksheet, batch: PrintableBatch, startRow: nu
     ['قيمة المصروف', totals.issuedMinor],
     ['الفرق', totals.differenceMinor],
   ]
+  const pieces = batch.issued.reduce((n, l) => n + l.qty, 0)
+  putSpan(sheet, startRow, 1, 4, 'عدد القطع', { bold: true, box: true })
+  putCell(sheet, startRow, 5, pieces, { format: NUMBER })
   rows.forEach(([label, minor], i) => {
-    const row = startRow + i
+    const row = startRow + 1 + i
     putSpan(sheet, row, 1, 4, label, { bold: true, box: true })
     sheet.mergeCells(row, 5, row, 6)
     put(sheet, row, 5, fromMinor(minor), { bold: true, align: 'center' }).numFmt = MONEY_FORMAT
     sheet.getCell(row, 5).border = BOX
     sheet.getCell(row, 6).border = BOX
   })
-  return startRow + rows.length
+  return startRow + 1 + rows.length
 }
 
 /** إذن صرف (contracts/excel-exports.md §2). Throws `PrintError` if a line's movement is missing. */

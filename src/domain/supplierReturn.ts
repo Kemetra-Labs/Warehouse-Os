@@ -159,6 +159,8 @@ export interface SupplierReturn {
   readonly id: string
   readonly number: number
   readonly day: string
+  /** As its first line holds it: nothing until the server stamps it. */
+  readonly postedAt: unknown
   readonly supplier: string
   readonly reason: string
   readonly lines: readonly ReturnedLine[]
@@ -205,6 +207,7 @@ export function supplierReturns(movements: readonly MovementRow[]): SupplierRetu
         id,
         number: Number(first?.docNumber) || 0,
         day: first?.businessDate ?? '',
+        postedAt: first?.postedAt,
         supplier: first?.supplier?.trim() ?? '',
         reason: first?.reason ?? '',
         lines,

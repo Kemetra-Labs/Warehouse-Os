@@ -13,11 +13,21 @@
 @page permit-wide {
   size: A4 landscape;
   margin: 10mm;
+
+  @bottom-center {
+    content: 'صفحة ' counter(page) ' من ' counter(pages);
+    font-size: 12px;
+  }
 }
 
 @page permit-tall {
   size: A4 portrait;
   margin: 10mm;
+
+  @bottom-center {
+    content: 'صفحة ' counter(page) ' من ' counter(pages);
+    font-size: 12px;
+  }
 }
 
 @media print {

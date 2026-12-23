@@ -9,6 +9,7 @@ import {
   type StoreDocument,
 } from '../../domain/documents'
 import { formatDay } from '../../domain/fieldInput'
+import { supplierReturns } from '../../domain/supplierReturn'
 import { Bdi } from '../components/Bdi'
 import { Button } from '../components/Button'
 import styles from './Documents.module.css'
@@ -56,7 +57,7 @@ export interface DocumentsViewProps {
   readonly onText: (text: string) => void
 }
 
-/** Every receipt, issue batch and count, found by any number or name written on it. */
+/** Every receipt, issue batch, count and company return, found by what is written on it. */
 export function DocumentsView({ status, documents, kind, text, onText }: DocumentsViewProps) {
   usePageBar('المستندات')
   const wide = useWide()
@@ -79,7 +80,7 @@ export function DocumentsView({ status, documents, kind, text, onText }: Documen
   } else if (shown.length === 0) {
     body = (
       <p className={styles.empty} data-testid="documents-none">
-        مفيش مستند بالرقم أو الاسم ده. لو بتدوّر على صنف، شوف{' '}
+        مفيش مستند بالرقم أو الاسم أو التاريخ ده. لو بتدوّر على صنف، شوف{' '}
         <Link to="/movements">حركات الأصناف</Link>.
       </p>
     )
@@ -124,7 +125,7 @@ export function DocumentsView({ status, documents, kind, text, onText }: Documen
         autoComplete="off"
         enterKeyHint="search"
         aria-label="دوّر في المستندات"
-        placeholder="رقم الإذن أو المندوب أو الشركة"
+        placeholder="رقم، مندوب، شركة، أو شهر 12/2026"
         value={text}
         onChange={(e) => onText(e.target.value)}
       />
@@ -133,7 +134,7 @@ export function DocumentsView({ status, documents, kind, text, onText }: Documen
   )
 }
 
-const KINDS: ReadonlySet<string> = new Set<DocumentKind>(['receipt', 'issue', 'count'])
+const KINDS: ReadonlySet<string> = new Set<DocumentKind>(['receipt', 'issue', 'count', 'return'])
 
 /**
  * The screen (`/documents`). The kind lives in the address and the search in the history entry, so
@@ -141,14 +142,14 @@ const KINDS: ReadonlySet<string> = new Set<DocumentKind>(['receipt', 'issue', 'c
  * router applies an entry late, and a field drawn from it would drop fast typing.
  */
 export default function Documents() {
-  const { status, receipts, issueBatches, counts } = useData()
+  const { status, receipts, issueBatches, counts, movements } = useData()
   const [params, setParams] = useSearchParams()
   const { key, state } = useLocation()
   const search = state as DocumentSearch | null
   const arrivedBy = useNavigationType()
   const documents = useMemo(
-    () => allDocuments(receipts, issueBatches, counts),
-    [receipts, issueBatches, counts],
+    () => allDocuments(receipts, issueBatches, counts, supplierReturns(movements)),
+    [receipts, issueBatches, counts, movements],
   )
   const kind = params.get('kind') ?? ''
   const q = search?.q ?? ''
