@@ -188,7 +188,7 @@ export function receiptTotalMinor(
 }
 
 /** One form for a typed and a scanned number: Western digits, no spaces or direction marks. */
-function normalizeNo(value: string): string {
+export function normalizeNo(value: string): string {
   return normalizeDigits(value)
     .replace(/[\s\u200e\u200f]/g, '')
     .toLowerCase()

@@ -136,6 +136,37 @@ describe('planRestore', () => {
     expect(plan(null)).toMatchObject({ photosToWrite: 0, photosRefused: 3 })
   })
 
+  it('puts back what was on the way, only where orders are taken', () => {
+    const order = (itemCode: string) => ({
+      itemCode,
+      qty: 4,
+      orderedOn: '2026-10-01',
+      known: ['r1'],
+    })
+    const plan = (orderCodes: ReadonlySet<string> | null) =>
+      planRestore({
+        items: [item('SCR-01'), item('SCR-02')],
+        entries: [],
+        drafts: [],
+        orders: [order('SCR-01'), order('SCR-02'), order('GONE-01')],
+        settings: null,
+        existing: { ...NONE, orderCodes },
+        ctx,
+      })
+    const some = plan(new Set(['SCR-02']))
+    expect(some).toMatchObject({ ordersToWrite: 1, ordersRefused: 0 })
+    expect(some.batches.at(-1)).toEqual([
+      {
+        collection: 'orders',
+        id: 'SCR-01',
+        data: { itemCode: 'SCR-01', qty: 4, orderedOn: '2026-10-01', known: ['r1'] },
+        stamp: null,
+        movements: 0,
+      },
+    ])
+    expect(plan(null)).toMatchObject({ ordersToWrite: 0, ordersRefused: 3 })
+  })
+
   it('keeps when an entry was first posted, authored by the restorer, as the rules allow', () => {
     const plan = planRestore({
       items: [],

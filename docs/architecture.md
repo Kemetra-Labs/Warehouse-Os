@@ -8,6 +8,7 @@
 | `entries/{id}` | One immutable entry per posted document, its movements inside | Create-only |
 | `drafts/{id}` | Receipt and issue drafts | Editable until an entry with the same id exists |
 | `settings/app` | App settings | Schema-checked |
+| `orders/{code}` | What is on the way of an item | Schema-checked |
 | `photos/{code}` | An item's small photo (320 px) | Owner only, JPEG, size-limited |
 | `photoFiles/{code}` | Its large photo (1200 px) | The same |
 
@@ -59,7 +60,7 @@ comes back, pending entries are checked and sent again.
   document has its own column. Prices are those of the month's end. Movements posted after the month
   ended are counted on screen, since a printed copy would lack them.
 - **Reorder list.** Demand is what was asked for: a substitute's pieces count for the item that was
-  missing. Suggested = max(reorder point, monthly demand × cover) − balance.
+  missing. Suggested = max(reorder point, monthly demand × cover) − balance − on the way.
 - **Shortages and substitutes** (`src/domain/shortages.ts`). A posted batch is always covered, so a
   missing piece shows as a substitute in its place or an issue below zero with a written reason (two
   offline devices that share the last piece write none). The price difference uses the prices of
@@ -98,6 +99,26 @@ it counts the pieces twice. If the item moves after the shelf number is typed, i
 movement, `ret-{issue movement}-{returned so far}-{quantity}`, whose `source.id` is the batch. The
 same return from two offline devices is one document; two different ones are both kept, and the
 batch says when more came back than went out. Each goes in at the issue's price. Cancelling the batch reverses its returns too. A return lowers the item's demand.
+
+## Orders
+
+`src/domain/orders.ts`. What was asked of the suppliers is kept in `orders/{code}`, one per item: how
+many pieces, the day, and the receipts that were there already (`known`). It is no document and moves no stock.
+
+- **Nothing marks an order as arrived.** Every receipt dated on its day or later is taken off it, unless
+  it is in `known`; a cancelled receipt puts its pieces back. Names, not clocks: a device can write an
+  order or a receipt down offline and send it hours later. The corrected copy of a receipt counts only if the
+  first one did. It is told by its delivery number, so a copy with another number or none, or one posted
+  after an order that is younger than the cancel, is taken for a new delivery: correct the order then.
+- The last device to write an order wins, so one edited offline can replace a newer one.
+- An item has one order. Asking for more while some is on the way adds to it and keeps its day. Writing
+  it again keeps what arrived inside it, so a later cancel still works (`orderFor`).
+- An item that what is on the way covers leaves the reorder list. When less came and no more will, the
+  person corrects the order or drops it, and the item is asked for again.
+- Orders have a listener of their own (`useSideCollection`, shared with the photos): no screen waits
+  for them. Until they are known the list says so and records nothing. Deploy the rules first.
+- A backup holds them, and a restore writes them only for items that have none. An app older than orders
+  refuses a backup that has them.
 
 ## Item photos and categories
 

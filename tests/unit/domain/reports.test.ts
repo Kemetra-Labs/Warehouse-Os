@@ -190,6 +190,24 @@ describe('the reorder list', () => {
     ])
     expect(list[0]?.valueMinor).toBe(1100)
   })
+
+  it('takes off what is on the way, and leaves out an item it covers', () => {
+    const rows = [
+      row('SCR-01', 0, STATUS_LABELS.OUT),
+      row('SCR-02', 0, STATUS_LABELS.OUT),
+      row('SCR-03', 5, STATUS_LABELS.REORDER),
+    ]
+    const coming = new Map([
+      ['SCR-01', 2],
+      ['SCR-02', 5],
+    ])
+    expect(
+      reorderList(rows, [], 1, 3, coming).map((r) => [r.item.code, r.onTheWay, r.suggested]),
+    ).toEqual([
+      ['SCR-01', 2, 3],
+      ['SCR-03', 0, 0],
+    ])
+  })
 })
 
 describe('received batches and their expiry', () => {

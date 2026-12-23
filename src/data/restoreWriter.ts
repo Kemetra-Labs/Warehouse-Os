@@ -1,4 +1,5 @@
 import type { BackupDraft, BackupEntry, BackupItem, BackupSettings } from '../excel/readBackup'
+import type { Order } from '../domain/orders'
 import type { SmallPhoto } from '../domain/photos'
 import { chunk, MAX_BATCH_OPS, type ImportProgress, type PlannedOp } from './importWriter'
 
@@ -16,6 +17,9 @@ export interface RestorePlan {
   readonly photosToWrite: number
   /** Photos left out because the database's rules do not take them yet. */
   readonly photosRefused: number
+  readonly ordersToWrite: number
+  /** As with the photos. */
+  readonly ordersRefused: number
   readonly itemsSkipped: number
   readonly movementsSkipped: number
   /** Written before the documents; null when there is nothing to add. */
@@ -47,6 +51,7 @@ export interface RestoreData {
   readonly entries: readonly BackupEntry[]
   readonly drafts: readonly BackupDraft[]
   readonly photos?: readonly SmallPhoto[]
+  readonly orders?: readonly Order[]
   readonly settings: BackupSettings | null
 }
 
@@ -56,6 +61,8 @@ export interface Existing {
   readonly draftIds: ReadonlySet<string>
   /** Items that have a photo. Null when the database does not take photos (older rules). */
   readonly photoCodes?: ReadonlySet<string> | null
+  /** Items that have an order. Null as above. */
+  readonly orderCodes?: ReadonlySet<string> | null
   readonly settings: ExistingSettings
 }
 
@@ -151,6 +158,21 @@ function photoOps(photos: readonly SmallPhoto[], input: RestoreInput): PlannedOp
     }))
 }
 
+function orderOps(orders: readonly Order[], input: RestoreInput): PlannedOp[] {
+  const { orderCodes = new Set<string>() } = input.existing
+  if (orderCodes === null) return []
+  const codes = new Set([...input.existing.itemCodes, ...input.items.map((i) => i.code)])
+  return orders
+    .filter((o) => codes.has(o.itemCode) && !orderCodes.has(o.itemCode))
+    .map((order) => ({
+      collection: 'orders',
+      id: order.itemCode,
+      data: { ...order },
+      stamp: null,
+      movements: 0,
+    }))
+}
+
 /** Each draft write makes the rules look up its entry, and one batch may look up 20 at most. */
 const DRAFTS_PER_BATCH = 10
 /**
@@ -172,6 +194,7 @@ export function planRestore(input: RestoreInput): RestorePlan {
       return { collection: 'drafts', id, data, stamp: null, movements: 0 }
     })
   const photos = photoOps(input.photos ?? [], input)
+  const orders = orderOps(input.orders ?? [], input)
   const movementsToWrite = [...plain, ...cancels].reduce((sum, op) => sum + op.movements, 0)
   const movementsInBackup = entries.reduce((sum, e) => sum + e.movements.length, 0)
   return {
@@ -180,6 +203,7 @@ export function planRestore(input: RestoreInput): RestorePlan {
       ...chunk(plain, ENTRIES_PER_BATCH),
       ...chunk(cancels, ENTRIES_PER_BATCH),
       ...chunk(draftOps, DRAFTS_PER_BATCH),
+      ...chunk(orders, MAX_BATCH_OPS),
       ...chunk(photos, PHOTOS_PER_BATCH),
     ],
     itemsToWrite: itemOps.length,
@@ -187,6 +211,8 @@ export function planRestore(input: RestoreInput): RestorePlan {
     movementsToWrite,
     photosToWrite: photos.length,
     photosRefused: existing.photoCodes === null ? (input.photos ?? []).length : 0,
+    ordersToWrite: orders.length,
+    ordersRefused: existing.orderCodes === null ? (input.orders ?? []).length : 0,
     itemsSkipped: items.length - itemOps.length,
     movementsSkipped: movementsInBackup - movementsToWrite,
     settings: planSettings(input.settings, existing.settings),

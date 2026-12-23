@@ -146,6 +146,21 @@ describe('ItemCardView: master data, balance and status', () => {
     expect(host.textContent).toContain('70000409')
   })
 
+  it('says what was ordered of it and is not here yet', () => {
+    show()
+    expect(host.textContent).not.toContain('في الطريق')
+    render(
+      <ItemCardView
+        row={ROW}
+        batches={[]}
+        history={[]}
+        today="2026-10-12"
+        coming={{ itemCode: 'SCR-01', ordered: 9, arrived: 2, left: 7, orderedOn: '2026-10-01' }}
+      />,
+    )
+    expect(host.textContent).toContain('في الطريق 7، اتطلب يوم 01/10/2026')
+  })
+
   it('says a manual reorder point is manual, and a negative balance is a pending settlement', () => {
     show({
       item: { ...ROW.item, reorderManual: 9 },
