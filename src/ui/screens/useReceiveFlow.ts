@@ -57,6 +57,8 @@ export interface ReceiveFlow {
   readonly resolving: ResolveTarget | null
   onCode(code: ScanCode): ScanFeedback
   onSearch(cls: SearchClass): SearchFeedback
+  /** What is in the search field now, on every keystroke. */
+  onSearchText(text: string): void
   patchPending(patch: Partial<ReceiptLine>): void
   /** The counted field now holds a whole number (true) or text that is not one (false). */
   setCountedValid(valid: boolean): void
@@ -220,6 +222,8 @@ export function useReceiveFlow(input: ReceiveFlowInput): ReceiveFlow {
       return got === 'choose' ? 'known' : got
     },
     onSearch: (cls) => applyOutcome(interpretClass(items, cls, 'typed')),
+    // Typing the next search ends what was said about the last one; an emptied field says nothing.
+    onSearchText: (text) => (text === '' ? undefined : setNotice(null)),
     patchPending: (patch) => setPending((p) => (p ? { ...p, ...patch } : p)),
     setCountedValid,
     setInvoicedValid,

@@ -1,4 +1,5 @@
 import { parseQtyInput } from '../../../domain/fieldInput'
+import { replaceOnType } from '../../components/replaceOnType'
 import styles from './Count.module.css'
 
 export interface CountFieldProps {
@@ -20,7 +21,6 @@ function focusNext(from: HTMLInputElement): void {
   const next = fields[fields.indexOf(from) + 1]
   if (!next) return from.blur()
   next.focus()
-  next.select()
 }
 
 /** The count of one item. */
@@ -37,6 +37,7 @@ export function CountField({ name, value, invalid, onCommit, onInvalid }: CountF
       aria-invalid={invalid !== null}
       placeholder="؟"
       value={invalid ?? textOf(value)}
+      onFocus={replaceOnType}
       onChange={(e) => {
         const text = e.target.value
         const qty = text.trim() === '' ? null : parseQtyInput(text)

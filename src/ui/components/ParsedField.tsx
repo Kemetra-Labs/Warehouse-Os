@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { useReportValidity } from './FieldValidity'
 import styles from './ParsedField.module.css'
+import { replaceOnType } from './replaceOnType'
 
 export type Parsed<T> = { readonly ok: true; readonly value: T } | { readonly ok: false }
 
@@ -18,6 +19,10 @@ export interface ParsedFieldProps<T> {
   readonly changed?: boolean
   readonly hint?: ReactNode
   readonly placeholder?: string
+  /** A number that is typed over, not added to (a quantity, a price). */
+  readonly replaces?: boolean
+  /** Leaving the field shows the value as it was understood: `032031` as `03/2031`. */
+  readonly tidies?: boolean
   /** The id of a `<datalist>` that suggests values. */
   readonly list?: string
 }
@@ -37,6 +42,8 @@ export function ParsedField<T>({
   changed = false,
   hint,
   placeholder,
+  replaces = false,
+  tidies = false,
   list,
 }: ParsedFieldProps<T>) {
   const [text, setText] = useState(() => format(value))
@@ -58,6 +65,11 @@ export function ParsedField<T>({
     }
   }
 
+  const showAsUnderstood = (): void => {
+    const parsed = parse(text)
+    if (parsed.ok) setText(format(parsed.value))
+  }
+
   return (
     <label
       className={`${styles.field} ${changed ? styles.changed : ''}`}
@@ -74,7 +86,9 @@ export function ParsedField<T>({
         placeholder={placeholder}
         list={list}
         aria-invalid={invalid}
+        onFocus={replaces ? replaceOnType : undefined}
         onChange={(e) => onInput(e.target.value)}
+        onBlur={tidies ? showAsUnderstood : undefined}
       />
       {hint ? <small className={styles.hint}>{hint}</small> : null}
     </label>

@@ -78,7 +78,7 @@ function nameOf(m: MovementRow): DocumentInfo {
   if (m.source.kind === 'count') return { ...info, label: 'جرد' }
   if (m.source.kind !== 'manual' || m.source.id !== null) return info
   const qty = m.type === MOVEMENT_TYPES.ADJUST && m.qty > 0 ? `+${m.qty}` : String(m.qty)
-  const what = `${ltr(m.itemCode)} ${ltr(qty)}`
+  const what = `صنف ${ltr(m.itemCode)}، الكمية ${ltr(qty)}`
   return { ...info, label: [info.label, what].filter((t) => t !== '').join(' · ') }
 }
 

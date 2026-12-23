@@ -164,8 +164,8 @@ describe('daySheet', () => {
     const plain = (docs: readonly { label: string }[]) =>
       labels(docs).map((l) => l.replaceAll('\u200e', ''))
     expect(plain(sheetOf([broken('a', 'SCR-01', -2), broken('b', 'SCR-02', 3)]).late)).toEqual([
-      'كسر · SCR-01 -2',
-      'كسر · SCR-02 +3',
+      'كسر · صنف SCR-01، الكمية -2',
+      'كسر · صنف SCR-02، الكمية +3',
     ])
     const back = (d: number) =>
       on(d, {
@@ -182,7 +182,7 @@ describe('daySheet', () => {
 
   it('names a settlement with no words of its own by its item alone', () => {
     const bare = on(12, { itemCode: 'SCR-02', qty: 4, postedAt: noon(13) })
-    expect(sheetOf([bare]).late[0]?.label.replaceAll('\u200e', '')).toBe('SCR-02 4')
+    expect(sheetOf([bare]).late[0]?.label.replaceAll('\u200e', '')).toBe('صنف SCR-02، الكمية 4')
   })
 
   it('keeps the order of posting, and says what an item went out in place of', () => {

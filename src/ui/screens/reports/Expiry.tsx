@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import { Link } from 'react-router'
 import { useData } from '../../../data/DataProvider'
 import { useLedger } from '../../../data/useLedger'
+import { countOf } from '../../../domain/arabicCount'
 import { cairoToday } from '../../../domain/dates'
 import { formatDay, formatExpiry } from '../../../domain/fieldInput'
 import {
@@ -14,6 +15,7 @@ import {
 import { Bdi } from '../../components/Bdi'
 import { ReportShell } from './ReportShell'
 import { ItemName } from '../../components/ItemName'
+import { SizeText } from '../../components/SizeText'
 import styles from './Reports.module.css'
 
 const GROUPS: readonly { readonly level: ExpiryLevel; readonly title: string }[] = [
@@ -81,7 +83,7 @@ function ExpiryTable({ alerts }: { readonly alerts: readonly ExpiryAlert[] }) {
                   <Link to={`/items/${a.itemCode}`}>{a.item.nameAr}</Link>
                 </td>
                 <td>
-                  <Bdi>{a.item.size}</Bdi>
+                  <SizeText size={a.item.size} />
                 </td>
                 <td className={styles.breaks}>
                   <Bdi>{a.batchNo ?? '—'}</Bdi>
@@ -151,7 +153,8 @@ export default function Expiry() {
                                   · تشغيلة <Bdi>{a.batchNo}</Bdi>
                                 </>
                               )}{' '}
-                              · اتستلم {a.received} يوم {formatDay(a.lastReceived)}
+                              · اتستلم {countOf(a.received, 'piece')} بتاريخ{' '}
+                              {formatDay(a.lastReceived)}
                             </small>
                           </span>
                           <span className={styles.ask}>

@@ -9,6 +9,14 @@ import {
 } from '../../../src/domain/fieldInput'
 
 describe('parseExpiryInput', () => {
+  it('reads a month and a year typed with no slash, and no other six digits', () => {
+    expect(parseExpiryInput('032031')).toEqual({ kind: 'ok', value: '2031-03' })
+    expect(parseExpiryInput('٠٣٢٠٣١')).toEqual({ kind: 'ok', value: '2031-03' })
+    for (const text of ['132031', '203103', '310315', '0331', '03203']) {
+      expect(parseExpiryInput(text), text).toEqual({ kind: 'bad' })
+    }
+  })
+
   it('reads month/year as YYYY-MM', () => {
     expect(parseExpiryInput('03/2031')).toEqual({ kind: 'ok', value: '2031-03' })
     expect(parseExpiryInput('3-2031')).toEqual({ kind: 'ok', value: '2031-03' })

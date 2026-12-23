@@ -25,6 +25,7 @@ import {
 } from './adjustForm'
 import { NegativeCause, type Cause } from './NegativeCause'
 import { usePageBar } from '../components/PageBar'
+import { replaceOnType } from '../components/replaceOnType'
 
 const RETURN_PRESETS = ['رجع من المندوب', 'مرتجع من المستشفى'] as const
 const ADJUST_PRESETS = ['جرد', 'تالف', 'فرق عدّ'] as const
@@ -98,6 +99,7 @@ function Fields({ form, today, returnOnly, onChange }: FieldsProps) {
           dir="ltr"
           autoComplete="off"
           value={form.qtyText}
+          onFocus={replaceOnType}
           onChange={(e) => onChange({ qtyText: e.target.value })}
         />
       </label>
@@ -146,6 +148,7 @@ function ShelfFields(props: {
           dir="ltr"
           autoComplete="off"
           value={count.shelfText}
+          onFocus={replaceOnType}
           onChange={(e) => onChange({ shelfText: e.target.value })}
         />
       </label>

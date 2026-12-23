@@ -9,6 +9,7 @@ import type { Item } from '../../../domain/types'
 import { BottomSheet } from '../../components/BottomSheet'
 import { Button } from '../../components/Button'
 import { ItemName } from '../../components/ItemName'
+import { replaceOnType } from '../../components/replaceOnType'
 import styles from './OrderSheets.module.css'
 
 /** A quantity that can be on order; null for anything else. */
@@ -48,6 +49,7 @@ function QtyInput(props: {
       aria-label={props.label}
       aria-invalid={props.invalid}
       value={props.value}
+      onFocus={replaceOnType}
       onChange={(e) => props.onChange(e.target.value)}
     />
   )

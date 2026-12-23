@@ -313,6 +313,7 @@ export function Receive(props: ReceiveProps) {
             <SearchBox
               clearOnSubmit
               inputRef={search}
+              onTextChange={flow.onSearchText}
               onResolve={(cls) => {
                 const got = flow.onSearch(cls)
                 // A handheld reader types a barcode and Enter: the next one must not land in a count.

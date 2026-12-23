@@ -11,6 +11,7 @@ import {
 } from '../../../domain/prices'
 import { Bdi } from '../../components/Bdi'
 import { ItemName } from '../../components/ItemName'
+import { SizeText } from '../../components/SizeText'
 import { changeLabel, percentLabel } from '../priceLabels'
 import { HowCounted } from './HowCounted'
 import { ReportShell } from './ReportShell'
@@ -136,7 +137,7 @@ export default function Prices() {
                     {r.item.active ? '' : ' (موقوف)'}
                   </td>
                   <td>
-                    <Bdi>{r.item.size}</Bdi>
+                    <SizeText size={r.item.size} />
                   </td>
                   <td>
                     <Bdi>{formatMoney(r.before)}</Bdi>

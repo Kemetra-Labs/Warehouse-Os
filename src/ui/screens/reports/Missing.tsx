@@ -27,6 +27,8 @@ import { parseQtyInput } from '../../../domain/fieldInput'
 import { Bdi } from '../../components/Bdi'
 import { BottomSheet } from '../../components/BottomSheet'
 import { Button } from '../../components/Button'
+import { SizeText } from '../../components/SizeText'
+import { replaceOnType } from '../../components/replaceOnType'
 import styles from './Missing.module.css'
 import { ReportShell } from './ReportShell'
 import report from './Reports.module.css'
@@ -162,6 +164,7 @@ export function CloseForm({ shortage, receipts, shortages, today, onSave }: Clos
           inputMode="numeric"
           autoComplete="off"
           value={qtyText ?? String(qty)}
+          onFocus={replaceOnType}
           onChange={(e) => setQtyText(e.target.value)}
         />
       </label>
@@ -243,7 +246,7 @@ function Cards(props: CardsProps) {
               {item && item.size !== '' ? (
                 <>
                   {' '}
-                  · <Bdi>{item.size}</Bdi>
+                  · <SizeText size={item.size} />
                 </>
               ) : null}
             </b>
@@ -316,7 +319,7 @@ function Claim(props: {
               {itemsByCode.get(s.itemCode)?.size ? (
                 <>
                   {' '}
-                  · <Bdi>{itemsByCode.get(s.itemCode)?.size}</Bdi>
+                  · <SizeText size={itemsByCode.get(s.itemCode)?.size ?? ''} />
                 </>
               ) : null}
             </td>

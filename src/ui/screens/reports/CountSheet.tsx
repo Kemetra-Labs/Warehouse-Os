@@ -4,6 +4,7 @@ import { useLedger } from '../../../data/useLedger'
 import { dailyCodes, scopeLabel } from '../../../domain/count'
 import { categoriesOf } from '../../../domain/items'
 import { Bdi } from '../../components/Bdi'
+import { SizeText } from '../../components/SizeText'
 import { scopeRows } from '../count/scope'
 import { ReportShell } from './ReportShell'
 import styles from './Reports.module.css'
@@ -80,7 +81,7 @@ export default function CountSheet() {
               </td>
               <td className={styles.nameCol}>{item.nameAr}</td>
               <td>
-                <Bdi>{item.size}</Bdi>
+                <SizeText size={item.size} />
               </td>
               <td />
               <td />

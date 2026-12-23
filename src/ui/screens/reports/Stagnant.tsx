@@ -12,6 +12,7 @@ import {
 } from '../../../domain/stagnant'
 import { Bdi } from '../../components/Bdi'
 import { ItemName } from '../../components/ItemName'
+import { SizeText } from '../../components/SizeText'
 import { HowCounted } from './HowCounted'
 import { ReportShell } from './ReportShell'
 import styles from './Reports.module.css'
@@ -160,7 +161,7 @@ export default function Stagnant() {
                     <Link to={`/items/${r.item.code}`}>{r.item.nameAr}</Link>
                   </td>
                   <td>
-                    <Bdi>{r.item.size}</Bdi>
+                    <SizeText size={r.item.size} />
                   </td>
                   <td>{r.supplier}</td>
                   <td>{r.lastReceived === null ? '' : formatDay(r.lastReceived)}</td>

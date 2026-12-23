@@ -120,6 +120,7 @@ export function LineFields({ line, businessDate, onChange, scope, scanned }: Lin
                 dir="ltr"
                 inputMode="numeric"
                 placeholder="MM/YYYY"
+                tidies
                 value={line.expiry}
                 format={(v) => formatExpiry(v)}
                 parse={parseExpiry}
@@ -141,6 +142,7 @@ export function LineFields({ line, businessDate, onChange, scope, scanned }: Lin
               label="الكمية في الفاتورة"
               dir="ltr"
               inputMode="numeric"
+              replaces
               value={line.invoicedQty}
               format={String}
               parse={parseQty}
@@ -150,6 +152,7 @@ export function LineFields({ line, businessDate, onChange, scope, scanned }: Lin
               label="اللي اتعدّ"
               dir="ltr"
               inputMode="numeric"
+              replaces
               value={line.countedQty}
               format={String}
               parse={parseQty}
@@ -163,6 +166,7 @@ export function LineFields({ line, businessDate, onChange, scope, scanned }: Lin
               label="السعر"
               dir="ltr"
               inputMode="decimal"
+              replaces
               value={line.priceMinor}
               format={formatPriceInput}
               parse={parsePrice}
@@ -175,6 +179,7 @@ export function LineFields({ line, businessDate, onChange, scope, scanned }: Lin
               dir="ltr"
               inputMode="numeric"
               placeholder="MM/YYYY"
+              tidies
               value={line.mfgDate}
               format={(v) => formatExpiry(v)}
               parse={parseExpiry}

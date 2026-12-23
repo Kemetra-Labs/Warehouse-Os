@@ -602,7 +602,7 @@ export function Issue(props: IssueProps) {
         title="سبب الصرف بالسالب"
         summary={
           reasonItem
-            ? `${itemLabel(reasonItem)} · الرصيد ${balanceOf(stock, reasonFor ?? '')} · الصنف هيظهر في تسويات معلّقة`
+            ? `${itemLabel(reasonItem)} · الرصيد ${ltr(String(balanceOf(stock, reasonFor ?? '')))} · الصنف هيظهر في تسويات معلّقة`
             : undefined
         }
         presets={NEGATIVE_PRESETS}

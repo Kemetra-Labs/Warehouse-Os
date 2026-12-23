@@ -15,6 +15,7 @@ import { receivedBatches, type ReceivedBatch } from '../../domain/reports'
 import { STATUS_LABELS, UNSPECIFIED_BATCH_LABEL } from '../../domain/types'
 import { Bdi } from '../components/Bdi'
 import { usePageBar } from '../components/PageBar'
+import { SizeText } from '../components/SizeText'
 import { ItemPhoto } from './ItemPhoto'
 import { ItemHistory } from './ItemHistory'
 import { PriceTrail } from './PriceTrail'
@@ -77,7 +78,7 @@ function MasterData({ row }: { readonly row: ItemRow }) {
     <dl className={styles.data} aria-label="بيانات الصنف">
       <Datum label="الفئة">{item.category}</Datum>
       <Datum label="الخامة">{orNone(item.material)}</Datum>
-      <Datum label="المقاس">{item.size.trim() === '' ? NONE : <Bdi>{item.size}</Bdi>}</Datum>
+      <Datum label="المقاس">{item.size.trim() === '' ? NONE : <SizeText size={item.size} />}</Datum>
       <Datum label="الوحدة">{item.unit}</Datum>
       <Datum label="الشركة الموردة">{orNone(item.supplier)}</Datum>
       <Datum label="السعر الحالي">

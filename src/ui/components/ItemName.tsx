@@ -1,6 +1,6 @@
 import type { Item } from '../../domain/types'
-import { Bdi } from './Bdi'
 import styles from './ItemName.module.css'
+import { SizeText } from './SizeText'
 
 /** The item's size as a solid label: two items often share a name and differ only by this. */
 export function SizeBadge({ size }: { readonly size: string }) {
@@ -8,7 +8,7 @@ export function SizeBadge({ size }: { readonly size: string }) {
   if (text === '') return null
   return (
     <span className={styles.size} data-testid="size">
-      <Bdi>{text}</Bdi>
+      <SizeText size={text} />
     </span>
   )
 }
