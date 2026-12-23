@@ -1,8 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import type { MovementRow } from '../../domain/entry'
 import { formatDay } from '../../domain/fieldInput'
 import type { BatchProblem, BatchTotals, IssueDraft } from '../../domain/issue'
 import { formatMoney } from '../../domain/money'
-import type { Item } from '../../domain/types'
+import { itemLabel, ltr } from '../../domain/itemLabel'
+import { MOVEMENT_TYPES, type Item } from '../../domain/types'
+import { isUnusualPieces, usualPieces } from '../../domain/unusual'
 import { Bdi } from '../components/Bdi'
 import { BottomSheet } from '../components/BottomSheet'
 import { Button } from '../components/Button'
@@ -147,7 +150,28 @@ function ConfirmSheet({ open, draft, totals, busy, onConfirm, onClose }: Confirm
   )
 }
 
+/** Items of which many times more leave than ever did in one batch. */
+function unusualLines(
+  draft: IssueDraft,
+  items: readonly Item[],
+  movements: readonly MovementRow[],
+): readonly string[] {
+  const usual = usualPieces(movements, MOVEMENT_TYPES.ISSUE)
+  const pieces = new Map<string, number>()
+  for (const l of draft.issued) pieces.set(l.itemCode, (pieces.get(l.itemCode) ?? 0) + l.qty)
+  return [...pieces].flatMap(([code, qty]) => {
+    const most = usual.get(code)
+    if (!isUnusualPieces(qty, most)) return []
+    const item = items.find((i) => i.code === code)
+    // The code too: two items can share a name and a size.
+    const name = item ? `${itemLabel(item)} (${ltr(code)})` : ltr(code)
+    return [`${name}: ${qty} قطعة، وأكبر صرف قبل كده ${most}. اتأكد من الرقم`]
+  })
+}
+
 export interface IssueReviewProps extends IssueRecordProps {
+  /** The journal, to tell a quantity far from the usual. */
+  readonly movements: readonly MovementRow[]
   /** What blocks posting, from the domain validation. */
   readonly problems: readonly BatchProblem[]
   /** What the last post attempt was refused for. */
@@ -169,7 +193,17 @@ export function IssueReview(props: IssueReviewProps) {
   // Set synchronously on the first tap: a second tap in the same frame sees it before React renders.
   const sent = useRef(false)
   const heading = useRef<HTMLHeadingElement>(null)
-  const blocked = problems.length > 0 || posting
+  const unusual = useMemo(
+    () => unusualLines(draft, props.items, props.movements),
+    [draft, props.items, props.movements],
+  )
+  /** The warnings that were accepted: a changed number has to be accepted again. */
+  const [accepted, setAccepted] = useState<string | null>(null)
+  const unusualKey = unusual.join('\n')
+  const unaccepted = unusual.length > 0 && accepted !== unusualKey
+  const blocked = problems.length > 0 || unaccepted || posting
+  // Another device's batch can change the usual while the sheet is open.
+  if (confirming && unaccepted && !sending && !posting) setConfirming(false)
 
   // Coming from the items, the reader starts at the top of the review.
   useEffect(() => heading.current?.focus(), [])
@@ -195,6 +229,23 @@ export function IssueReview(props: IssueReviewProps) {
               <li key={`${p.code}-${p.itemCode ?? 'h'}-${i}`}>{p.message}</li>
             ))}
           </ul>
+        </div>
+      ) : null}
+      {unusual.length > 0 ? (
+        <div className={styles.unusual} data-testid="unusual">
+          <ul aria-label="أرقام غريبة">
+            {unusual.map((message) => (
+              <li key={message}>{message}</li>
+            ))}
+          </ul>
+          <label>
+            <input
+              type="checkbox"
+              checked={!unaccepted}
+              onChange={(e) => setAccepted(e.target.checked ? unusualKey : null)}
+            />
+            الرقم صح وعايز أكمّل
+          </label>
         </div>
       ) : null}
       {errors.length > 0 ? (
@@ -223,7 +274,8 @@ export function IssueReview(props: IssueReviewProps) {
         totals={totals}
         busy={sending || posting}
         onConfirm={() => {
-          if (sent.current) return
+          // The sheet's button is still there while it closes on a new warning.
+          if (sent.current || unaccepted) return
           sent.current = true
           setSending(true)
           // The sheet stays open, its buttons off, until the post settles: then it closes, and a
