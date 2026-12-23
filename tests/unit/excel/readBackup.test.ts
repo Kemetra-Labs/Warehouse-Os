@@ -144,6 +144,22 @@ describe('readBackup', () => {
     expect(bad.errors).toEqual(['صورة الصنف SCR-01: البيانات مش سليمة.'])
   })
 
+  it('reads back what was on the way, and refuses an order that makes no sense', async () => {
+    const order = { itemCode: 'SCR-01', qty: 4, orderedOn: '2026-10-01', savedAt: ts(5_000) }
+    const withOrders = (orders: (typeof order)[]) => ({
+      ...FULL,
+      stored: { ...FULL.stored, orders },
+    })
+    const back = await read(withOrders([order]))
+    expect(back.errors).toEqual([])
+    expect(back.orders).toEqual([
+      { itemCode: 'SCR-01', qty: 4, orderedOn: '2026-10-01', savedAtMs: 5_000 },
+    ])
+    expect((await read()).orders).toEqual([])
+    const bad = await read(withOrders([{ ...order, qty: 0 }]))
+    expect(bad.errors).toEqual(['طلب الصنف SCR-01: البيانات مش سليمة.'])
+  })
+
   it('reads back a stock count, open or posted', async () => {
     const lines = [
       {

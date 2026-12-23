@@ -1,0 +1,194 @@
+import { act } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { MemoryRouter } from 'react-router'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Listener } from '../../../src/data/listener'
+import { OrdersProvider } from '../../../src/data/OrdersProvider'
+import type { Order } from '../../../src/domain/orders'
+import Reorder from '../../../src/ui/screens/reports/Reorder'
+import { buttonByText, click, flush, type } from '../../helpers/dom'
+import { item, mov, ts } from '../../helpers/exportFixtures'
+
+;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
+const mocks = vi.hoisted(() => ({
+  movements: [] as unknown[],
+  rows: [] as unknown[],
+  listeners: [] as unknown[],
+  save: vi.fn(),
+  drop: vi.fn(),
+}))
+vi.mock('../../../src/data/DataProvider', () => ({
+  useData: () => ({ movements: mocks.movements }),
+}))
+vi.mock('../../../src/data/useLedger', () => ({
+  useLedger: () => ({ rows: mocks.rows, months: 1 }),
+}))
+vi.mock('../../../src/data/repos/orders', () => ({
+  subscribeOrders: (listener: unknown) => {
+    mocks.listeners.push(listener)
+    return () => undefined
+  },
+  saveOrders: mocks.save,
+  deleteOrder: mocks.drop,
+}))
+
+const out = (code: string, supplier: string) => ({
+  item: item(code, { supplier }),
+  balance: 0,
+  reorder: 5,
+  status: 'نافد',
+})
+const order = (itemCode: string, over: Partial<Order> = {}): Order => ({
+  itemCode,
+  qty: 3,
+  orderedOn: '2026-12-20',
+  savedAt: ts(Date.parse('2026-12-20T09:00:00Z')),
+  ...over,
+})
+
+let host: HTMLDivElement
+let root: Root
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-22T10:00:00Z') })
+  mocks.rows = [out('SCR-01', 'النيل'), out('SCR-02', 'الأمل')]
+  mocks.movements = []
+  mocks.listeners = []
+  mocks.save.mockReset().mockResolvedValue(undefined)
+  mocks.drop.mockReset().mockResolvedValue(undefined)
+  host = document.createElement('div')
+  document.body.append(host)
+  root = createRoot(host)
+})
+afterEach(() => {
+  act(() => root.unmount())
+  host.remove()
+  vi.useRealTimers()
+})
+
+const listener = () => mocks.listeners.at(-1) as Listener<Order>
+const answer = (rows: readonly Order[], fromCache = false): void =>
+  act(() => listener().onData(rows, { pendingCount: 0, fromCache }))
+async function mount(query = ''): Promise<void> {
+  await act(async () =>
+    root.render(
+      <MemoryRouter initialEntries={[`/${query}`]}>
+        <OrdersProvider>
+          <Reorder />
+        </OrdersProvider>
+      </MemoryRouter>,
+    ),
+  )
+  await flush()
+}
+const asked = () =>
+  [...host.querySelectorAll('[aria-label="كشف الطلبات"] li')].map(
+    (li) => li.querySelector('strong')?.textContent,
+  )
+const coming = () => host.querySelector('ul[aria-label="في الطريق"]')?.textContent ?? ''
+const field = (label: string) =>
+  document.querySelector<HTMLInputElement>(`[aria-label="${label}"]`)!
+const press = (text: string): void => click(buttonByText(document.body, text))
+
+describe('the order list that remembers', () => {
+  it('records what was asked for, without what was unticked', async () => {
+    await mount()
+    answer([])
+    press('سجّل اللي اتطلب')
+    type(field('الكمية المطلوبة من صنف SCR-01'), '٨')
+    act(() => document.querySelectorAll<HTMLInputElement>('input[type=checkbox]')[1]?.click())
+    press('سجّل 1 صنف في الطريق')
+    expect(mocks.save).toHaveBeenCalledExactlyOnceWith([
+      { itemCode: 'SCR-01', qty: 8, orderedOn: '2026-12-22' },
+    ])
+    expect(document.querySelector('input[type=checkbox]')).toBeNull()
+  })
+
+  it('unticks everything at once, for an order of a few', async () => {
+    await mount()
+    answer([])
+    press('سجّل اللي اتطلب')
+    press('شيل كل العلامات')
+    expect(document.querySelectorAll('input:checked')).toHaveLength(0)
+    expect(buttonByText(document.body, 'سجّل 0 صنف')?.disabled).toBe(true)
+    press('علّم الكل')
+    expect(document.querySelectorAll('input:checked')).toHaveLength(2)
+  })
+
+  it('does not record a quantity that makes no sense', async () => {
+    await mount()
+    answer([])
+    press('سجّل اللي اتطلب')
+    for (const bad of ['0', '', 'x']) {
+      type(field('الكمية المطلوبة من صنف SCR-01'), bad)
+      expect(buttonByText(document.body, 'سجّل 2 صنف في الطريق')?.disabled).toBe(true)
+    }
+  })
+
+  it('takes off what is on the way, and a new order carries on from it', async () => {
+    await mount()
+    answer([order('SCR-01'), order('SCR-02', { qty: 5 })])
+    expect(asked()).toEqual(['2'])
+    expect(coming()).toContain('اتطلب 3 يوم 20/12/2026 (من يومين)')
+    press('سجّل اللي اتطلب')
+    press('سجّل 1 صنف في الطريق')
+    expect(mocks.save).toHaveBeenCalledWith([
+      { itemCode: 'SCR-01', qty: 5, orderedOn: '2026-12-22' },
+    ])
+  })
+
+  it('counts a receipt off the order', async () => {
+    mocks.movements = [
+      mov({
+        qty: 2,
+        businessDate: '2026-12-21',
+        postedAt: ts(Date.parse('2026-12-21T09:00:00Z')),
+        source: { kind: 'receipt', id: 'r1' },
+      }),
+    ]
+    await mount()
+    answer([order('SCR-01')])
+    expect(coming()).toContain('وصل 2')
+    expect(coming()).toContain('لسه جاي1')
+  })
+
+  it('corrects an order, or drops it', async () => {
+    await mount()
+    answer([order('SCR-01')])
+    press('عدّل')
+    type(field('لسه جاي كام'), '7')
+    press('احفظ')
+    expect(mocks.save).toHaveBeenCalledExactlyOnceWith([
+      { itemCode: 'SCR-01', qty: 7, orderedOn: '2026-12-20' },
+    ])
+    press('عدّل')
+    press('مش جاي خلاص، شيله من الطلبات')
+    expect(mocks.drop).toHaveBeenCalledExactlyOnceWith('SCR-01')
+  })
+
+  it('shows one company at a time', async () => {
+    await mount('?company=النيل')
+    answer([order('SCR-02')])
+    expect(asked()).toEqual(['5'])
+    expect(coming()).toBe('')
+    expect(host.textContent).toContain('· النيل')
+  })
+
+  it('says when the orders are not known yet, and does not record over them', async () => {
+    await mount()
+    answer([], true)
+    expect(host.textContent).toContain('لسه ما اتحمّلتش')
+    expect(buttonByText(host, 'سجّل اللي اتطلب')).toBeNull()
+  })
+
+  it('still lists what to ask for where the rules refuse orders, and listens again later', async () => {
+    await mount()
+    act(() => listener().onError({ kind: 'denied', message: 'no' }))
+    expect(host.textContent).toContain('هيشتغل بعد نشر')
+    expect(asked()).toEqual(['5', '5'])
+    act(() => void window.dispatchEvent(new Event('focus')))
+    answer([order('SCR-01')])
+    expect(host.textContent).not.toContain('هيشتغل بعد نشر')
+    expect(coming()).toContain('SCR-01')
+  })
+})

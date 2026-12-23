@@ -42,13 +42,15 @@ describe('the reorder list file', () => {
       reorder: 5,
       status: 'نافد',
       monthly: 1.5,
+      onTheWay: 2,
       suggested,
       valueMinor: suggested * 100,
     })
     const rows = [row('SCR-01', 4), row('SCR-02', 6)]
     const sheet = buildReorderPrint({ rows, cover: '3 شهور' }).worksheets[0]
     expect(sheet?.getRow(10).getCell(9).value).toBe(1.5)
-    expect(sheet?.getRow(12).getCell(10).value).toBe(10)
-    expect(sheet?.getRow(12).getCell(12).value).toBe(10)
+    expect(sheet?.getRow(10).getCell(10).value).toBe(2)
+    expect(sheet?.getRow(12).getCell(11).value).toBe(10)
+    expect(sheet?.getRow(12).getCell(13).value).toBe(10)
   })
 })

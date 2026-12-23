@@ -59,6 +59,7 @@ export function RestoreBackup({ makeStore = createRestoreStore }: RestoreBackupP
         entries: read.entries,
         drafts: read.drafts,
         photos: read.photos,
+        orders: read.orders,
         settings: read.settings,
         ctx: { uid },
       })
@@ -80,6 +81,7 @@ export function RestoreBackup({ makeStore = createRestoreStore }: RestoreBackupP
         entries: read.entries,
         drafts: read.drafts,
         photos: read.photos,
+        orders: read.orders,
         settings: read.settings,
         ctx: { uid },
         onProgress: (p) => setStage({ kind: 'writing', done: p.doneOps, total: p.totalOps }),
@@ -153,6 +155,11 @@ export function RestoreBackup({ makeStore = createRestoreStore }: RestoreBackupP
                 صور هتتضاف: <b>{ready.summary.photosToWrite}</b> (الحجم الصغير)
               </li>
             ) : null}
+            {ready.summary.ordersToWrite > 0 ? (
+              <li>
+                طلبات في الطريق هتتضاف: <b>{ready.summary.ordersToWrite}</b>
+              </li>
+            ) : null}
             {ready.summary.settings ? <li>الإعدادات وسجل اللصق في الإكسيل هيرجعوا.</li> : null}
           </ul>
           {ready.read.settings === null ? (
@@ -165,6 +172,12 @@ export function RestoreBackup({ makeStore = createRestoreStore }: RestoreBackupP
             <p className={styles.warning} role="alert">
               في النسخة {ready.summary.photosRefused} صورة مش هترجع دلوقتي، لأن قواعد السيرفر قديمة.
               انشر نسخة البرنامج الجديدة واعمل الاستعادة تاني، ومفيش حاجة هتتكرر.
+            </p>
+          ) : null}
+          {ready.summary.ordersRefused > 0 ? (
+            <p className={styles.warning} role="alert">
+              في النسخة {ready.summary.ordersRefused} طلب في الطريق مش هيرجع دلوقتي، لأن قواعد
+              السيرفر قديمة. انشر نسخة البرنامج الجديدة واعمل الاستعادة تاني، ومفيش حاجة هتتكرر.
             </p>
           ) : null}
           <div className={styles.actions}>

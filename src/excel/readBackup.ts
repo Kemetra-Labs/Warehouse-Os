@@ -7,6 +7,7 @@ import {
   settingsSchema,
   type DraftDoc,
 } from '../domain/types'
+import { orderSchema } from '../domain/orders'
 import { smallPhotoSchema, type SmallPhoto } from '../domain/photos'
 import { DATA_FORMAT, DATA_SHEET } from './backup'
 import { cellAt, lastRow, textOf } from './cells'
@@ -24,6 +25,10 @@ const backupEntrySchema = entrySchema.omit({ postedAt: true, originalPostedAt: t
   originalPostedAtMs: z.number().nullable().default(null),
 })
 export type BackupEntry = z.infer<typeof backupEntrySchema>
+
+/** An order as the backup keeps it, its time in ms. */
+const backupOrderSchema = orderSchema.omit({ savedAt: true }).extend({ savedAtMs: z.number() })
+export type BackupOrder = z.infer<typeof backupOrderSchema>
 
 export type BackupDraft = DraftDoc & { readonly id: string }
 
@@ -48,6 +53,8 @@ export interface BackupRead {
   readonly drafts: readonly BackupDraft[]
   /** Empty for a backup made before items had photos. */
   readonly photos: readonly SmallPhoto[]
+  /** Empty for a backup made before orders were kept. */
+  readonly orders: readonly BackupOrder[]
   /** Null for a backup made before settings were kept. */
   readonly settings: BackupSettings | null
   /** Everything wrong with the file, in Arabic. A backup with any error is not restored. */
@@ -104,14 +111,16 @@ const describe = (type: string, id: string): string =>
         ? `المستند ${id}`
         : type === 'photo'
           ? `صورة الصنف ${id}`
-          : `المسودة ${id}`
+          : type === 'order'
+            ? `طلب الصنف ${id}`
+            : `المسودة ${id}`
 
 /**
  * Reads the backup's data sheet. Every document is checked against the same schemas the app
  * reads with; a file with any error is reported, never half restored.
  */
 export function readBackup(bytes: ArrayBuffer): BackupRead {
-  const empty = { items: [], entries: [], drafts: [], photos: [], settings: null }
+  const empty = { items: [], entries: [], drafts: [], photos: [], orders: [], settings: null }
   let book: XLSX.WorkBook
   try {
     book = XLSX.read(bytes, { type: 'array' })
@@ -134,6 +143,7 @@ export function readBackup(bytes: ArrayBuffer): BackupRead {
   const entries: BackupEntry[] = []
   const drafts: BackupDraft[] = []
   const photos: SmallPhoto[] = []
+  const orders: BackupOrder[] = []
   let settings: BackupSettings | null = null
   const errors: string[] = []
   for (const { type, id, json } of joinParts(parts).values()) {
@@ -161,6 +171,10 @@ export function readBackup(bytes: ArrayBuffer): BackupRead {
       const parsed = smallPhotoSchema.safeParse(value)
       if (parsed.success && parsed.data.itemCode === id) photos.push(parsed.data)
       else errors.push(`${describe(type, id)}: البيانات مش سليمة.`)
+    } else if (type === 'order') {
+      const parsed = backupOrderSchema.safeParse(value)
+      if (parsed.success && parsed.data.itemCode === id) orders.push(parsed.data)
+      else errors.push(`${describe(type, id)}: البيانات مش سليمة.`)
     } else if (type === 'settings') {
       const parsed = backupSettingsSchema.safeParse(value)
       if (parsed.success) settings = parsed.data
@@ -175,5 +189,5 @@ export function readBackup(bytes: ArrayBuffer): BackupRead {
       errors.push(`إلغاء ${e.id}: المستند اللي بيلغيه مش موجود في النسخة.`)
     }
   }
-  return { items, entries, drafts, photos, settings, errors }
+  return { items, entries, drafts, photos, orders, settings, errors }
 }

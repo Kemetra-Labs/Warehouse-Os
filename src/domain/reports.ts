@@ -211,13 +211,16 @@ export interface StockRow {
 export interface ReorderRow extends StockRow {
   /** Pieces asked for in a month, one decimal. */
   readonly monthly: number
+  /** Ordered and not here yet. */
+  readonly onTheWay: number
   readonly suggested: number
   readonly valueMinor: number
 }
 
 /**
  * Active items at or under their reorder point, the emptiest first. The suggestion covers `cover`
- * months of what was asked for, never less than the reorder point, minus what is in the store.
+ * months of what was asked for, never less than the reorder point, minus what is in the store and
+ * what is on the way. An item that what is on the way covers is left out.
  */
 export function reorderList(
   rows: readonly StockRow[],
@@ -225,21 +228,25 @@ export function reorderList(
   /** Months of consumption the ledger holds. */
   months: number,
   cover: number,
+  onTheWay: ReadonlyMap<string, number> = new Map(),
 ): ReorderRow[] {
   const demand = demandOf(movements)
   return rows
     .filter((r) => r.item.active && r.status !== STATUS_LABELS.AVAILABLE)
     .map((r): ReorderRow => {
       const perMonth = (demand.get(r.item.code) ?? 0) / Math.max(1, months)
+      const coming = onTheWay.get(r.item.code) ?? 0
       const target = Math.max(r.reorder, Math.ceil(perMonth * cover - 1e-9))
-      const suggested = Math.max(0, target - r.balance)
+      const suggested = Math.max(0, target - r.balance - coming)
       return {
         ...r,
         monthly: Math.round(perMonth * 10) / 10,
+        onTheWay: coming,
         suggested,
         valueMinor: suggested * r.item.priceMinor,
       }
     })
+    .filter((r) => r.onTheWay === 0 || r.suggested > 0)
     .sort((a, b) => Math.sign(a.balance) - Math.sign(b.balance) || a.item.page - b.item.page)
 }
 

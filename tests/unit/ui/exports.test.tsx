@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => ({
   data: {} as Record<string, unknown>,
   unsent: [] as { id: string }[],
   photos: { photos: new Map(), confirmed: true, denied: false },
+  orders: { orders: [], confirmed: true, denied: false },
   downloadLedgerRows: vi.fn(),
   downloadBackup: vi.fn(),
   saveBackupTo: vi.fn(),
@@ -30,6 +31,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('../../../src/data/DataProvider', () => ({ useData: () => mocks.data }))
 vi.mock('../../../src/data/PhotosProvider', () => ({ usePhotos: () => mocks.photos }))
+vi.mock('../../../src/data/OrdersProvider', () => ({ useOrders: () => mocks.orders }))
 vi.mock('../../../src/data/useOutboxEntries', () => ({
   useOutboxEntries: () => ({ entries: mocks.unsent }),
 }))
@@ -52,6 +54,7 @@ beforeEach(() => {
   localStorage.clear()
   mocks.unsent = []
   mocks.photos = { photos: new Map(), confirmed: true, denied: false }
+  mocks.orders = { orders: [], confirmed: true, denied: false }
   host = document.createElement('div')
   document.body.append(host)
   root = createRoot(host)
@@ -221,6 +224,21 @@ describe('ExportBackup', () => {
     await flush()
     await flush()
     expect(mocks.markBackupDone).toHaveBeenCalledOnce()
+  })
+
+  it('does not count as a backup while the orders are still arriving, but does without any', async () => {
+    setData()
+    for (const [denied, times] of [
+      [false, 0],
+      [true, 1],
+    ] as const) {
+      mocks.orders = { orders: [], confirmed: false, denied }
+      await mount(<ExportBackup key={String(denied)} />)
+      click(buttonByText(host, 'نزّل نسخة احتياطية'))
+      await flush()
+      await flush()
+      expect(mocks.markBackupDone).toHaveBeenCalledTimes(times)
+    }
   })
 
   it('says there is no backup yet, then downloads and records the time', async () => {

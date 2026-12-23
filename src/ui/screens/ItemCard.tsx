@@ -3,11 +3,13 @@ import { Link, useParams } from 'react-router'
 import { toMillis } from '../../data/convert'
 import type { ItemRow } from '../../data/deriveLedger'
 import { useData } from '../../data/DataProvider'
+import { useOrders } from '../../data/OrdersProvider'
 import { useLedger } from '../../data/useLedger'
 import { cairoToday, expiryEndDay } from '../../domain/dates'
 import { formatDay, formatExpiry } from '../../domain/fieldInput'
 import { buildHistory, type HistoryEntry } from '../../domain/itemHistory'
 import { formatMoney } from '../../domain/money'
+import { onTheWay, type OnTheWay } from '../../domain/orders'
 import { receivedBatches, type ReceivedBatch } from '../../domain/reports'
 import { STATUS_LABELS, UNSPECIFIED_BATCH_LABEL } from '../../domain/types'
 import { Bdi } from '../components/Bdi'
@@ -115,10 +117,12 @@ export interface ItemCardViewProps {
   readonly history: readonly HistoryEntry[]
   /** Today in Cairo, `YYYY-MM-DD`: batches past it read "منتهية". */
   readonly today: string
+  /** What was ordered of it and is not here yet. */
+  readonly coming?: OnTheWay
 }
 
 /** The item card: data, balance and status, batches with expiry, and the full movement history. */
-export function ItemCardView({ row, batches, history, today }: ItemCardViewProps) {
+export function ItemCardView({ row, batches, history, today, coming }: ItemCardViewProps) {
   const { item } = row
   const tone = toneOf(row)
   return (
@@ -170,6 +174,11 @@ export function ItemCardView({ row, batches, history, today }: ItemCardViewProps
             <span>
               حد الطلب <Bdi>{row.reorder}</Bdi> ({reorderNote(row)})
             </span>
+            {coming ? (
+              <span>
+                في الطريق <Bdi>{coming.left}</Bdi>، اتطلب يوم {formatDay(coming.orderedOn)}
+              </span>
+            ) : null}
           </div>
         </section>
 
@@ -225,6 +234,16 @@ export function ItemCard() {
     [movements, code],
   )
 
+  const { orders } = useOrders()
+  const coming = useMemo(
+    () =>
+      onTheWay(
+        orders.filter((o) => o.itemCode === code),
+        movements,
+      )[0],
+    [orders, movements, code],
+  )
+
   if (!row) {
     return (
       <section className={styles.card}>
@@ -235,5 +254,13 @@ export function ItemCard() {
       </section>
     )
   }
-  return <ItemCardView row={row} batches={batches} history={history} today={cairoToday()} />
+  return (
+    <ItemCardView
+      row={row}
+      batches={batches}
+      history={history}
+      today={cairoToday()}
+      coming={coming}
+    />
+  )
 }

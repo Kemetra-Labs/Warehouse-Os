@@ -1,6 +1,7 @@
 import { BrowserRouter } from 'react-router'
 import { isOwner } from '../data/auth'
 import { DataProvider, useData } from '../data/DataProvider'
+import { OrdersProvider } from '../data/OrdersProvider'
 import { PhotosProvider } from '../data/PhotosProvider'
 import { missingFirebaseConfig } from '../data/firebase'
 import { AccessDenied } from '../ui/screens/AccessDenied'
@@ -31,7 +32,9 @@ function AuthGate() {
   return (
     <DataProvider>
       <PhotosProvider>
-        <DataGate />
+        <OrdersProvider>
+          <DataGate />
+        </OrdersProvider>
       </PhotosProvider>
     </DataProvider>
   )

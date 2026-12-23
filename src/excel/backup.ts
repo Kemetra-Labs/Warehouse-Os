@@ -2,6 +2,7 @@ import ExcelJS from 'exceljs'
 import { countedLines, scopeLabel } from '../domain/count'
 import { toMillis } from '../domain/dates'
 import type { CountRow, MovementRow, StoredDraft, StoredEntry } from '../domain/entry'
+import type { Order } from '../domain/orders'
 import type { SmallPhoto } from '../domain/photos'
 import type { IssueBatch, Item, Receipt, Settings } from '../domain/types'
 import { backupFileName, workbookBytes, type XlsxFile } from './bytes'
@@ -328,6 +329,8 @@ export interface BackupData {
     readonly settings: Settings
     /** The items' small photos. The large ones stay in the database only. */
     readonly photos?: readonly SmallPhoto[]
+    /** What is on the way. */
+    readonly orders?: readonly Order[]
   }
 }
 
@@ -383,6 +386,9 @@ function storedRows(stored: BackupData['stored']): DataRow[] {
     ),
     ...stored.drafts.flatMap((draft) => dataRows('draft', draft.id, draft)),
     ...(stored.photos ?? []).flatMap((p) => dataRows('photo', p.itemCode, p)),
+    ...(stored.orders ?? []).flatMap(({ savedAt, ...order }) =>
+      dataRows('order', order.itemCode, { ...order, savedAtMs: ms(savedAt) ?? 0 }),
+    ),
     ...dataRows('settings', 'app', settingsJson(stored.settings, ms)),
   ]
 }

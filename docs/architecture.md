@@ -8,6 +8,7 @@
 | `entries/{id}` | One immutable entry per posted document, its movements inside | Create-only |
 | `drafts/{id}` | Receipt and issue drafts | Editable until an entry with the same id exists |
 | `settings/app` | App settings | Schema-checked |
+| `orders/{code}` | What is on the way of an item | Schema-checked |
 | `photos/{code}` | An item's small photo (320 px) | Owner only, JPEG, size-limited |
 | `photoFiles/{code}` | Its large photo (1200 px) | The same |
 
@@ -59,7 +60,7 @@ comes back, pending entries are checked and sent again.
   document has its own column. Prices are those of the month's end. Movements posted after the month
   ended are counted on screen, since a printed copy would lack them.
 - **Reorder list.** Demand is what was asked for: a substitute's pieces count for the item that was
-  missing. Suggested = max(reorder point, monthly demand × cover) − balance.
+  missing. Suggested = max(reorder point, monthly demand × cover) − balance − on the way.
 - **Shortages and substitutes** (`src/domain/shortages.ts`). A posted batch is always covered, so a
   missing piece shows as a substitute in its place or an issue below zero with a written reason (two
   offline devices that share the last piece write none). The price difference uses the prices of
@@ -98,6 +99,22 @@ it counts the pieces twice. If the item moves after the shelf number is typed, i
 movement, `ret-{issue movement}-{returned so far}-{quantity}`, whose `source.id` is the batch. The
 same return from two offline devices is one document; two different ones are both kept, and the
 batch says when more came back than went out. Each goes in at the issue's price. Cancelling the batch reverses its returns too. A return lowers the item's demand.
+
+## Orders
+
+`src/domain/orders.ts`. What was asked of the suppliers is kept in `orders/{code}`, one per item: how
+many pieces, the day, and when it was written down. It is no document and moves no stock.
+
+- **Nothing marks an order as arrived.** The receipts posted after it was written down, and dated on
+  its day or later, are taken off it; a cancelled receipt puts them back. An order that came whole
+  stays in the collection, unseen, until the next one takes its place.
+- An item has one order. Asking for more while some is on the way adds what is left to the new one.
+- An item that what is on the way covers leaves the reorder list. When less came and no more will, the
+  person corrects the order or drops it, and the item is asked for again.
+- Orders have a listener of their own (`useSideCollection`, shared with the photos): no screen waits
+  for them. Until they are known the list says so and records nothing. Deploy the rules first.
+- A backup holds them, and a restore keeps the time each was written down. An app older than orders
+  refuses a backup that has them.
 
 ## Item photos and categories
 

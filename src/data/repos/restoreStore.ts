@@ -17,10 +17,10 @@ async function serverSettings(): Promise<ExistingSettings> {
   }
 }
 
-/** Rules deployed before photos existed refuse to read them: the rest is still restored. */
-async function photoCodes(): Promise<ReadonlySet<string> | null> {
+/** Rules deployed before these existed refuse to read them: the rest is still restored. */
+async function idsIfTaken(name: 'photos' | 'orders'): Promise<ReadonlySet<string> | null> {
   try {
-    return await serverIds('photos')
+    return await serverIds(name)
   } catch (err) {
     if (toDataError(err).kind === 'denied') return null
     throw err
@@ -34,14 +34,15 @@ async function photoCodes(): Promise<ReadonlySet<string> | null> {
 export function createRestoreStore(): RestoreStore {
   return {
     async existing() {
-      const [itemCodes, entryIds, draftIds, settings, photos] = await Promise.all([
+      const [itemCodes, entryIds, draftIds, settings, photos, orders] = await Promise.all([
         serverIds('items'),
         serverIds('entries'),
         serverIds('drafts'),
         serverSettings(),
-        photoCodes(),
+        idsIfTaken('photos'),
+        idsIfTaken('orders'),
       ])
-      return { itemCodes, entryIds, draftIds, settings, photoCodes: photos }
+      return { itemCodes, entryIds, draftIds, settings, photoCodes: photos, orderCodes: orders }
     },
     commit: commitOps,
     /** A transaction: a setting another device saved since the plan is kept, not overwritten. */

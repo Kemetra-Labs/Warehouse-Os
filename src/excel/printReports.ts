@@ -151,6 +151,7 @@ const REORDER: readonly Column<ReorderRow>[] = [
   { header: 'الرصيد', width: 8, value: (r) => r.balance },
   { header: 'حد الطلب', width: 8, value: (r) => r.reorder },
   { header: 'المطلوب في الشهر', width: 10, value: (r) => r.monthly, format: '0.0' },
+  { header: 'في الطريق', width: 8, value: (r) => r.onTheWay },
   { header: 'الكمية المقترحة', width: 10, value: (r) => r.suggested },
   { header: 'السعر', width: 11, value: (r) => fromMinor(r.item.priceMinor), format: MONEY_FORMAT },
   { header: 'القيمة', width: 14, value: (r) => fromMinor(r.valueMinor), format: MONEY_FORMAT },
@@ -179,8 +180,8 @@ export function buildReorderPrint({ rows, cover }: ReorderPrintInput): ExcelJS.W
     end,
     REORDER.length,
     new Map([
-      [10, { value: rows.reduce((n, r) => n + r.suggested, 0) }],
-      [12, { value: fromMinor(value), format: MONEY_FORMAT }],
+      [11, { value: rows.reduce((n, r) => n + r.suggested, 0) }],
+      [13, { value: fromMinor(value), format: MONEY_FORMAT }],
     ]),
   )
   addSignatureBlocks(sheet, end + 2, REORDER.length, ['أمين المخزن', 'المراجع'])

@@ -1,12 +1,20 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { useData } from '../../../data/DataProvider'
+import { useOrders } from '../../../data/OrdersProvider'
+import { deleteOrder, saveOrders } from '../../../data/repos/orders'
 import { useLedger } from '../../../data/useLedger'
+import { cairoToday } from '../../../domain/dates'
+import { formatDay } from '../../../domain/fieldInput'
 import { formatMoney } from '../../../domain/money'
+import { daysBetween, onTheWay, type NewOrder, type OnTheWay } from '../../../domain/orders'
 import { reorderList } from '../../../domain/reports'
+import type { Item } from '../../../domain/types'
 import { Bdi } from '../../components/Bdi'
+import { Button } from '../../components/Button'
 import { ItemName } from '../../components/ItemName'
 import { downloadReorder } from '../exportActions'
+import { EditOrder, OrderSheet } from './OrderSheets'
 import { ReportShell } from './ReportShell'
 import styles from './Reports.module.css'
 
@@ -15,6 +23,62 @@ const DEFAULT_COVER = 3
 const coverLabel = (n: number): string =>
   n === 1 ? 'شهر' : n === 2 ? 'شهرين' : n > 10 ? `${n} شهر` : `${n} شهور`
 
+const daysLabel = (n: number): string =>
+  n <= 0
+    ? 'النهارده'
+    : n === 1
+      ? 'من يوم'
+      : n === 2
+        ? 'من يومين'
+        : `من ${n} ${n <= 10 ? 'أيام' : 'يوم'}`
+
+interface Coming extends OnTheWay {
+  readonly item: Item
+}
+
+/** What was ordered and has not come whole. On paper too: it says why an item is not asked for. */
+function OnTheWayList(props: {
+  readonly rows: readonly Coming[]
+  readonly today: string
+  readonly onEdit: (row: Coming) => void
+}) {
+  const { rows, today, onEdit } = props
+  if (rows.length === 0) return null
+  return (
+    <section className={styles.group} aria-labelledby="coming-title">
+      <h2 id="coming-title" className={styles.h2}>
+        في الطريق <b>{rows.length}</b>
+      </h2>
+      <p className={styles.explain}>لما تعتمد استلام الصنف، اللي وصل بيتخصم من هنا لوحده.</p>
+      <ul className={styles.plain} aria-label="في الطريق">
+        {rows.map((r) => (
+          <li key={r.itemCode} className={styles.card}>
+            <span className={styles.cardText}>
+              <b>
+                <ItemName item={r.item} />
+              </b>
+              <small>
+                <Bdi>{r.itemCode}</Bdi> · اتطلب {r.ordered} يوم {formatDay(r.orderedOn)} (
+                {daysLabel(daysBetween(r.orderedOn, today))})
+                {r.arrived > 0 ? ` · وصل ${r.arrived}` : ''}
+              </small>
+            </span>
+            <span className={styles.ask}>
+              <small>لسه جاي</small>
+              <strong>{r.left}</strong>
+            </span>
+            <span className={styles.actions}>
+              <Button aria-label={`عدّل طلب ${r.item.nameAr}`} onClick={() => onEdit(r)}>
+                عدّل
+              </Button>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
 /** كشف الطلبات: what is out or low, and how much to ask for. */
 export default function Reorder() {
   const { movements } = useData()
@@ -22,43 +86,116 @@ export default function Reorder() {
   const [params, setParams] = useSearchParams()
   const asked = Number(params.get('cover'))
   const cover = COVERS.includes(asked) ? asked : DEFAULT_COVER
-  const rows = useMemo(
-    () => reorderList(stock, movements, months, cover),
-    [stock, movements, months, cover],
+  const { orders, loaded, denied } = useOrders()
+  const [ordering, setOrdering] = useState(false)
+  const [editing, setEditing] = useState<Coming | null>(null)
+  const today = cairoToday()
+  const byCode = useMemo(() => new Map(stock.map((r) => [r.item.code, r.item])), [stock])
+  const allComing = useMemo(
+    () =>
+      onTheWay(orders, movements).flatMap((o): Coming[] => {
+        const item = byCode.get(o.itemCode)
+        return item ? [{ ...o, item }] : []
+      }),
+    [orders, movements, byCode],
   )
+  const allRows = useMemo(
+    () =>
+      reorderList(
+        stock,
+        movements,
+        months,
+        cover,
+        new Map(allComing.map((o) => [o.itemCode, o.left])),
+      ),
+    [stock, movements, months, cover, allComing],
+  )
+  const companies = [...new Set([...allRows, ...allComing].map((r) => r.item.supplier.trim()))]
+    .filter((c) => c !== '')
+    .sort((a, b) => a.localeCompare(b, 'ar'))
+  const wanted = params.get('company') ?? ''
+  const company = companies.includes(wanted) ? wanted : ''
+  const ofCompany = (r: { readonly item: Item }): boolean =>
+    company === '' || r.item.supplier.trim() === company
+  const rows = allRows.filter(ofCompany)
+  const coming = allComing.filter(ofCompany)
+  const choose = (name: string, value: string): void =>
+    setParams(
+      (prev) => {
+        const next = new URLSearchParams(prev)
+        if (value === '') next.delete(name)
+        else next.set(name, value)
+        return next
+      },
+      { replace: true },
+    )
+  // Not awaited: offline it waits on the device, and a refusal shows in the sync pill.
+  const save = (next: readonly NewOrder[]): void => {
+    saveOrders(next).catch(() => undefined)
+    setOrdering(false)
+    setEditing(null)
+  }
+  const drop = (code: string): void => {
+    deleteOrder(code).catch(() => undefined)
+    setEditing(null)
+  }
   const pieces = rows.reduce((n, r) => n + r.suggested, 0)
   const value = rows.reduce((n, r) => n + r.valueMinor, 0)
 
   return (
     <ReportShell
       title="كشف الطلبات"
-      subtitle={`الأصناف النافدة واللي وصلت حد الطلب · تغطية ${coverLabel(cover)}`}
+      subtitle={`الأصناف النافدة واللي وصلت حد الطلب · تغطية ${coverLabel(cover)}${company === '' ? '' : ` · ${company}`}`}
       signatures={['أمين المخزن', 'المراجع']}
-      empty={rows.length === 0}
-      onDownload={() => downloadReorder({ rows, cover: coverLabel(cover) })}
+      empty={rows.length === 0 && coming.length === 0}
+      onDownload={
+        rows.length === 0 ? undefined : () => downloadReorder({ rows, cover: coverLabel(cover) })
+      }
       controls={
-        <label className={styles.field}>
-          <span>الكمية تكفي</span>
-          <select
-            value={cover}
-            onChange={(e) => setParams({ cover: e.target.value }, { replace: true })}
-          >
-            {COVERS.map((n) => (
-              <option key={n} value={n}>
-                {coverLabel(n)}
-              </option>
-            ))}
-          </select>
-        </label>
+        <>
+          <label className={styles.field}>
+            <span>الكمية تكفي</span>
+            <select value={cover} onChange={(e) => choose('cover', e.target.value)}>
+              {COVERS.map((n) => (
+                <option key={n} value={n}>
+                  {coverLabel(n)}
+                </option>
+              ))}
+            </select>
+          </label>
+          {companies.length > 1 ? (
+            <label className={styles.field}>
+              <span>الشركة</span>
+              <select value={company} onChange={(e) => choose('company', e.target.value)}>
+                <option value="">كل الشركات</option>
+                {companies.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null}
+          {loaded && rows.length > 0 ? (
+            <Button onClick={() => setOrdering(true)}>سجّل اللي اتطلب</Button>
+          ) : null}
+        </>
       }
     >
+      {denied ? (
+        <p className={styles.notice}>تسجيل اللي اتطلب هيشتغل بعد نشر آخر نسخة من البرنامج.</p>
+      ) : loaded ? null : (
+        <p className={`${styles.notice} ${styles.keep}`}>
+          الطلبات اللي في الطريق لسه ما اتحمّلتش، فممكن يكون فيه أصناف هنا اتطلبت قبل كده.
+        </p>
+      )}
       {rows.length === 0 ? (
         <p className={styles.empty}>مفيش أصناف محتاجة طلب دلوقتي.</p>
       ) : (
         <>
           <p className={styles.explain}>
-            الكمية المقترحة = متوسط المطلوب في الشهر × المدة، ناقص الرصيد. الصنف اللي اتصرف بداله
-            بديل محسوب عليه هو، مش على البديل.
+            الكمية المقترحة = متوسط المطلوب في الشهر × المدة، ناقص الرصيد واللي في الطريق. الصنف
+            اللي اتصرف بداله بديل محسوب عليه هو، مش على البديل.
           </p>
           <ul className={styles.cards} aria-label="كشف الطلبات">
             {rows.map((r) => (
@@ -71,6 +208,7 @@ export default function Reorder() {
                     <small>
                       <Bdi>{r.item.code}</Bdi> · الرصيد <Bdi>{r.balance}</Bdi> · حد الطلب{' '}
                       {r.reorder} · في الشهر {r.monthly}
+                      {r.onTheWay > 0 ? ` · في الطريق ${r.onTheWay}` : ''}
                     </small>
                   </span>
                   <span className={styles.ask}>
@@ -95,6 +233,7 @@ export default function Reorder() {
                 <th scope="col">الرصيد</th>
                 <th scope="col">حد الطلب</th>
                 <th scope="col">المطلوب في الشهر</th>
+                <th scope="col">في الطريق</th>
                 <th scope="col">الكمية المقترحة</th>
                 <th scope="col">السعر</th>
                 <th scope="col">القيمة</th>
@@ -120,6 +259,7 @@ export default function Reorder() {
                   </td>
                   <td>{r.reorder}</td>
                   <td>{r.monthly}</td>
+                  <td>{r.onTheWay === 0 ? '' : r.onTheWay}</td>
                   <td className={styles.strong}>{r.suggested}</td>
                   <td>
                     <Bdi>{formatMoney(r.item.priceMinor)}</Bdi>
@@ -132,7 +272,7 @@ export default function Reorder() {
             </tbody>
             <tfoot>
               <tr>
-                <th scope="row" colSpan={9}>
+                <th scope="row" colSpan={10}>
                   الإجمالي
                 </th>
                 <td>{pieces}</td>
@@ -145,6 +285,19 @@ export default function Reorder() {
           </table>
         </>
       )}
+      <OnTheWayList rows={coming} today={today} onEdit={setEditing} />
+      {ordering ? (
+        <OrderSheet rows={rows} today={today} onSave={save} onClose={() => setOrdering(false)} />
+      ) : null}
+      {editing ? (
+        <EditOrder
+          order={editing}
+          today={today}
+          onSave={(o) => save([o])}
+          onDrop={drop}
+          onClose={() => setEditing(null)}
+        />
+      ) : null}
     </ReportShell>
   )
 }

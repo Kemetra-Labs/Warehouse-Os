@@ -9,6 +9,7 @@ rules_version = '2';
 //                    refused, so nothing is ever applied twice.
 //   drafts/{id}      editable until an entry with the same id exists.
 //   settings/app     app settings.
+//   orders/{code}     what is on the way of an item, asked for and not here yet.
 //   photos/{code}      an item's small photo (always on the device); photoFiles/{code} its large one.
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -205,6 +206,21 @@ service cloud.firestore {
       allow read: if isOwner() && doc == 'app';
       allow create, update: if isOwner() && doc == 'app' && validSettings(request.resource.data);
       allow delete: if false;
+    }
+
+    // ---------- orders/{code} ----------
+    // What is on the way of an item. A restore puts back the time it had, never a later one.
+    function validOrder(d, code) {
+      return d.keys().hasOnly(['itemCode', 'qty', 'orderedOn', 'savedAt'])
+        && d.itemCode == code
+        && d.get('qty', null) is int && d.qty >= 1 && d.qty <= 99999
+        && isDay(d.get('orderedOn', null))
+        && d.get('savedAt', null) is timestamp && d.savedAt <= request.time;
+    }
+
+    match /orders/{code} {
+      allow read, delete: if isOwner();
+      allow create, update: if isOwner() && validOrder(request.resource.data, code);
     }
 
     // Everything else is denied (the v1 collections movements, receipts and issueBatches too).
