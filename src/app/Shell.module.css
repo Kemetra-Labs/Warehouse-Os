@@ -247,7 +247,7 @@
   }
 
   .header button,
-  .bar {
+  .header .bar {
     display: none;
   }
 
