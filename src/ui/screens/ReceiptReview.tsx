@@ -213,7 +213,10 @@ export function ReceiptReview(props: ReceiptReviewProps) {
     setResolveN(null)
   }
 
-  const blocked = issues.length > 0 || (warnings.length > 0 && !ack) || phase.kind === 'posting'
+  const unsettled = issues.length > 0 || (warnings.length > 0 && !ack)
+  const blocked = unsettled || phase.kind === 'posting'
+  // Another device's receipt can arrive while the sheet is open: what it raises is behind the sheet.
+  if (confirming && unsettled && phase.kind !== 'posting') setConfirming(false)
   const docNumber = draft.deliveryNo.trim() === '' ? 'استلام' : `إذن ${draft.deliveryNo.trim()}`
 
   const exit = props.onExit ?? props.onFinish ?? (() => undefined)
@@ -317,7 +320,9 @@ export function ReceiptReview(props: ReceiptReviewProps) {
             pieces={sum.pieces}
             valueMinor={sum.valueMinor}
             busy={phase.kind === 'posting'}
-            onConfirm={() => void post()}
+            onConfirm={() => {
+              if (!blocked) void post()
+            }}
             onClose={() => setConfirming(false)}
           />
         </>

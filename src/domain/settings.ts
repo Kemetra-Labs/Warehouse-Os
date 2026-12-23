@@ -1,7 +1,8 @@
-import { issuedTotals } from './ledger'
+import { issuedTotals, withoutCancelled } from './ledger'
 import { normalizeDigits } from './search'
 import { monthsOfConsumption, reorderPoint, type StatusSettings } from './status'
-import type { Item, Movement } from './types'
+import type { MovementRow } from './entry'
+import type { Item } from './types'
 
 /** The two settings the screen edits (FR-012). */
 export interface SettingsDraft {
@@ -64,14 +65,15 @@ export function settingsPatch(draft: SettingsDraft): {
 export function reorderImpact(
   items: readonly Pick<Item, 'code' | 'reorderManual'>[],
   movements: readonly Pick<
-    Movement,
-    'type' | 'qty' | 'itemCode' | 'batchNo' | 'expiry' | 'businessDate'
+    MovementRow,
+    'id' | 'type' | 'qty' | 'itemCode' | 'batchNo' | 'expiry' | 'businessDate' | 'reverses'
   >[],
   before: StatusSettings,
   after: StatusSettings,
 ): number {
-  const issued = issuedTotals(movements)
-  const months = monthsOfConsumption(movements.map((m) => m.businessDate))
+  const counted = withoutCancelled(movements)
+  const issued = issuedTotals(counted)
+  const months = monthsOfConsumption(counted.map((m) => m.businessDate))
   return items.filter((item) => {
     const input = { reorderManual: item.reorderManual, issued: issued.get(item.code) ?? 0 }
     return reorderPoint(input, before, months) !== reorderPoint(input, after, months)

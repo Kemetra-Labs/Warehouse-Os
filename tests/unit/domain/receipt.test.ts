@@ -141,8 +141,8 @@ describe('validateForPost', () => {
 
   it('refuses a duplicate delivery number and returns the existing id (FR-030b)', () => {
     const existing = [
-      { id: 'old', deliveryNo: 'D-1', status: 'posted' as const },
-      { id: 'other', deliveryNo: 'D-2', status: 'draft' as const },
+      { id: 'old', deliveryNo: 'D-1', supplier: 'الهيئة', status: 'posted' as const },
+      { id: 'other', deliveryNo: 'D-2', supplier: 'الهيئة', status: 'draft' as const },
     ]
     const issues = validateForPost(draft(), vctx({ existing }))
     expect(issues).toHaveLength(1)
@@ -150,9 +150,9 @@ describe('validateForPost', () => {
   })
 
   it('does not count the receipt itself as a duplicate, and ignores case and spaces', () => {
-    const self = [{ id: 'r1', deliveryNo: 'D-1', status: 'draft' as const }]
+    const self = [{ id: 'r1', deliveryNo: 'D-1', supplier: 'الهيئة', status: 'draft' as const }]
     expect(codes(draft(), vctx({ existing: self }))).toEqual([])
-    const other = [{ id: 'x', deliveryNo: ' d-1 ', status: 'draft' as const }]
+    const other = [{ id: 'x', deliveryNo: ' d-1 ', supplier: 'الهيئة', status: 'draft' as const }]
     expect(codes(draft(), vctx({ existing: other }))).toEqual(['duplicate-delivery'])
   })
 
@@ -172,26 +172,41 @@ describe('validateForPost', () => {
 })
 
 describe('findDuplicateDelivery', () => {
+  const note = (deliveryNo: string, supplier = 'شركة س') => ({ deliveryNo, supplier })
   const existing = [
-    { id: 'old', deliveryNo: '555', status: 'posted' as const },
-    { id: 'gone', deliveryNo: '777', status: 'cancelled' as const },
+    { id: 'old', deliveryNo: '555', supplier: 'شركة س', status: 'posted' as const },
+    { id: 'gone', deliveryNo: '777', supplier: 'شركة س', status: 'cancelled' as const },
   ]
   it('finds a draft or posted receipt by delivery number', () => {
-    expect(findDuplicateDelivery(existing, ' 555 ')?.id).toBe('old')
+    expect(findDuplicateDelivery(existing, note(' 555 '))?.id).toBe('old')
   })
   it('matches Arabic digits, inner spaces, direction marks and letter case', () => {
-    const known = [{ id: 'old', deliveryNo: 'dn 1234', status: 'posted' as const }]
+    const known = [
+      { id: 'old', deliveryNo: 'dn 1234', supplier: 'شركة س', status: 'posted' as const },
+    ]
     for (const typed of ['DN١٢٣٤', 'DN۱۲۳۴', ' dn 12 34 ', '\u200fDN1234\u200e']) {
-      expect(findDuplicateDelivery(known, typed)?.id, typed).toBe('old')
+      expect(findDuplicateDelivery(known, note(typed))?.id, typed).toBe('old')
     }
-    expect(findDuplicateDelivery(known, 'DN١٢٣٥')).toBeNull()
+    expect(findDuplicateDelivery(known, note('DN١٢٣٥'))).toBeNull()
+  })
+  it('takes the number of another company, however the same one is spelled', () => {
+    expect(findDuplicateDelivery(existing, note('555', 'شركة ص'))).toBeNull()
+    for (const same of [' شركه  س ', 'شركة س\u200f']) {
+      expect(findDuplicateDelivery(existing, note('555', same))?.id, same).toBe('old')
+    }
+  })
+  it('is sure only when both name the same company, or neither names one', () => {
+    expect(findDuplicateDelivery(existing, note('555', ' '))).toBeNull()
+    const blank = { id: 'blank', deliveryNo: '555', supplier: '', status: 'draft' as const }
+    expect(findDuplicateDelivery([blank], note('555'))).toBeNull()
+    expect(findDuplicateDelivery([blank], note('555', ''))?.id).toBe('blank')
   })
   it('lets a cancelled delivery note be received again', () => {
-    expect(findDuplicateDelivery(existing, '777')).toBeNull()
+    expect(findDuplicateDelivery(existing, note('777'))).toBeNull()
   })
   it('ignores an empty number and the excluded id', () => {
-    expect(findDuplicateDelivery(existing, '  ')).toBeNull()
-    expect(findDuplicateDelivery(existing, '555', 'old')).toBeNull()
+    expect(findDuplicateDelivery(existing, note('  '))).toBeNull()
+    expect(findDuplicateDelivery(existing, note('555'), 'old')).toBeNull()
   })
 })
 
@@ -462,6 +477,26 @@ describe('previewPost (FR-033: warn before posting)', () => {
     const p = previewPost(d, { ...vctx(), items })
     expect(p.issues.map((i) => i.code)).toEqual(['unresolved'])
     expect(p.warnings).toEqual([expect.objectContaining({ kind: 'gtin-held', line: 1 })])
+  })
+
+  it('asks before a number held under another name or none, naming all who hold it', () => {
+    const items = [item('SCR-01')]
+    const held = (id: string, supplier: string) =>
+      ({ id, deliveryNo: 'D-1', supplier, status: 'posted' }) as const
+    const existing = [held('x', 'شركة ص'), held('y', 'شركة ع'), held('z', '')]
+    const of = (supplier: string, known: ValidationContext['existing'] = existing) =>
+      previewPost(draft([line()], { supplier }), { ...vctx({ existing: known }), items })
+
+    expect(of('شركة س').issues).toEqual([])
+    expect(of('شركة س').warnings.map((w) => w.kind)).toEqual(['number-elsewhere'])
+    expect(of('شركة س').warnings[0]?.message).toContain('(شركة ص، شركة ع، إذن من غير اسم شركة)')
+    expect(of('شركة ص').issues.map((i) => i.code)).toEqual(['duplicate-delivery'])
+
+    // No company here: it cannot be told apart, so it waits for one, and says so.
+    const blank = of('', [held('x', 'شركة ص')])
+    expect(blank.issues.map((i) => i.code)).toEqual(['duplicate-delivery'])
+    expect(blank.issues[0]?.message).toContain('اكتب اسمها')
+    expect(blank.warnings.map((w) => w.kind)).toEqual(['no-supplier'])
   })
 
   it('says when the company or the delivery number is missing, without blocking', () => {

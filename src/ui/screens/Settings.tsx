@@ -91,7 +91,8 @@ export function SettingsView({ settings, items, movements, save: write }: Settin
         إعدادات المخزن
       </h1>
       <p className={styles.note}>
-        حد الطلب بيتحسب لكل صنف من اللي اتصرف منه. الإعدادين دول بيحدّدوا الحساب.
+        حد الطلب بيتحسب لكل صنف من اللي اتصرف منه (من غير الصرف الملغي). الإعدادين دول بيحدّدوا
+        الحساب.
       </p>
 
       <ParsedField<number | null>

@@ -30,7 +30,24 @@ export function itemBalances(movements: readonly LedgerRow[]): Map<string, numbe
   return out
 }
 
-/** Total of صرف quantities per item. Reversals (تسوية) never reduce it. */
+/** Rows read from the workbook have neither field: nothing in it is told as cancelled. */
+interface Cancellable {
+  readonly id?: string
+  readonly reverses?: string | null
+}
+
+/**
+ * The movements the reorder point is worked out from: neither a cancel nor something cancelled.
+ * The workbook counts those too; the owner decided otherwise on 2026-12-23. Their dates go with
+ * them, or one issue cancelled for its wrong date would still stretch the months.
+ */
+export function withoutCancelled<T extends Cancellable>(movements: readonly T[]): readonly T[] {
+  const reversed = new Set(movements.flatMap((m) => m.reverses ?? []))
+  if (reversed.size === 0) return movements
+  return movements.filter((m) => !m.reverses && !(m.id !== undefined && reversed.has(m.id)))
+}
+
+/** Total of صرف quantities per item. Returns do not reduce it. */
 export function issuedTotals(movements: readonly LedgerRow[]): Map<string, number> {
   const out = new Map<string, number>()
   for (const m of movements) {

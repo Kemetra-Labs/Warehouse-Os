@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import {
   findDuplicateDelivery,
+  numberElsewhere,
   type ExistingReceipt,
   type ReceiptDraft,
 } from '../../domain/receipt'
@@ -169,13 +170,14 @@ export function useReceiveFlow(input: ReceiveFlowInput): ReceiveFlow {
   }
 
   const applyDeliveryNo = (deliveryNo: string): ScanFeedback => {
-    const dup = findDuplicateDelivery(existing, deliveryNo, selfId)
+    const next = { ...draft, deliveryNo }
+    const dup = findDuplicateDelivery(existing, next, selfId)
     if (dup) {
       onOpenExisting(dup.id)
       return 'known'
     }
-    onChange({ ...draft, deliveryNo })
-    setNotice(`رقم الإذن اتملى من الكود: ${deliveryNo}`)
+    onChange(next)
+    setNotice(numberElsewhere(existing, next, selfId) ?? `رقم الإذن اتملى من الكود: ${deliveryNo}`)
     return 'known'
   }
 

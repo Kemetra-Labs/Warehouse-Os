@@ -32,6 +32,13 @@
   grid-column: 1 / -1;
 }
 
+.elsewhere {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--attn);
+  font-size: var(--text-sm);
+}
+
 .input {
   min-block-size: calc(var(--tap-min) + var(--space-1));
   padding-inline: var(--space-3);
