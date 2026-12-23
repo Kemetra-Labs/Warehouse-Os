@@ -20,7 +20,7 @@ import { getFirebase } from '../firebase'
 import type { Listener, Unsubscribe } from '../listener'
 import type { Outbox } from '../outbox'
 import { EntryConflictError, type EntryPayload, type PostDeps } from '../post'
-import { watchWrite } from '../sync'
+import { watchDelete, watchWrite } from '../sync'
 import { listenCollection, type InvalidDoc } from './shared'
 
 export function subscribeEntries(
@@ -95,7 +95,7 @@ export function updateCountLines(
 /** Removes a draft for good (nothing it holds was ever posted). */
 export function deleteDraftDoc(id: string): Promise<void> {
   const { db } = getFirebase()
-  return watchWrite(deleteDoc(doc(db, 'drafts', id)))
+  return watchDelete(deleteDoc(doc(db, 'drafts', id)))
 }
 
 /** The kinds that are posted from a draft under the same id. */

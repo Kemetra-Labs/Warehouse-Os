@@ -21,12 +21,14 @@
   color: var(--attn);
 }
 
-.failed {
+.failed,
+.unreadable {
   color: var(--short-ink);
 }
 
 /* No network is a normal state in the store, not an alarm: muted text, a barred dashed ring. */
 .offline,
+.stopped,
 .checking {
   color: var(--muted);
 }

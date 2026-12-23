@@ -463,4 +463,13 @@ describe('previewPost (FR-033: warn before posting)', () => {
     expect(p.issues.map((i) => i.code)).toEqual(['unresolved'])
     expect(p.warnings).toEqual([expect.objectContaining({ kind: 'gtin-held', line: 1 })])
   })
+
+  it('says when the company or the delivery number is missing, without blocking', () => {
+    const items = [item('SCR-01')]
+    const kinds = (over: Partial<ReceiptDraft>): string[] =>
+      previewPost(draft([line()], over), { ...vctx(), items }).warnings.map((w) => w.kind)
+    expect(kinds({})).toEqual([])
+    expect(kinds({ supplier: ' ', deliveryNo: '' })).toEqual(['no-supplier', 'no-delivery-no'])
+    expect(codes(draft([line()], { supplier: '', deliveryNo: '' }))).toEqual([])
+  })
 })

@@ -14,6 +14,7 @@ export interface RestorePlan {
   readonly itemsToWrite: number
   readonly entriesToWrite: number
   readonly movementsToWrite: number
+  readonly draftsToWrite: number
   readonly photosToWrite: number
   /** Photos left out because the database's rules do not take them yet. */
   readonly photosRefused: number
@@ -209,6 +210,7 @@ export function planRestore(input: RestoreInput): RestorePlan {
     itemsToWrite: itemOps.length,
     entriesToWrite: plain.length + cancels.length,
     movementsToWrite,
+    draftsToWrite: draftOps.length,
     photosToWrite: photos.length,
     photosRefused: existing.photoCodes === null ? (input.photos ?? []).length : 0,
     ordersToWrite: orders.length,

@@ -7,7 +7,7 @@ import {
 } from '../../domain/photos'
 import { getFirebase } from '../firebase'
 import type { Listener, Unsubscribe } from '../listener'
-import { watchWrite } from '../sync'
+import { watchDelete, watchWrite } from '../sync'
 import { listenCollection } from './shared'
 
 /** The small photos, all of them. One that cannot be read is left out: its item shows none. */
@@ -57,5 +57,5 @@ export function deletePhoto(code: string): Promise<void> {
   const batch = writeBatch(db)
   batch.delete(doc(db, 'photos', code))
   batch.delete(doc(db, 'photoFiles', code))
-  return watchWrite(batch.commit())
+  return watchDelete(batch.commit())
 }

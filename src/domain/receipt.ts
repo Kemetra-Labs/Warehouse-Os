@@ -102,6 +102,12 @@ export type PostWarning =
       readonly line: number
       readonly message: string
     }
+  | {
+      /** About the receipt itself. Not blocking: goods can come before their papers. */
+      readonly kind: 'no-supplier' | 'no-delivery-no'
+      readonly line: null
+      readonly message: string
+    }
 
 /**
  * A posted receipt changes no item price: the price in use is derived from the ledger (the latest
@@ -375,12 +381,34 @@ function priceWarnings(resolved: readonly ResolvedLine[]): PostWarning[] {
     }))
 }
 
+/** A posted receipt is never edited, so what its header lacks is said before. */
+function headerWarnings(draft: ReceiptDraft): PostWarning[] {
+  const out: PostWarning[] = []
+  if (!hasText(draft.supplier)) {
+    out.push({
+      kind: 'no-supplier',
+      line: null,
+      message: 'اسم الشركة مش مكتوب. ارجع للعدّ واكتبه في بيانات الإذن لو معاك',
+    })
+  }
+  if (!hasText(draft.deliveryNo)) {
+    out.push({
+      kind: 'no-delivery-no',
+      line: null,
+      message:
+        'رقم الإذن مش مكتوب، فلو الإذن ده اتسجّل مرتين محدش هينبّهك. ارجع للعدّ واكتبه لو معاك',
+    })
+  }
+  return out
+}
+
 /** Everything the storekeeper must acknowledge before posting. */
 function planWarnings(
+  draft: ReceiptDraft,
   resolved: readonly ResolvedLine[],
   gtinWarnings: readonly PostWarning[],
 ): PostWarning[] {
-  return [...priceWarnings(resolved), ...gtinWarnings]
+  return [...headerWarnings(draft), ...priceWarnings(resolved), ...gtinWarnings]
 }
 
 /**
@@ -394,7 +422,7 @@ export function toPostBatch(draft: ReceiptDraft, ctx: PostContext): PostBatch {
   return {
     movements: received.map((r) => movementFor(draft, r.line, r.item.code, ctx)),
     gtinLinks: [...links].map(([code, addGtins]) => ({ code, addGtins })),
-    warnings: planWarnings(resolved, warnings),
+    warnings: planWarnings(draft, resolved, warnings),
   }
 }
 
@@ -405,7 +433,7 @@ export interface PostPreview {
 
 /**
  * What the confirm step shows before anything is queued (FR-033: warn first): the blocking
- * issues plus the price and GTIN warnings, for the lines that already resolve to an item.
+ * issues plus the warnings (header, price, GTIN), for the lines that already resolve to an item.
  */
 export function previewPost(
   draft: ReceiptDraft,
@@ -418,6 +446,6 @@ export function previewPost(
   })
   return {
     issues: validateForPost(draft, ctx),
-    warnings: planWarnings(resolved, planGtins(resolved, ctx.items).warnings),
+    warnings: planWarnings(draft, resolved, planGtins(resolved, ctx.items).warnings),
   }
 }

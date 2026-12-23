@@ -64,6 +64,8 @@ export interface ShellProps {
   readonly loading?: boolean
   /** Live updates stopped after the data loaded: the screens stay, under a note. */
   readonly stale?: boolean
+  /** The server has answered since the app opened. */
+  readonly confirmed: boolean
 }
 
 /** While the first data loads: the shape of a screen, and what to do when there is no network. */
@@ -85,7 +87,7 @@ function LoadingScreen({ online }: { readonly online: boolean }) {
  * with a centre + on a phone, a side rail with the two jobs in it on a wide screen. A task in
  * progress hides the navigation on a phone; on a wide screen the rail keeps its places.
  */
-export function Shell({ loading = false, stale = false }: ShellProps) {
+export function Shell({ loading = false, stale = false, confirmed }: ShellProps) {
   const sync = useSyncState()
   const online = useOnline()
   const navigate = useNavigate()
@@ -115,7 +117,8 @@ export function Shell({ loading = false, stale = false }: ShellProps) {
         </div>
         <SyncPill
           state={sync}
-          checking={loading}
+          checking={loading || !confirmed}
+          stopped={stale}
           online={online}
           onOpen={() => void navigate('/unsent')}
         />

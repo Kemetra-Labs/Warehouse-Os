@@ -90,6 +90,10 @@ describe('ReceiptFlow', () => {
     type(inputByLabel(host, 'الكمية في الفاتورة'), '1')
     click(buttonByText(host, 'راجع'))
     await flush()
+    // No delivery number (nor a price): posting waits until that is accepted.
+    expect(host.textContent).toContain('رقم الإذن مش مكتوب')
+    expect(buttonByText(host, 'اعتماد')?.disabled).toBe(true)
+    click(host.querySelector('input[type="checkbox"]'))
     click(buttonByText(host, 'اعتماد'))
     click(buttonByText(host, 'اعتمد الإذن'))
     await flush()

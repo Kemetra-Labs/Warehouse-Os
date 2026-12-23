@@ -71,12 +71,14 @@ export interface AppRoutesProps {
   readonly loading?: boolean
   /** Live updates stopped after loading. */
   readonly stale?: boolean
+  /** The server has answered, not only this device's copy: until then nothing is called synced. */
+  readonly confirmed: boolean
 }
 
-export function AppRoutes({ loading = false, stale = false }: AppRoutesProps) {
+export function AppRoutes({ loading = false, stale = false, confirmed }: AppRoutesProps) {
   return (
     <Routes>
-      <Route element={<Shell loading={loading} stale={stale} />}>
+      <Route element={<Shell loading={loading} stale={stale} confirmed={confirmed} />}>
         <Route index element={<Home />} />
         {/* Not lazy: the items, the card and the form must open offline without a new chunk. */}
         <Route path="items" element={<Items />} />

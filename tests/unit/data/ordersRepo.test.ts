@@ -1,5 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { deleteOrder, saveOrders } from '../../../src/data/repos/orders'
+import { deleteDraftDoc } from '../../../src/data/repos/entries'
+import { syncStore } from '../../../src/data/sync'
 
 const mocks = vi.hoisted(() => ({
   batches: [] as { set: ReturnType<typeof vi.fn>; commit: () => Promise<void> }[],
@@ -42,4 +44,16 @@ it('keeps one order per item, in batches Firestore takes', async () => {
 it('drops an order', async () => {
   await deleteOrder('SCR-01')
   expect(mocks.remove).toHaveBeenCalledExactlyOnceWith('orders/SCR-01')
+})
+
+it('a delete counts as waiting until the server answers', async () => {
+  let answer = (): void => undefined
+  mocks.remove.mockImplementation(() => new Promise<void>((resolve) => (answer = resolve)))
+  for (const remove of [() => deleteOrder('SCR-01'), () => deleteDraftDoc('d1')]) {
+    const write = remove()
+    expect(syncStore.pendingCount()).toBe(1)
+    answer()
+    await write
+    expect(syncStore.pendingCount()).toBe(0)
+  }
 })

@@ -150,6 +150,11 @@ export function RestoreBackup({ makeStore = createRestoreStore }: RestoreBackupP
             <li>
               مستندات هتتضاف: <b>{ready.summary.entriesToWrite}</b>
             </li>
+            {ready.summary.draftsToWrite > 0 ? (
+              <li>
+                مسودات هتتضاف: <b>{ready.summary.draftsToWrite}</b>
+              </li>
+            ) : null}
             {ready.summary.photosToWrite > 0 ? (
               <li>
                 صور هتتضاف: <b>{ready.summary.photosToWrite}</b> (الحجم الصغير)
@@ -199,6 +204,7 @@ export function RestoreBackup({ makeStore = createRestoreStore }: RestoreBackupP
       {stage.kind === 'done' ? (
         <p className={styles.done} role="status" data-testid="restore-done">
           اتستعاد {stage.summary.itemsToWrite} صنف و{stage.summary.movementsToWrite} حركة
+          {stage.summary.draftsToWrite > 0 ? ` و${stage.summary.draftsToWrite} مسودة` : ''}
           {stage.summary.photosToWrite > 0 ? ` و${stage.summary.photosToWrite} صورة` : ''}
           {stage.summary.ordersToWrite > 0 ? ` و${stage.summary.ordersToWrite} سجل طلب` : ''}.
         </p>

@@ -5,7 +5,7 @@ import { DEFAULT_SETTINGS } from '../../../src/data/convert'
 import type { PlannedOp } from '../../../src/data/importWriter'
 import type { RestoreStore, SettingsPatch } from '../../../src/data/restoreWriter'
 import { project, type StoredEntry } from '../../../src/domain/entry'
-import { entrySchema } from '../../../src/domain/types'
+import { draftSchema, entrySchema } from '../../../src/domain/types'
 import { backupFile, type BackupData } from '../../../src/excel/backup'
 import { RestoreBackup } from '../../../src/ui/screens/RestoreBackup'
 import { buttonByText, click, flush } from '../../helpers/dom'
@@ -136,6 +136,30 @@ describe('RestoreBackup', () => {
     )
     expect(buttonByText(host, 'مفيش حاجة تتستعاد')?.disabled).toBe(true)
     expect(committed).toEqual([])
+  })
+
+  it('says so when drafts are all there is to restore', async () => {
+    const draft = draftSchema.parse({
+      kind: 'issue',
+      status: 'draft',
+      businessDate: '2026-10-12',
+      createdBy: 'someone',
+      rep: 'مندوب',
+      permits: [],
+      requested: [],
+      issued: [],
+      number: 1,
+    })
+    const data = { ...DATA, stored: { ...DATA.stored, drafts: [{ ...draft, id: 'd1' }] } }
+    await mount(makeStore({ items: ['SCR-01', 'SCR-02'], entries: ['r1'], settings: true }))
+    await pick((await backupFile(data, '2026-10-12')).bytes)
+    expect(host.querySelector('[data-testid="restore-summary"]')?.textContent).toContain(
+      'مسودات هتتضاف: 1',
+    )
+    click(buttonByText(host, 'استعد دلوقتي'))
+    await flush()
+    await flush()
+    expect(host.querySelector('[data-testid="restore-done"]')?.textContent).toContain('1 مسودة')
   })
 
   it('refuses a file with problems, lists them, and writes nothing', async () => {

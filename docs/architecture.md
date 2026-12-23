@@ -40,6 +40,11 @@ server refuses it, the server is asked: if it already holds the entry, the outbo
 cleared; otherwise it is kept as failed for the unsent screen. On start and when the network
 comes back, pending entries are checked and sent again.
 
+The sync pill (`src/data/sync.ts`) says synced only after the server itself has answered since the
+app opened. Deletes count as waiting too, though no snapshot shows them. A refused edit (no outbox
+entry holds it) is remembered on the device until it is dismissed. Known limit: an edit made
+offline and refused after the app was closed and opened again is not told.
+
 `src/data/posting.ts` builds each kind of entry from the domain rules.
 
 ## Store rules (decided 2026-12-21)
