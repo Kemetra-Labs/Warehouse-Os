@@ -145,6 +145,12 @@ describe('daySheet', () => {
     expect([s.late, s.elsewhere]).toEqual([[], []])
   })
 
+  it('says nothing of an older document that came late together with its cancel', () => {
+    const older = { ...received(10, 'r2', 5), postedAt: noon(14) }
+    const s = sheetOf([issued(12, 4), older, { ...cancelOf(older, 10), postedAt: noon(14) }])
+    expect(s.rebalanced).toEqual([])
+  })
+
   it('goes by the day in Cairo when a document arrives near midnight', () => {
     const at = (iso: string) => ({ ...received(12, 'r1', 5), postedAt: ts(Date.parse(iso)) })
     // Cairo is three hours ahead in October.
@@ -202,7 +208,11 @@ describe('daySheet', () => {
     const settled = on(12, { type: 'تسوية', qty: 1, source: { kind: 'count', id: 'c2' } })
     const s = sheetOf([settled], DAY, [count('c1'), count('c2'), count('c3', 'draft')])
     expect(s.matched).toEqual([
-      expect.objectContaining({ label: 'جرد المخزن كله', link: '/count/c1' }),
+      expect.objectContaining({ label: 'جرد المخزن كله · 0 صنف اتعدّ', link: '/count/c1' }),
     ])
+    expect(s.late).toEqual([])
+    // Nothing moved, so only the count itself can say that it came after the day.
+    const after = sheetOf([], DAY, [{ ...count('c1'), postedAt: noon(14) }])
+    expect(labels(after.late)).toEqual(['جرد المخزن كله · 0 صنف اتعدّ'])
   })
 })

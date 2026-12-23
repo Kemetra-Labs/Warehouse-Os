@@ -1,6 +1,7 @@
 import { useMemo, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { useData } from '../../../data/DataProvider'
+import { countDay } from '../../../domain/count'
 import { cairoToday, isRealDay } from '../../../domain/dates'
 import {
   DAY_GROUPS,
@@ -174,9 +175,11 @@ function Group(props: {
 /** Documents still open that belong on the sheet: a reminder on the screen, before the sheet is printed. */
 function StillOpen({ day, today }: { readonly day: string; readonly today: string }) {
   const { receipts, issueBatches, counts } = useData()
-  const open = [...receipts, ...issueBatches, ...counts]
-    .filter((d) => d.status === 'draft')
-    .filter((d) => day === today || d.businessDate === day).length
+  const isOpen = (d: { readonly status: string }): boolean => d.status === 'draft'
+  // A count is posted under the day its last item was counted, not the day it was started.
+  const open =
+    [...receipts, ...issueBatches].filter((d) => isOpen(d) && d.businessDate === day).length +
+    counts.filter((c) => isOpen(c) && countDay(c, today) === day).length
   if (open === 0) return null
   return (
     <p className={styles.notice}>

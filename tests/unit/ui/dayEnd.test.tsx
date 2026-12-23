@@ -88,19 +88,23 @@ it('has nothing to print on a quiet day, and says when the date typed is not use
   expect(host.textContent).toContain('مفيش كميات محسوبة بتاريخ اليوم ده')
 })
 
-it('reminds of open documents today and on their own day, on the screen only', async () => {
-  mocks.data = { ...mocks.data, receipts: [receiptDoc({ status: 'draft' })] }
-  await mount(`day=${cairoToday()}`)
-  const open = [...host.querySelectorAll('p')].find((p) => p.textContent?.includes('مفتوحة'))
-  expect(open?.textContent).toContain('(1)')
-  expect(open?.className).not.toContain('keep')
-  await act(async () => root.render(null))
-  await mount('day=2026-10-11')
-  expect(host.textContent).not.toContain('مفتوحة')
-  // The next morning, a draft dated on the day still belongs on its sheet.
-  await act(async () => root.render(null))
+it('reminds of the documents still open for the day, on the screen only', async () => {
+  const line = { itemCode: 'SCR-01', countedQty: 1, countedAtMs: Date.UTC(2026, 9, 12, 9) }
+  mocks.data = {
+    ...mocks.data,
+    receipts: [receiptDoc({ status: 'draft' })],
+    // Started on the 10th and last counted on the 12th: it will be posted as of the 12th.
+    counts: [{ status: 'draft', businessDate: '2026-10-10', scope: '', lines: [line] }],
+  }
   await mount('day=2026-10-12')
-  expect(host.textContent).toContain('مفتوحة')
+  const open = [...host.querySelectorAll('p')].find((p) => p.textContent?.includes('مفتوحة'))
+  expect(open?.textContent).toContain('(2)')
+  expect(open?.className).not.toContain('keep')
+  for (const day of ['2026-10-10', cairoToday()]) {
+    await act(async () => root.render(null))
+    await mount(`day=${day}`)
+    expect(host.textContent).not.toContain('مفتوحة')
+  }
 })
 
 const paragraph = (text: string): HTMLElement | undefined =>

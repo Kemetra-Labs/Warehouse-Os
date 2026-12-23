@@ -4,7 +4,7 @@
  * that reached the server on a later day, and one that reached it on this day under another date.
  */
 import { cairoToday, toMillis } from './dates'
-import { scopeLabel } from './count'
+import { countedLines, scopeLabel } from './count'
 import type { CountRow, IssueRow, MovementRow } from './entry'
 import { describeDocument, type DocumentInfo } from './itemHistory'
 import { ltr } from './itemLabel'
@@ -87,11 +87,13 @@ const DAY_MS = 86_400_000
  * Whether the server got it before the day (-1), on it (0) or after it (1). One written offline can
  * be got after the day it was written on. The workbook, and one with no time yet, count as in time.
  */
-function arrivalFor(day: string): (m: MovementRow) => -1 | 0 | 1 {
+function arrivalFor(
+  day: string,
+): (m: { readonly postedAt?: unknown; readonly source?: MovementRow['source'] }) => -1 | 0 | 1 {
   const start = Date.parse(`${day}T00:00:00Z`)
   return (m) => {
     const ms = toMillis(m.postedAt)
-    if (m.source.kind === 'import' || ms === 0) return -1
+    if (m.source?.kind === 'import' || ms === 0) return -1
     // Far from the day there is no need to ask for the Cairo date, which is slow.
     if (ms < start - DAY_MS) return -1
     if (ms > start + 2 * DAY_MS) return 1
@@ -177,22 +179,30 @@ export function daySheet({ movements, issueBatches, counts, day }: DayInput): Da
       substituteFor: m.substituteFor?.itemCode ?? null,
     })
   }
+  // A count that matched writes no movement, so it is named and dated from the count itself.
+  const matched = counts.filter(
+    (c) => c.status === 'posted' && c.businessDate === day && !settling.has(c.id),
+  )
+  const countNamed = (c: CountRow): DayDocument => ({
+    key: c.id,
+    day,
+    label: `جرد ${scopeLabel(c.scope)} · ${countedLines(c.lines).length} صنف اتعدّ`,
+    link: `/count/${c.id}`,
+  })
+  const older = movements.filter((m) => m.businessDate < day && shown.has(m.itemCode) && isLate(m))
+  // A document and its cancel that came together changed nothing.
+  const came = new Set(older.map((m) => m.id))
+  const nothing = new Set(
+    older.flatMap((m) => (m.reverses !== null && came.has(m.reverses) ? [m.id, m.reverses] : [])),
+  )
+
   return {
     groups,
-    matched: counts
-      .filter((c) => c.status === 'posted' && c.businessDate === day && !settling.has(c.id))
-      .map((c) => ({
-        key: c.id,
-        day,
-        label: `جرد ${scopeLabel(c.scope)}`,
-        link: `/count/${c.id}`,
-      })),
+    matched: matched.map(countNamed),
     undone: documentsOf(undone),
-    late: documentsOf(late),
+    late: [...documentsOf(late), ...matched.filter((c) => arrival(c) === 1).map(countNamed)],
     elsewhere: documentsOf(movements.filter((m) => m.businessDate !== day && arrival(m) === 0)),
-    rebalanced: documentsOf(
-      movements.filter((m) => m.businessDate < day && shown.has(m.itemCode) && isLate(m)),
-    ),
+    rebalanced: documentsOf(older.filter((m) => !nothing.has(m.id))),
   }
 }
 
