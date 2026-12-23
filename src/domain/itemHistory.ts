@@ -1,4 +1,5 @@
 import { effect } from './ledger'
+import { isSupplierReturn } from './supplierReturn'
 import type { Movement } from './types'
 
 export type HistoryMovement = Movement & { readonly id: string }
@@ -88,6 +89,16 @@ export function describeDocument(m: Movement): DocumentInfo {
   }
   if (source.kind === 'import') {
     return { label: join(['من ملف الإكسيل', docNumber, reference]), link: null }
+  }
+  if (isSupplierReturn(m)) {
+    return {
+      label: join([
+        m.reverses === null ? 'مرتجع للشركة' : 'إلغاء مرتجع للشركة',
+        docNumber === null ? null : `إذن ${docNumber}`,
+        reason,
+      ]),
+      link: `/company-return/${source.id}`,
+    }
   }
   return {
     label: join([reason, docNumber, reference]),

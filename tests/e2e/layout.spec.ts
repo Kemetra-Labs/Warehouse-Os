@@ -342,6 +342,28 @@ test.describe('no horizontal overflow at 412 px', () => {
     await expectNoOverflow(page, 'one company')
     await visit(page, '/reports/day', 'end of day, with a receipt')
     await expect(page.getByRole('list', { name: 'اللي دخل' })).toContainText(NAME_RECEIVE)
+
+    // One piece goes back to the company, on a permit that its statement lists.
+    await visit(page, '/company-return', 'returns to a company')
+    await visit(page, '/company-return/new', 'a new return')
+    await page.getByLabel('الشركة').selectOption({ index: 1 })
+    await page.getByRole('button', { name: 'ضيف صنف' }).click()
+    await page
+      .getByRole('dialog')
+      .getByRole('searchbox')
+      .fill(String(PAGE_BASE + 1))
+    await page.getByRole('dialog').getByRole('button').filter({ hasText: NAME_RECEIVE }).click()
+    await page.getByLabel(/^كمية /).fill('1')
+    await page.getByRole('button', { name: 'تالف', exact: true }).click()
+    await expectNoOverflow(page, 'a new return, filled')
+    await page.getByRole('button', { name: 'سجّل المرتجع' }).click()
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('إذن مرتجع رقم')
+    await expectNoOverflow(page, 'a return permit')
+    await visit(page, '/company-return', 'returns, with one')
+    await visit(page, '/reports/companies', 'companies, with a return')
+    await page.getByRole('list', { name: 'الشركات' }).getByRole('link').first().click()
+    await expect(page.getByRole('list', { name: 'مرتجع للشركة' })).toBeVisible()
+    await expectNoOverflow(page, 'a company with a return')
   })
 
   test('the sealed receipt page with long item names; the bottom bar still takes clicks', async ({

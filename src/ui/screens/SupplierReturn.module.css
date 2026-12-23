@@ -1,0 +1,154 @@
+.screen {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  padding-block-end: var(--space-5);
+}
+
+.screen nav a {
+  display: inline-grid;
+  place-items: center;
+  min-block-size: var(--tap-min);
+  color: var(--count-ink);
+  font-size: var(--text-sm);
+  font-weight: 800;
+}
+
+.title {
+  margin: 0;
+  color: var(--bone);
+  font-size: var(--text-xl);
+  font-weight: 800;
+}
+
+.meta {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.start {
+  display: grid;
+  place-items: center;
+  min-block-size: var(--tap-main);
+  border-radius: var(--radius-md);
+  background: var(--bone);
+  color: var(--ground);
+  font-size: var(--text-md);
+  font-weight: 800;
+  text-decoration: none;
+}
+
+.list,
+.lines {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-3);
+  min-block-size: var(--tap-main);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+  color: var(--bone);
+  text-decoration: none;
+}
+
+.row span {
+  display: grid;
+  gap: var(--space-1);
+  min-inline-size: 0;
+}
+
+.row small,
+.name small {
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.line {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+}
+
+.name {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  font-weight: 700;
+}
+
+.field {
+  display: grid;
+  gap: var(--space-1);
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+
+.field input,
+.field select {
+  min-block-size: var(--tap-min);
+  min-inline-size: 0;
+  padding-inline: var(--space-3);
+  border: 1px solid var(--control-line);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+  color: var(--bone);
+  font-family: inherit;
+  font-size: var(--text-md);
+}
+
+.qty input {
+  font-size: var(--text-xl);
+  font-weight: 800;
+  text-align: center;
+}
+
+.presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.preview {
+  margin: 0;
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+  font-size: var(--text-sm);
+  text-align: center;
+}
+
+.issues {
+  margin: 0;
+  padding-inline-start: var(--space-5);
+  color: var(--short-ink);
+  font-size: var(--text-sm);
+}
+
+.error {
+  margin: 0;
+  color: var(--short-ink);
+  font-size: var(--text-sm);
+  font-weight: 700;
+}

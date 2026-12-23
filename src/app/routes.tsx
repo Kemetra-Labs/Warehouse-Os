@@ -41,6 +41,15 @@ const TraceBatch = lazy(() => import('../ui/screens/reports/TraceBatch'))
 const ItemStatement = lazy(() => import('../ui/screens/reports/ItemStatement'))
 const ItemCards = lazy(() => import('../ui/screens/reports/ItemCards'))
 
+// Lazy: goods going back to a company, now and then.
+const SupplierReturns = lazy(() => import('../ui/screens/SupplierReturn'))
+const NewSupplierReturn = lazy(() =>
+  import('../ui/screens/SupplierReturn').then((m) => ({ default: m.NewSupplierReturn })),
+)
+const SupplierReturnPage = lazy(() =>
+  import('../ui/screens/SupplierReturn').then((m) => ({ default: m.SupplierReturnPage })),
+)
+
 const CountSheet = lazy(() => import('../ui/screens/reports/CountSheet'))
 // Lazy: the stock count, a few times a year.
 const CountStart = lazy(() => import('../ui/screens/count/CountStart'))
@@ -61,6 +70,9 @@ const LAZY_SCREENS = [
   { path: 'reports/item/:code', Screen: ItemStatement },
   { path: 'reports/cards', Screen: ItemCards },
   { path: 'reports/count-sheet', Screen: CountSheet },
+  { path: 'company-return', Screen: SupplierReturns },
+  { path: 'company-return/new', Screen: NewSupplierReturn },
+  { path: 'company-return/:id', Screen: SupplierReturnPage },
   { path: 'count', Screen: CountStart },
   { path: 'count/:id', Screen: CountFlow },
 ]

@@ -138,7 +138,9 @@ export async function checkEntry(payload: EntryPayload): Promise<boolean> {
 }
 
 /** The Firebase side of every post. */
-export const entryDeps = (outbox: Pick<Outbox, 'put' | 'markAcked' | 'markFailed'>): PostDeps => ({
+export const entryDeps = (
+  outbox: Pick<Outbox, 'put' | 'putAll' | 'markAcked' | 'markFailed'>,
+): PostDeps => ({
   outbox,
   commit: commitEntry,
   check: checkEntry,

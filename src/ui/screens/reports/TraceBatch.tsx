@@ -77,6 +77,14 @@ function Trace({ trace: t }: { readonly trace: BatchTrace }) {
           <dd>{t.atMost ?? 'مش معروف، بص على الرف'}</dd>
         </div>
       </dl>
+      {t.sentBack > 0 ? (
+        <p className={notice}>رجع للشركة من التشغيلة دي {t.sentBack} بإذن مرتجع.</p>
+      ) : null}
+      {t.sentBackUnnamed > 0 ? (
+        <p className={notice}>
+          ورجع للشركة من الصنف {t.sentBackUnnamed} من غير رقم تشغيلة، وممكن يكون فيهم منها.
+        </p>
+      ) : null}
       {t.unnumbered > 0 ? (
         <p className={notice}>
           دخل من الصنف ده {t.unnumbered} من غير رقم تشغيلة، وممكن يكون فيهم منها. بص على كل العلب

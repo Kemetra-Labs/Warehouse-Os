@@ -91,6 +91,12 @@ export const MORE_LINKS: readonly MoreLink[] = [
     icon: 'M5 4h14v16H5zM8 12l3 3 5-6',
   },
   {
+    to: '/company-return',
+    label: 'مرتجع للشركة',
+    hint: 'أصناف راجعة للشركة، بإذن مطبوع',
+    icon: 'M9 7L4 12l5 5M4 12h11a5 5 0 0 1 0 10h-2',
+  },
+  {
     to: '/exports',
     label: 'التصدير والطباعة',
     hint: 'الأذون، سطور الإكسيل، والنسخة الاحتياطية',

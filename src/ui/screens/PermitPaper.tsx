@@ -7,6 +7,7 @@ import { postedTotals } from '../../domain/issue'
 import { itemLabel, ltr } from '../../domain/itemLabel'
 import { formatMoney } from '../../domain/money'
 import { lineValueMinor, receiptTotalMinor } from '../../domain/receipt'
+import type { SupplierReturn } from '../../domain/supplierReturn'
 import type { IssueBatch, Item, Receipt } from '../../domain/types'
 import {
   HEADER_LINES,
@@ -217,6 +218,79 @@ export function ReceiptPaper({ receipt, items }: ReceiptPaperProps) {
           <td />
           <td>{formatMoney(receiptTotalMinor(receipt.lines))}</td>
           <td />
+        </tr>
+      </tbody>
+    </Paper>
+  )
+}
+
+const RETURN_COLUMNS = [
+  'م',
+  'ص',
+  'الكود',
+  'الصنف',
+  'التشغيلة',
+  'الصلاحية',
+  'الكمية',
+  'السعر',
+  'القيمة',
+]
+
+/** إذن مرتجع للشركة on paper. A line cancelled alone is left out of it. */
+export function ReturnPaper({
+  permit,
+  items,
+}: {
+  readonly permit: SupplierReturn
+  readonly items: readonly ItemInfo[]
+}) {
+  const byCode = new Map(items.map((i) => [i.code, i]))
+  const lines = permit.cancelled ? permit.lines : permit.lines.filter((l) => !l.cancelled)
+  return (
+    <Paper
+      wide
+      title={`إذن مرتجع للشركة رقم ${permit.number}`}
+      cancelled={permit.cancelled}
+      info={[
+        `الشركة: ${permit.supplier}`,
+        `التاريخ: ${formatDay(permit.day)}`,
+        `السبب: ${permit.reason}`,
+      ]}
+      columns={RETURN_COLUMNS}
+      signatures={RECEIPT_SIGNATURES}
+    >
+      <tbody>
+        {lines.map((line, i) => {
+          const item = byCode.get(line.itemCode)
+          return (
+            <tr key={line.id}>
+              <td>{i + 1}</td>
+              <td>{item?.page}</td>
+              <td>
+                <Bdi>{line.itemCode}</Bdi>
+              </td>
+              <td className={styles.text}>{item ? itemLabel(item) : ''}</td>
+              <td>
+                <Bdi>{line.batchNo}</Bdi>
+              </td>
+              <td>
+                <Bdi>{formatExpiry(line.expiry)}</Bdi>
+              </td>
+              <td>{line.qty}</td>
+              <td>{formatMoney(line.priceMinor)}</td>
+              <td>{formatMoney(line.qty * line.priceMinor)}</td>
+            </tr>
+          )
+        })}
+      </tbody>
+      <tbody className={styles.totals}>
+        <tr>
+          <th colSpan={6} scope="row">
+            الإجمالي
+          </th>
+          <td>{lines.reduce((n, l) => n + l.qty, 0)}</td>
+          <td />
+          <td>{formatMoney(lines.reduce((n, l) => n + l.qty * l.priceMinor, 0))}</td>
         </tr>
       </tbody>
     </Paper>
