@@ -192,6 +192,24 @@ describe('ReceiptReview: اعتماد is disabled until the review is valid', ()
     expect(post()?.disabled).toBe(false)
   })
 
+  it('a receipt that arrives while the confirm sheet is open closes it', async () => {
+    const initial = draftWith([goodLine(1, ITEM_A)])
+    const onPost = vi.fn(() => Promise.resolve(okResult()))
+    await mount(initial, { onPost })
+    click(post())
+    expect(confirm()).toBeTruthy()
+    const existing: Opts['existing'] = [
+      { id: 'old', deliveryNo: '19808953', supplier: 'شركة ص', status: 'posted' },
+    ]
+    act(() => root.render(<Harness key={mounts} initial={initial} opts={{ existing, onPost }} />))
+    click(confirm()) // still on its way out
+    expect(onPost).not.toHaveBeenCalled()
+    act(() => void vi.advanceTimersByTime(500))
+    expect(sheet()).toBeNull()
+    expect(host.textContent).toContain('متسجّل قبل كده (شركة ص)')
+    expect(post()?.disabled).toBe(true)
+  })
+
   it('a clean receipt can be posted', async () => {
     await mount(draftWith([goodLine(1, ITEM_A), goodLine(2, ITEM_B)]))
     expect(post()?.disabled).toBe(false)

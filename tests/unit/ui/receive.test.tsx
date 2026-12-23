@@ -844,6 +844,29 @@ describe('Receive: a focused task in steps', () => {
     expect(current()).toBe('البيانات')
   })
 
+  it('step 1 forgets a company that was typed and cleared', async () => {
+    const fake = fakeScanSource()
+    await act(async () => {
+      root.render(
+        <Harness
+          key={++mounts}
+          initial={newDraft(DAY)}
+          source={fake.source}
+          existing={[{ id: 'ex3', deliveryNo: '555', supplier: '', status: 'posted' }]}
+        />,
+      )
+    })
+    await flush()
+    type(inputByLabel(host, 'الشركة'), 'شركة س')
+    expect(latest.supplier).toBe('شركة س')
+    type(inputByLabel(host, 'الشركة'), '')
+    expect(latest.supplier).toBe('')
+    type(inputByLabel(host, 'رقم الإذن'), '555')
+    submit(startButton()?.closest('form') ?? null)
+    expect(onOpenExisting).toHaveBeenCalledWith('ex3')
+    expect(current()).toBe('البيانات')
+  })
+
   it('a draft that already has a header opens straight on counting, the header in the task bar', async () => {
     await mount(draftWith([]), { stay: true })
     expect(current()).toBe('العدّ')
