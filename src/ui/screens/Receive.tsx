@@ -15,6 +15,7 @@ import type { Item, ReceiptLine } from '../../domain/types'
 import { Scanner } from '../../scan/Scanner'
 import type { ScanSource } from '../../scan/types'
 import { Button } from '../components/Button'
+import { DeleteDraft } from '../components/DeleteDraft'
 import { FieldValidityProvider } from '../components/FieldValidity'
 import { ItemPickerSheet } from '../components/ItemPickerSheet'
 import { SearchBox } from '../components/SearchBox'
@@ -48,6 +49,8 @@ export interface ReceiveProps {
   readonly onReview: () => void
   /** The ✕: leave the task (the draft is autosaved). */
   readonly onExit?: () => void
+  /** Deletes the draft for good and leaves. Without it: no such button. */
+  readonly onDelete?: () => void
 }
 
 interface Removed {
@@ -198,6 +201,10 @@ export function Receive(props: ReceiveProps) {
   }
   const exit = props.onExit ?? (() => undefined)
   const savedAsDraft = !isBlankDraft(draft)
+  const deleteDraft =
+    props.onDelete && (savedAsDraft || pending !== null) ? (
+      <DeleteDraft title="تمسح مسودة الاستلام؟" onDelete={props.onDelete} />
+    ) : null
 
   if (!counting) {
     return (
@@ -220,6 +227,7 @@ export function Receive(props: ReceiveProps) {
           onOpenExisting={props.onOpenExisting}
           onStart={() => setCounting(true)}
         />
+        {deleteDraft}
       </section>
     )
   }
@@ -392,6 +400,7 @@ export function Receive(props: ReceiveProps) {
                   : 'وجّه الكاميرا على باركود أول علبة، أو دوّر على الصنف.'}
               </p>
             ) : null}
+            {deleteDraft}
           </div>
         </WorkSplit>
 

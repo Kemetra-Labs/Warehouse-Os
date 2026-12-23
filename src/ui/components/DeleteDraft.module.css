@@ -1,0 +1,23 @@
+.link {
+  justify-self: center;
+  min-block-size: var(--tap-nav);
+  padding-inline: var(--space-4);
+  border: 0;
+  background: none;
+  color: var(--short-ink);
+  font-family: inherit;
+  font-size: var(--text-sm);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+
+.confirm {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.confirm p {
+  margin: 0;
+}

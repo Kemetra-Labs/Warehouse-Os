@@ -4,6 +4,8 @@ import styles from './Count.module.css'
 
 export interface CountFieldProps {
   readonly name: string
+  /** Said in place of the usual label where the same item has a second field. */
+  readonly label?: string
   /** Null while the item is uncounted: the field is empty, never a zero. */
   readonly value: number | null
   /** What was typed when it is not a whole number: kept here, marked, and never counted. */
@@ -24,7 +26,7 @@ function focusNext(from: HTMLInputElement): void {
 }
 
 /** The count of one item. */
-export function CountField({ name, value, invalid, onCommit, onInvalid }: CountFieldProps) {
+export function CountField({ name, label, value, invalid, onCommit, onInvalid }: CountFieldProps) {
   return (
     <input
       className={styles.qty}
@@ -33,7 +35,7 @@ export function CountField({ name, value, invalid, onCommit, onInvalid }: CountF
       enterKeyHint="next"
       dir="ltr"
       autoComplete="off"
-      aria-label={`العدد الفعلي: ${name}`}
+      aria-label={label ?? `العدد الفعلي: ${name}`}
       aria-invalid={invalid !== null}
       placeholder="؟"
       value={invalid ?? textOf(value)}

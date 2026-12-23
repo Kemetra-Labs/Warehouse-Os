@@ -149,3 +149,30 @@ export function isBlankDraft(draft: ReceiptDraft): boolean {
   ]
   return draft.lines.length === 0 && header.every((h) => (h ?? '').trim() === '')
 }
+
+/** The usual reasons for a count that is under the invoice, and for one over it. */
+export const SHORT_REASONS: readonly string[] = ['ناقص من المورد', 'تالف', 'لم يصل']
+export const OVER_REASONS: readonly string[] = ['زيادة من المورد', 'الفاتورة مكتوبة غلط']
+
+/** The reasons to offer for a line; none while its count and the invoice agree or are not both in. */
+export function reasonsFor(line: ReceiptLine): readonly string[] {
+  const diff = lineDiff(line)
+  if (line.invoicedQty <= 0 || diff === 0) return []
+  return diff > 0 ? OVER_REASONS : SHORT_REASONS
+}
+
+/**
+ * The draft without the ready reasons its counts no longer call for: "ناقص من المورد" picked at 4
+ * of 5, before the fifth was found. A reason typed by hand is only dropped with the difference.
+ */
+export function withFittingReasons(draft: ReceiptDraft): ReceiptDraft {
+  const fits = (line: ReceiptLine): boolean => {
+    const reason = line.diffReason?.trim() ?? ''
+    if (reason === '' || line.invoicedQty <= 0) return true
+    if (lineDiff(line) === 0) return false
+    const ready = SHORT_REASONS.includes(reason) || OVER_REASONS.includes(reason)
+    return !ready || reasonsFor(line).includes(reason)
+  }
+  if (draft.lines.every(fits)) return draft
+  return { ...draft, lines: draft.lines.map((l) => (fits(l) ? l : { ...l, diffReason: null })) }
+}

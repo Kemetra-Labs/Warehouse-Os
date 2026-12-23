@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { useAuth } from '../../../app/AuthProvider'
 import { useData } from '../../../data/DataProvider'
@@ -171,32 +171,41 @@ function CountEditor({ id, stored, scope }: EditorProps) {
 
   if (gone && !posted) return <Missing id={id} />
 
+  const bar = (docked?: ReactNode): ReactNode => (
+    <TaskBar
+      titleId="count-title"
+      title={review ? 'مراجعة الجرد' : 'الجرد'}
+      titleRef={title}
+      sub={scopeLabel(draft.scope)}
+      steps={STEPS}
+      stepsLabel="خطوات الجرد"
+      step={review ? 1 : 0}
+      saved={draft.lines.length > 0}
+      onExit={() => void navigate('/count')}
+    >
+      {docked}
+    </TaskBar>
+  )
+
   return (
     <section data-column="work" className={styles.screen} aria-labelledby="count-title">
-      <TaskBar
-        titleId="count-title"
-        title={review ? 'مراجعة الجرد' : 'الجرد'}
-        titleRef={title}
-        sub={scopeLabel(draft.scope)}
-        steps={STEPS}
-        stepsLabel="خطوات الجرد"
-        step={review ? 1 : 0}
-        saved={draft.lines.length > 0}
-        onExit={() => void navigate('/count')}
-      />
       {review ? (
-        <CountReview
-          checked={checked}
-          rows={rows}
-          openDocs={openDocs}
-          onAnswer={(key, answer) => setAnswers(new Map(answers).set(key, answer))}
-          onReason={(code, reason) => setOwn(setCountReason(draft, code, reason))}
-          onRecount={count}
-          onBack={() => go('count')}
-          onPost={post}
-        />
+        <>
+          {bar()}
+          <CountReview
+            checked={checked}
+            rows={rows}
+            openDocs={openDocs}
+            onAnswer={(key, answer) => setAnswers(new Map(answers).set(key, answer))}
+            onReason={(code, reason) => setOwn(setCountReason(draft, code, reason))}
+            onRecount={count}
+            onBack={() => go('count')}
+            onPost={post}
+          />
+        </>
       ) : (
         <CountEntry
+          bar={bar}
           draft={draft}
           rows={rows}
           onCount={count}

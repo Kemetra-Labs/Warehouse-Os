@@ -1,20 +1,22 @@
 import { useMemo, useState } from 'react'
 import { useLeave } from './useLeave'
-import { useNavigate, useParams, useSearchParams } from 'react-router'
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 import { useAuth } from '../../app/AuthProvider'
 import { useData } from '../../data/DataProvider'
 import { getDeviceId } from '../../data/deviceId'
+import { deleteDraftDoc } from '../../data/repos/entries'
 import { cancelReceiptDoc, postReceipt, saveDraft } from '../../data/repos/receipts'
 import type { CancelAttempt } from '../../data/posting'
 import type { PostResult } from '../../data/posting'
 import { correctedReceipt } from '../../domain/correctedCopy'
 import { cairoToday } from '../../domain/dates'
 import type { ReceiptDraft } from '../../domain/receipt'
-import { isBlankDraft, splitOpenLine } from '../../domain/receiptEdit'
+import { isBlankDraft, splitOpenLine, withFittingReasons } from '../../domain/receiptEdit'
 import { recentNames } from '../../domain/recentNames'
 import { downloadReceiptPrint } from './exportActions'
 import { Receive } from './Receive'
 import { ReceiptReview, type SealInfo } from './ReceiptReview'
+import { useDocId } from './useDocId'
 import { useDraftAutosave, type AutosaveAdapter } from './useDraftAutosave'
 import { draftOf, useReceiptLoad } from './useReceiptLoad'
 import { ReceiptPaper } from './PermitPaper'
@@ -56,7 +58,12 @@ function ReceiptEditor({ id, initial, sealed, isNew, onNew }: EditorProps) {
   // Posting or cancelling here seals the receipt for the rest of this editor's life, so the
   // browser back from `?step=review` can never bring the editable receive screen back.
   const [seal, setSeal] = useState<SealInfo | null>(sealed)
-  const autosave = useDraftAutosave(id, isNew, RECEIPT_AUTOSAVE)
+  const { id: addressed } = useParams()
+  const { search } = useLocation()
+  // Once saved, a new receipt has an address of its own: a reload opens it, not a blank one.
+  const autosave = useDraftAutosave(id, isNew, RECEIPT_AUTOSAVE, () => {
+    if (addressed === undefined) void navigate(`/receive/${id}${search}`, { replace: true })
+  })
   const leave = useLeave(sealed !== null)
   const existing = useMemo(
     () =>
@@ -76,12 +83,15 @@ function ReceiptEditor({ id, initial, sealed, isNew, onNew }: EditorProps) {
     autosave.schedule(next)
   }
 
+  // What the review shows and posts. A receipt opened after it was posted is shown as recorded.
+  const checked = useMemo(() => (sealed ? draft : withFittingReasons(draft)), [sealed, draft])
+
   const post = async (): Promise<PostResult> => {
     if (state.status !== 'signedIn') throw new Error('not signed in')
     autosave.pause()
     try {
       const result = await postReceipt(
-        { id, draft, items, existing, uid: state.user.uid, deviceId: getDeviceId() },
+        { id, draft: checked, items, existing, uid: state.user.uid, deviceId: getDeviceId() },
         outbox,
       )
       if (result.ok) setSeal({ variant: 'posted', day: cairoToday() })
@@ -107,6 +117,13 @@ function ReceiptEditor({ id, initial, sealed, isNew, onNew }: EditorProps) {
     })
   }
 
+  const remove = (): void => {
+    autosave.pause()
+    // Offline the delete waits in the queue like any write; a refusal shows in the sync pill.
+    deleteDraftDoc(id).catch(() => undefined)
+    void navigate('/', { replace: true })
+  }
+
   const posted = receipts.find((r) => r.id === id && r.status !== 'draft')
   /** A new draft with what this cancelled receipt had, opened to be corrected. It copies the record, not
       what this screen loaded: another device may have posted other lines under the same draft. */
@@ -128,7 +145,7 @@ function ReceiptEditor({ id, initial, sealed, isNew, onNew }: EditorProps) {
   if (seal || params.get('step') === 'review') {
     return (
       <ReceiptReview
-        draft={draft}
+        draft={checked}
         items={items}
         existing={existing}
         selfId={id}
@@ -163,6 +180,7 @@ function ReceiptEditor({ id, initial, sealed, isNew, onNew }: EditorProps) {
         setOpen(null)
         setParams({ step: 'review' })
       }}
+      onDelete={remove}
       onExit={() => void navigate('/')}
     />
   )
@@ -172,15 +190,8 @@ function ReceiptEditor({ id, initial, sealed, isNew, onNew }: EditorProps) {
 export default function ReceiptFlow() {
   const { id } = useParams()
   const navigate = useNavigate()
-  const [newId, setNewId] = useState(() => crypto.randomUUID())
-  // Coming back to `/receive` from `/receive/:id` (back, or the receive tab) starts another new
-  // draft: reusing the first new id would open it blank and its next autosave would wipe it.
-  const [shownId, setShownId] = useState(id)
-  if (shownId !== id) {
-    setShownId(id)
-    if (id === undefined) setNewId(crypto.randomUUID())
-  }
-  const load = useReceiptLoad(id)
+  const { docId, isNew, renew } = useDocId(id)
+  const load = useReceiptLoad(isNew ? undefined : docId)
 
   if (load.status === 'loading') return <p className={styles.note}>جاري التحميل...</p>
   if (load.status === 'missing') {
@@ -192,14 +203,14 @@ export default function ReceiptFlow() {
   }
   return (
     <ReceiptEditor
-      key={id ?? newId}
-      id={id ?? newId}
+      key={docId}
+      id={docId}
       initial={load.draft}
       sealed={load.sealed}
-      isNew={id === undefined}
+      isNew={isNew}
       onNew={() => {
-        // A fresh id even when the URL is already `/receive`, or the posted editor would stay.
-        setNewId(crypto.randomUUID())
+        // The address may be `/receive` already, and then going there changes nothing.
+        if (id === undefined) renew()
         void navigate('/receive')
       }}
     />

@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, Outlet, useLocation, useNavigate } from 'react-router'
 import { useSyncState } from '../data/sync'
 import { BackLink } from '../ui/components/BackLink'
 import { BottomSheet } from '../ui/components/BottomSheet'
 import { PageBarProvider, type PageBar } from '../ui/components/PageBar'
-import { SyncPill } from '../ui/components/SyncPill'
+import { pillView, SyncPill } from '../ui/components/SyncPill'
+import { TaskStateContext, type TaskState } from '../ui/components/TaskState'
 import { useWide } from '../ui/screens/movements/useWide'
 import {
   backOf,
@@ -115,6 +116,26 @@ export function Shell({ loading = false, stale = false, confirmed }: ShellProps)
     return () => void delete root.dataset.task
   }, [task])
 
+  const checking = loading || !confirmed
+  const pill = useMemo(
+    () => (
+      <SyncPill
+        state={sync}
+        checking={checking}
+        stopped={stale}
+        online={online}
+        onOpen={() => void navigate('/unsent')}
+      />
+    ),
+    [sync, checking, stale, online, navigate],
+  )
+  const { kind } = pillView(sync, online, checking, stale)
+  const calm = kind === 'synced' || kind === 'pending' || kind === 'checking'
+  const taskState = useMemo<TaskState | null>(
+    () => (task && !wide ? { pill, calm } : null),
+    [task, wide, pill, calm],
+  )
+
   return (
     <div
       className={styles.shell}
@@ -144,13 +165,7 @@ export function Shell({ loading = false, stale = false, confirmed }: ShellProps)
           <b className={styles.store}>{STORE_NAME}</b>
           <small className={styles.hospital}>{HOSPITAL_NAME}</small>
         </div>
-        <SyncPill
-          state={sync}
-          checking={loading || !confirmed}
-          stopped={stale}
-          online={online}
-          onOpen={() => void navigate('/unsent')}
-        />
+        {pill}
       </header>
       <main className={styles.content}>
         {stale ? (
@@ -171,7 +186,9 @@ export function Shell({ loading = false, stale = false, confirmed }: ShellProps)
           <ScreenBoundary resetKey={pathname}>
             {back && !bar ? <BackLink to={back.to} label={back.label} /> : null}
             <PageBarProvider value={setPage}>
-              <Outlet />
+              <TaskStateContext value={taskState}>
+                <Outlet />
+              </TaskStateContext>
             </PageBarProvider>
           </ScreenBoundary>
         )}

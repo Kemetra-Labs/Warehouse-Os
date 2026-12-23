@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { formatMoney } from '../../domain/money'
 import { formatExpiry } from '../../domain/fieldInput'
 import { priceChanged } from '../../domain/receipt'
-import { isExpired, lineDiff } from '../../domain/receiptEdit'
+import { isExpired, lineDiff, reasonsFor } from '../../domain/receiptEdit'
 import type { Item, ReceiptLine } from '../../domain/types'
 import { Bdi } from '../components/Bdi'
 import { Button } from '../components/Button'
@@ -77,6 +77,7 @@ function PendingBody(props: LineCardProps) {
   // Once open the price stays open: closing it could drop text that is not a price yet.
   const [pricing, setPricing] = useState(false)
   const changed = priceChanged(line)
+  const reasons = reasonsFor(line)
 
   return (
     <>
@@ -103,6 +104,22 @@ function PendingBody(props: LineCardProps) {
           />
         </div>
       </div>
+      {reasons.length > 0 ? (
+        <div className={styles.reasons} role="group" aria-label="سبب الفرق">
+          <DiffText line={line} />
+          {reasons.map((reason) => (
+            <button
+              key={reason}
+              type="button"
+              className={styles.reason}
+              aria-pressed={line.diffReason === reason}
+              onClick={() => onChange({ diffReason: line.diffReason === reason ? null : reason })}
+            >
+              {reason}
+            </button>
+          ))}
+        </div>
+      ) : null}
       <LineFields
         line={line}
         businessDate={businessDate}

@@ -28,6 +28,7 @@ import { classify } from '../../domain/search'
 import type { Item } from '../../domain/types'
 import { Button } from '../components/Button'
 import { BATCH_NOUN, CancelAction, CancelledNote, CorrectAction } from '../components/CancelAction'
+import { DeleteDraft } from '../components/DeleteDraft'
 import { itemLabel, ltr } from '../../domain/itemLabel'
 import { PrintButton } from '../components/PrintButton'
 import { ReasonSheet } from '../components/ReasonSheet'
@@ -71,6 +72,8 @@ export interface IssueProps {
   readonly returns?: ReactNode
   /** The ✕ of the task bar: leave the batch (a draft stays saved). */
   readonly onExit?: () => void
+  /** Deletes the draft for good and leaves. Without it: no such button. */
+  readonly onDelete?: () => void
   /** Permits an earlier posted batch already served: a warning, never a block. */
   readonly servedBefore?: readonly { readonly permit: string; readonly batch: number }[]
   /** Representatives already written on batches. */
@@ -576,6 +579,9 @@ export function Issue(props: IssueProps) {
             {leftOutNote}
             {props.kits ? (
               <KitsButton control={props.kits} draft={draft} items={items} onAdd={takeKit} />
+            ) : null}
+            {props.onDelete && !isBlankIssueDraft(draft) ? (
+              <DeleteDraft title={`تمسح دفعة ${draft.number}؟`} onDelete={props.onDelete} />
             ) : null}
           </>
         )}

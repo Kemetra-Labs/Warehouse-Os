@@ -207,7 +207,7 @@ The storekeeper holds a phone in one hand and a box in the other, often offline.
 - Arabic first and RTL. Logical properties only (enforced by test).
 - Almarai 400/700/800 only. Numerals are tabular, the 12 px floor is enforced by test, and the numerals are the loud part.
 - One reversed primary per screen, fixed in the thumb zone above the bottom navigation (at the bottom edge in a task mode).
-- Navigation (v2): bottom bar الرئيسية · الأصناف · المستندات · المزيد with a centre "+" (استلام / صرف); a right-side rail from 900 px up. A sub-screen lights the place it was opened from and starts with a link back to it (`BackLink`). On home the "+" is hidden, since the two jobs are already there as buttons; its gap stays so the places never move. Receiving, issuing and counting are task modes sharing one `TaskBar`: no nav, a ✕ that leaves with the draft saved, and a step indicator.
+- Navigation (v2): bottom bar الرئيسية · الأصناف · المستندات · المزيد with a centre "+" (استلام / صرف); a right-side rail from 900 px up. A sub-screen lights the place it was opened from and starts with a link back to it (`BackLink`). On home the "+" is hidden, since the two jobs are already there as buttons (fixed above the bottom bar on a phone); its gap stays so the places never move. Receiving, issuing and counting are task modes sharing one `TaskBar`: no nav, a ✕ that leaves with the draft saved, and a step indicator.
 - State by form and hue: filled tile, hollow tile at zero, struck square, solid square, hollow ring, glyph badge.
 - Violet means posting: the seal, and the one button that makes it.
 - Flat panels. The bottom sheet is the only shadowed layer.
@@ -284,7 +284,7 @@ Line height is 1.5 for running text (Arabic diacritics) and 1 for the big numera
 Single column, phone first, designed at 412 px. On wider screens the working column caps at `--column` (560 px) and centres. Fixed bars (the bottom nav, the action bar and bottom sheets) start and end at `--bar-inset`, the column edge, so on `desktop.png` the bars line up with the content rather than spanning the window.
 
 The shell has three parts:
-- A thin station bar on the ground, with one hairline under it. The store name and hospital sit at inline-start and the sync state at inline-end. Under 900 px, on every screen but home and a task, the screen's name and the way back take the store's place and the bar stays in reach while the screen scrolls; the screen's own heading is then kept for screen readers (`usePageBar`, `data-page-title`, `data-page-back`). Paper is always headed by the store and hospital.
+- A thin station bar on the ground, with one hairline under it. The store name and hospital sit at inline-start and the sync state at inline-end. Under 900 px, on every screen but home and a task, the screen's name and the way back take the store's place and the bar stays in reach while the screen scrolls; the screen's own heading is then kept for screen readers (`usePageBar`, `data-page-title`, `data-page-back`). On a phone a task has no station bar at all: its task bar carries the state. Paper is always headed by the store and hospital.
 - Content padded at 16 px.
 - A fixed bottom bar, `--nav-height` 68 px plus the safe area: الرئيسية، الأصناف، then a centre "+" (استلام / صرف), then المستندات، المزيد. المستندات lists every receipt, issue and count, and holds the item movements as its last chip. From 900 px up it becomes a right-side rail. In a task (`/receive`, `/issue`, a count) the bottom bar is hidden and `--nav-height` is 0; the rail stays, without the two jobs.
 
@@ -372,7 +372,7 @@ There are no side stripes and no gradients (gradients are banned by test).
 
 ### Lines being counted (receive and issue)
 
-- **Task bar (`TaskBar`):** one bar for every task mode: ✕, the document's name as the page heading, one tappable line of its details, "اتحفظت", and the steps. The search box is docked in the bar, so it stays in reach however long the list is.
+- **Task bar (`TaskBar`):** one bar for every task mode: ✕, the document's name as the page heading, one tappable line of its details, its one state ("اتحفظت", or on a phone the sync pill when there is something to say), and the steps. The search box is docked in the bar, so it stays in reach however long the list is.
 - **Receive:** the search box is first, with an 88 px camera strip under it that still scans; a tap enlarges it and "صغّر" shrinks it back. The running list sits below, newest first. The line being counted is a panel with a 2 px count-blue edge, chips for what the barcode gave, and the compact stepper. A ready line joins on its own; for one that is not ready, the main button says what it still needs and jumps to that field. Batch and expiry are optional; an expired batch is a calm amber chip.
 - **Issue (v2):** there is no open line. A picked item goes on the batch at once with one piece; its compact stepper sets the rest, and picking it again adds one. A covered item is one quiet line (name, size, page, code, balance, stepper); only an item that is short or beyond the balance takes more room, with "هات بديل" or the reason. Issues carry no batch.
 

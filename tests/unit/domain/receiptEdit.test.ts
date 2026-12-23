@@ -11,7 +11,9 @@ import {
   patchLine,
   removeLine,
   resolveLine,
+  reasonsFor,
   unresolvedLine,
+  withFittingReasons,
 } from '../../../src/domain/receiptEdit'
 import { newDraft, newLine } from '../../../src/domain/receipt'
 import type { Item } from '../../../src/domain/types'
@@ -196,5 +198,36 @@ describe('isBlankDraft', () => {
     expect(isBlankDraft({ ...newDraft('2026-10-12'), deliveryNo: '19808953' })).toBe(false)
     expect(isBlankDraft({ ...newDraft('2026-10-12'), supplyOrderNo: 'A' })).toBe(false)
     expect(isBlankDraft(addLine(newDraft('2026-10-12'), newLine(1)))).toBe(false)
+  })
+})
+
+describe('reasons for a difference', () => {
+  const line = (invoicedQty: number, countedQty: number, diffReason: string | null = null) => ({
+    ...newLine(1),
+    invoicedQty,
+    countedQty,
+    diffReason,
+  })
+  const kept = (l: ReturnType<typeof line>) =>
+    withFittingReasons(addLine(newDraft('2026-10-12'), l)).lines[0]?.diffReason
+
+  it('offers reasons for the side the count is on, and none without a difference', () => {
+    expect(reasonsFor(line(5, 4))).toContain('ناقص من المورد')
+    expect(reasonsFor(line(5, 6))).toContain('زيادة من المورد')
+    expect(reasonsFor(line(5, 5))).toEqual([])
+    expect(reasonsFor(line(0, 5))).toEqual([])
+  })
+
+  it('drops a reason the counts no longer call for, and keeps what was typed by hand', () => {
+    expect(kept(line(5, 4, 'تالف'))).toBe('تالف')
+    expect(kept(line(5, 5, 'تالف'))).toBeNull()
+    expect(kept(line(5, 6, 'تالف'))).toBeNull()
+    expect(kept(line(5, 6, 'علبة هدية'))).toBe('علبة هدية')
+    expect(kept(line(5, 5, 'علبة هدية'))).toBeNull()
+  })
+
+  it('returns the same draft when nothing changes', () => {
+    const draft = addLine(newDraft('2026-10-12'), line(5, 4, 'لم يصل'))
+    expect(withFittingReasons(draft)).toBe(draft)
   })
 })

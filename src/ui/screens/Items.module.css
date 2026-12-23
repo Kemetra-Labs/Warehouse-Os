@@ -259,6 +259,21 @@
     font-size: var(--text-md);
   }
 
+  /* The four states fit a phone side by side; what does not is rarely asked for. */
+  .chips .chip {
+    padding-inline: 11px;
+  }
+
+  .under {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+  }
+
+  .under .head {
+    flex: 1;
+  }
+
   .add {
     border: 0;
     padding-inline: var(--space-2) 0;

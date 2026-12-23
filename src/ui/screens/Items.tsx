@@ -25,9 +25,9 @@ import { usePageBar } from '../components/PageBar'
 
 const FILTERS: readonly { readonly id: ItemListFilter; readonly label: string }[] = [
   { id: 'all', label: 'الكل' },
-  { id: 'reorder', label: 'تحتاج طلب' },
   { id: 'out', label: 'نافد' },
-  { id: 'pending', label: 'تسويات معلّقة' },
+  { id: 'reorder', label: 'تحتاج طلب' },
+  { id: 'pending', label: 'تسويات' },
   { id: 'nophoto', label: 'من غير صورة' },
   { id: 'inactive', label: 'موقوفة' },
 ]
@@ -96,6 +96,21 @@ export function ItemsView({
       </Link>
     </header>
   )
+  const pick =
+    categories.length === 0 ? null : (
+      <button
+        type="button"
+        className={styles.pick}
+        aria-haspopup="dialog"
+        aria-expanded={picking}
+        onClick={() => setPicking(true)}
+      >
+        {query.category ?? 'الفئات'}
+        <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+          <path d="M4 6l4 4 4-4" />
+        </svg>
+      </button>
+    )
   const tiles = (
     <CategoryTiles
       categories={categories}
@@ -132,20 +147,6 @@ export function ItemsView({
       </div>
 
       <div className={styles.chips} role="group" aria-label="فلتر الأصناف">
-        {wide || categories.length === 0 ? null : (
-          <button
-            type="button"
-            className={styles.pick}
-            aria-haspopup="dialog"
-            aria-expanded={picking}
-            onClick={() => setPicking(true)}
-          >
-            {query.category ?? 'الفئات'}
-            <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
-              <path d="M4 6l4 4 4-4" />
-            </svg>
-          </button>
-        )}
         {filters.map((f) => (
           <button
             key={f.id}
@@ -182,7 +183,12 @@ export function ItemsView({
           </div>
         </BottomSheet>
       )}
-      {wide ? null : head}
+      {wide ? null : (
+        <div className={styles.under}>
+          {pick}
+          {head}
+        </div>
+      )}
 
       {rows.length === 0 ? (
         <p className={styles.note}>

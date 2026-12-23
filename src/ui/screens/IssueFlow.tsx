@@ -5,6 +5,7 @@ import { useAuth } from '../../app/AuthProvider'
 import { useData } from '../../data/DataProvider'
 import { useKits } from '../../data/KitsProvider'
 import type { CancelAttempt } from '../../data/posting'
+import { deleteDraftDoc } from '../../data/repos/entries'
 import { getDeviceId } from '../../data/deviceId'
 import type { IssuePostResult } from '../../data/posting'
 import {
@@ -25,6 +26,7 @@ import { downloadIssuePrint } from './exportActions'
 import { Issue } from './Issue'
 import { IssueReturn } from './IssueReturn'
 import { recentNames } from '../../domain/recentNames'
+import { useDocId } from './useDocId'
 import { useDraftAutosave, type AutosaveAdapter } from './useDraftAutosave'
 import { issueDraftOf, useIssueLoad, type SealedBatch } from './useIssueLoad'
 import { IssuePaper, issuePaperReady } from './PermitPaper'
@@ -60,7 +62,13 @@ function IssueEditor({ id, initial, sealed, isNew }: EditorProps) {
   const { kits, loaded: kitsLoaded, denied } = useKits()
   const stock = useMemo(() => cachedStock(ledger), [ledger])
   const [draft, setDraft] = useState(initial)
-  const autosave = useDraftAutosave(id, isNew, ISSUE_AUTOSAVE)
+  const { id: addressed } = useParams()
+  // Once saved, a new batch has an address of its own: a reload opens it, not a blank one.
+  const autosave = useDraftAutosave(id, isNew, ISSUE_AUTOSAVE, () => {
+    if (addressed !== undefined) return
+    const state: unknown = location.state
+    void navigate(`/issue/${id}${location.search}`, { replace: true, state })
+  })
   const leave = useLeave(sealed !== null)
 
   const reps = useMemo(() => recentNames(issueBatches.map((b) => b.rep)), [issueBatches])
@@ -95,6 +103,13 @@ function IssueEditor({ id, initial, sealed, isNew }: EditorProps) {
       { reason, movements, uid: state.user.uid, deviceId: getDeviceId() },
       outbox,
     )
+  }
+
+  const remove = (): void => {
+    autosave.pause()
+    // Offline the delete waits in the queue like any write; a refusal shows in the sync pill.
+    deleteDraftDoc(id).catch(() => undefined)
+    void navigate('/', { replace: true })
   }
 
   const posted = issueBatches.find((b) => b.id === id && b.status !== 'draft')
@@ -151,6 +166,7 @@ function IssueEditor({ id, initial, sealed, isNew }: EditorProps) {
       }
       returns={posted ? <IssueReturn batch={posted} /> : null}
       onExit={leave}
+      onDelete={remove}
       onFinish={() => void navigate('/')}
       // Once the cancel is in the ledger (the copy is worked out on the stock it gave back) and the
       // drafts are known (its number must not be one of theirs).
@@ -160,10 +176,9 @@ function IssueEditor({ id, initial, sealed, isNew }: EditorProps) {
   )
 }
 
-/** One opening of the route; a new batch after posting opens a fresh one (a new history entry). */
-function IssueRoute({ id }: { readonly id: string | undefined }) {
-  const [newId] = useState(() => crypto.randomUUID())
-  const load = useIssueLoad(id)
+/** One document on the route: a new one is held by its editor, any other is read first. */
+function IssueRoute({ id, isNew }: { readonly id: string; readonly isNew: boolean }) {
+  const load = useIssueLoad(isNew ? undefined : id)
 
   if (load.status === 'loading') return <p className={styles.note}>جاري التحميل...</p>
   if (load.status === 'missing') {
@@ -173,15 +188,7 @@ function IssueRoute({ id }: { readonly id: string | undefined }) {
       </p>
     )
   }
-  return (
-    <IssueEditor
-      key={id ?? newId}
-      id={id ?? newId}
-      initial={load.draft}
-      sealed={load.sealed}
-      isNew={id === undefined}
-    />
-  )
+  return <IssueEditor id={id} initial={load.draft} sealed={load.sealed} isNew={isNew} />
 }
 
 /** The issuing route: `/issue` starts a draft, `/issue/:id` opens a draft or a posted batch. */
@@ -190,5 +197,6 @@ export default function IssueFlow() {
   const location = useLocation()
   // Not `location.key`: moving to the review step is a new history entry of the same batch.
   const fresh = (location.state as { readonly fresh?: number } | null)?.fresh ?? 0
-  return <IssueRoute key={id ?? `new-${fresh}`} id={id} />
+  const { docId, isNew } = useDocId(id, fresh)
+  return <IssueRoute key={docId} id={docId} isNew={isNew} />
 }

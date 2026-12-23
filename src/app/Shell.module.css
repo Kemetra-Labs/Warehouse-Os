@@ -350,3 +350,15 @@
     display: none;
   }
 }
+
+/* A task on a phone: its own bar says what is being worked on and the sync state, so the station
+   bar gives its height to the work. Paper still carries the names. */
+@media screen and (max-width: 899px) {
+  .shell[data-task]:has([data-task-bar]) .header {
+    display: none;
+  }
+
+  .shell[data-task]:has([data-task-bar]) .content {
+    padding-block-start: 0;
+  }
+}

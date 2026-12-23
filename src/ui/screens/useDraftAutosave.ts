@@ -20,12 +20,14 @@ export interface DraftAutosave<T> {
  * Keeps the draft in Firestore (offline-first: the write queues locally, never awaited by the
  * UI). A new document with nothing in it is not saved until it first had something. Leaving the screen, or the app going to
  * the background, saves what is pending.
- * `adapter` must be a stable reference (a module constant).
+ * `adapter` must be a stable reference (a module constant). `onSaved` runs when a write is handed
+ * over, but not for the one made while leaving.
  */
 export function useDraftAutosave<T>(
   id: string,
   skipBlank: boolean,
   adapter: AutosaveAdapter<T>,
+  onSaved?: () => void,
 ): DraftAutosave<T> {
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const latest = useRef<T | null>(null)
@@ -38,6 +40,13 @@ export function useDraftAutosave<T>(
     timer.current = null
   }, [])
 
+  const told = useRef(onSaved)
+  useEffect(() => {
+    told.current = onSaved
+  })
+  /** False once the screen has left. React cleans a parent's effects before its children's. */
+  const alive = useRef(true)
+
   const flush = useCallback((): void => {
     clear()
     const draft = latest.current
@@ -46,10 +55,9 @@ export function useDraftAutosave<T>(
     if (skipBlank && !savedOnce.current && adapter.isBlank(draft)) return
     savedOnce.current = true
     adapter.save(id, draft).catch(() => undefined) // a refusal shows up in the sync pill
+    if (alive.current) told.current?.()
   }, [id, skipBlank, adapter, clear])
 
-  /** False once the screen has left. React cleans a parent's effects before its children's. */
-  const alive = useRef(true)
   useEffect(() => {
     alive.current = true
     return () => {
