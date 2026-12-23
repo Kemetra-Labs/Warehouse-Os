@@ -354,10 +354,11 @@ interface PaybackFormProps {
   readonly onSave: (payback: PaybackInput) => Promise<ReturnAttempt>
 }
 
-/** What came back, or goes back, now. Keyed by the permits so far: a saved one starts it afresh. */
+/** What came back, or goes back, now. What is typed stays through whatever arrives meanwhile. */
 function PaybackForm(props: PaybackFormProps) {
   const { loan, itemsByCode, movements, number, today, onSave } = props
-  const [id] = useState(() => crypto.randomUUID())
+  // One id until it is saved: the same permit sent again writes nothing twice.
+  const [id, setId] = useState(() => crypto.randomUUID())
   const [day, setDay] = useState(today)
   const [texts, setTexts] = useState<ReadonlyMap<string, string>>(new Map())
   const [otherBatch, setOtherBatch] = useState<ReadonlySet<string>>(new Set())
@@ -386,7 +387,10 @@ function PaybackForm(props: PaybackFormProps) {
     setError(null)
     onSave(payback)
       .then((result) => {
-        if (!result.ok) setError(result.problems.join(' '))
+        if (!result.ok) return setError(result.problems.join(' '))
+        setId(crypto.randomUUID())
+        setTexts(new Map())
+        setOtherBatch(new Set())
       })
       .catch(() => setError(SAVE_FAILED))
       .finally(() => {
@@ -563,7 +567,6 @@ export function LoanDetail(props: LoanDetailProps) {
       ) : null}
       {!loan.cancelled && loan.left > 0 ? (
         <PaybackForm
-          key={loan.paybacks.length}
           loan={loan}
           itemsByCode={byCode}
           movements={movements}

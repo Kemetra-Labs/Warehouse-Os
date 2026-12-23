@@ -223,3 +223,15 @@ describe('what the review found', () => {
     })
   })
 })
+
+describe('a note that looks like a payback', () => {
+  it('is still the loan itself, on either side', () => {
+    for (const [side, note, word] of [
+      ['lent', 'رجوع سلفة', 'سلفة'],
+      ['borrowed', 'رد استلاف', 'استلاف'],
+    ] as const) {
+      const [line] = written(planLoan(loan(side, { note }), who))
+      expect(describeDocument(line!).label.startsWith(`${word} ·`)).toBe(true)
+    }
+  })
+})

@@ -37,15 +37,16 @@ const isPayback = (m: MovementRow): boolean => m.id.startsWith(`${m.source.id}-B
 
 /** What a loan's movement is called, wherever it is listed: a note alone would not say. */
 export function loanWord(m: {
-  readonly reason: string | null
+  readonly qty: number
   readonly reverses: string | null
   readonly source: { readonly id?: string | null }
 }): string {
-  const lent = loanSide(m.source.id ?? '') === 'lent'
-  const back = lent ? 'رجوع سلفة' : 'رد استلاف'
-  // A payback's reason is its word; its cancel is told by the id of what it reverses.
-  if (m.reason === back || (m.reverses ?? '').includes('-B-')) return back
-  return lent ? 'سلفة' : 'استلاف'
+  const side = loanSide(m.source.id ?? '') ?? 'lent'
+  // Never by the reason, which is the person's own words. A payback moves the other way from its
+  // loan; a cancel is told by the id of what it reverses.
+  const payback = m.reverses === null ? m.qty * SIGN[side] < 0 : m.reverses.includes('-B-')
+  if (side === 'lent') return payback ? 'رجوع سلفة' : 'سلفة'
+  return payback ? 'رد استلاف' : 'استلاف'
 }
 
 export interface LoanPick {

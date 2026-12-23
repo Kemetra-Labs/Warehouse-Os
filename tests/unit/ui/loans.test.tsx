@@ -86,6 +86,33 @@ describe('a new loan', () => {
 })
 
 describe('one loan', () => {
+  it('keeps what is typed when a return arrives from the other device', async () => {
+    const [loan] = loans([row])
+    const view = (of: typeof loan) => (
+      <LoanDetail
+        loan={of!}
+        items={items}
+        movements={[...stock, row]}
+        number={2}
+        today="2026-12-23"
+        onPayback={vi.fn()}
+        onCancel={vi.fn()}
+      />
+    )
+    await mount(view(loan))
+    const field = () => host.querySelector<HTMLInputElement>('[aria-label="رجع منه SCR-01"]')!
+    type(field(), '1')
+    const other = mov({
+      id: 'ln-a-B-x-1',
+      type: 'تسوية',
+      qty: 1,
+      docNumber: '2',
+      source: { kind: 'manual', id: 'ln-a' },
+    })
+    await mount(view(loans([row, other])[0]))
+    expect(field().value).toBe('1')
+  })
+
   it('takes back all of it, and prints the permit', async () => {
     const onPayback = vi.fn((_p: PaybackInput) =>
       Promise.resolve({ ok: true as const, committed: Promise.resolve('acked' as const) }),
