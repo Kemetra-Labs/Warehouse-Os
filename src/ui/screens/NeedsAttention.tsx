@@ -66,7 +66,8 @@ export function NeedsAttention({ max, table = false }: NeedsAttentionProps) {
       ) : null}
       {ordered > 0 ? (
         <p className={styles.more}>
-          {ordered} منهم اتطلب وفي الطريق. <Link to="/reports/reorder">شوف الطلبات</Link>
+          من كل الأصناف دي {ordered} اتطلب وفي الطريق.{' '}
+          <Link to="/reports/reorder">شوف الطلبات</Link>
         </p>
       ) : null}
       {expiring > 0 ? (

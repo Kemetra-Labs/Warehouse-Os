@@ -130,7 +130,7 @@ describe('the order list that remembers', () => {
     await mount()
     answer([order('SCR-01'), order('SCR-02', { qty: 5 })])
     expect(asked()).toEqual(['2'])
-    expect(coming()).toContain('اتطلب 3 يوم 20/12/2026 (من يومين)')
+    expect(coming()).toContain('الطلب 3 بتاريخ 20/12/2026 (من يومين)')
     press('سجّل اللي اتطلب')
     press('سجّل 1 صنف في الطريق')
     expect(mocks.save).toHaveBeenCalledWith([
@@ -200,6 +200,7 @@ describe('the order list that remembers', () => {
     answer([], true)
     expect(host.textContent).toContain('لسه ما اتحمّلتش')
     expect(buttonByText(host, 'سجّل اللي اتطلب')).toBeNull()
+    expect(buttonByText(host, 'نزّل إكسيل')).toBeNull()
   })
 
   it('still lists what to ask for where the rules refuse orders, and listens again later', async () => {

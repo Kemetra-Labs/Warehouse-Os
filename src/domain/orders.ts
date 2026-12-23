@@ -4,6 +4,7 @@
  */
 import { z } from 'zod'
 import type { MovementRow } from './entry'
+import { normalizeNo } from './receipt'
 import { MOVEMENT_TYPES } from './types'
 
 export const MAX_ORDER_QTY = 99_999
@@ -40,30 +41,57 @@ type Receipt = MovementRow & { readonly source: { readonly kind: 'receipt'; read
 const isReceipt = (m: MovementRow): m is Receipt =>
   m.type === MOVEMENT_TYPES.ADD && m.source.kind === 'receipt' && m.source.id !== null
 
-const deliveryOf = (m: MovementRow): string | null =>
-  m.docNumber === null ? null : `${m.supplier ?? ''}\n${m.docNumber}`
+interface Cancelled {
+  readonly id: string
+  readonly number: string
+  readonly day: string
+  readonly cancelledOn: string
+}
+
+/** Every cancelled receipt, whatever its items: a copy may correct the item itself. */
+function cancelledReceipts(movements: readonly MovementRow[]): readonly Cancelled[] {
+  const cancelledOn = new Map(
+    movements.flatMap((m) => (m.reverses === null ? [] : [[m.reverses, m.businessDate]])),
+  )
+  if (cancelledOn.size === 0) return []
+  return movements.filter(isReceipt).flatMap((m) => {
+    const on = cancelledOn.get(m.id)
+    return on === undefined
+      ? []
+      : [
+          {
+            id: m.source.id,
+            number: normalizeNo(m.docNumber ?? ''),
+            day: m.businessDate,
+            cancelledOn: on,
+          },
+        ]
+  })
+}
 
 /** The receipts of an order's item, out of the movements of that item: its own, and the others. */
 function sortReceipts(
-  order: Order,
+  order: Omit<Order, 'qty'>,
   ofItem: readonly MovementRow[],
+  cancelled: readonly Cancelled[],
 ): { readonly arrivals: readonly Receipt[]; readonly others: readonly Receipt[] } {
   const known = new Set(order.known)
-  const cancelledOn = new Map(
-    ofItem.flatMap((m) => (m.reverses === null ? [] : [[m.reverses, m.businessDate]])),
-  )
-  const receipts = ofItem.filter(isReceipt)
-  const older = (m: Receipt): boolean => m.businessDate < order.orderedOn || known.has(m.source.id)
+  const gone = new Set(cancelled.map((c) => c.id))
   // A receipt cancelled and posted again corrected keeps its delivery number: the copy brought
   // nothing new, so it is of this order only if the first one was.
   const corrected = new Set(
-    receipts
-      .filter((m) => older(m) && (cancelledOn.get(m.id) ?? '') >= order.orderedOn)
-      .flatMap((m) => deliveryOf(m) ?? []),
+    cancelled
+      .filter((c) => c.number !== '' && c.cancelledOn >= order.orderedOn)
+      .filter((c) => c.day < order.orderedOn || known.has(c.id))
+      .map((c) => c.number),
   )
-  const isOther = (m: Receipt): boolean => older(m) || corrected.has(deliveryOf(m) ?? '')
+  const isOther = (m: Receipt): boolean =>
+    m.businessDate < order.orderedOn ||
+    known.has(m.source.id) ||
+    corrected.has(normalizeNo(m.docNumber ?? ''))
+  const receipts = ofItem.filter(isReceipt)
   return {
-    arrivals: receipts.filter((m) => !isOther(m) && !cancelledOn.has(m.id)),
+    arrivals: receipts.filter((m) => !isOther(m) && !gone.has(m.source.id)),
     others: receipts.filter(isOther),
   }
 }
@@ -79,9 +107,10 @@ export function onTheWay(
   if (orders.length === 0) return []
   const byItem = new Map<string, MovementRow[]>(orders.map((o) => [o.itemCode, []]))
   for (const m of movements) byItem.get(m.itemCode)?.push(m)
+  const cancelled = cancelledReceipts(movements)
   return orders
     .map((o) => {
-      const arrived = pieces(sortReceipts(o, byItem.get(o.itemCode) ?? []).arrivals)
+      const arrived = pieces(sortReceipts(o, byItem.get(o.itemCode) ?? [], cancelled).arrivals)
       return {
         itemCode: o.itemCode,
         ordered: o.qty,
@@ -104,17 +133,16 @@ export function orderFor(
   movements: readonly MovementRow[],
 ): Order {
   const ofItem = movements.filter((m) => m.itemCode === itemCode)
-  const open = orders.find((o) => o.itemCode === itemCode && onTheWay([o], ofItem).length > 0)
-  const { arrivals, others } = open
-    ? sortReceipts(open, ofItem)
-    : { arrivals: [], others: ofItem.filter(isReceipt) }
-  const since = (m: MovementRow): boolean => m.businessDate >= orderedOn
-  return {
-    itemCode,
-    qty: Math.min(MAX_ORDER_QTY, left + pieces(arrivals.filter(since))),
-    orderedOn,
-    known: [...new Set(others.filter(since).map((m) => m.source.id))].slice(-MAX_KNOWN),
-  }
+  const cancelled = cancelledReceipts(movements)
+  const before = orders.find((o) => o.itemCode === itemCode)
+  const open = before && onTheWay([before], movements).length > 0 ? before : undefined
+  const others = open ? sortReceipts(open, ofItem, cancelled).others : ofItem.filter(isReceipt)
+  const known = [
+    ...new Set(others.filter((m) => m.businessDate >= orderedOn).map((m) => m.source.id)),
+  ].slice(-MAX_KNOWN)
+  // Counted as the new order will count them, so what was typed is what it shows.
+  const { arrivals } = sortReceipts({ itemCode, orderedOn, known }, ofItem, cancelled)
+  return { itemCode, qty: Math.min(MAX_ORDER_QTY, left + pieces(arrivals)), orderedOn, known }
 }
 
 /** Whole days between two `YYYY-MM-DD` days. */

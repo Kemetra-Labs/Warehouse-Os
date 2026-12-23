@@ -96,6 +96,11 @@ export function OrderSheet({ rows, today, onSave, onClose }: OrderSheetProps) {
       <div className={styles.sheet}>
         <p className={styles.note}>شيل العلامة من اللي ما اتطلبش، وعدّل الكمية لو طلبت غيرها.</p>
         <DayField value={day} today={today} onChange={setDay} />
+        {day < today ? (
+          <p className={styles.note} role="status">
+            لو جزء من الطلب وصل واتسجّل استلامه، اكتب اللي لسه جاي بس.
+          </p>
+        ) : null}
         {lines.length > 1 ? (
           <Button
             onClick={() => setLines((prev) => prev.map((l) => ({ ...l, on: !picked.length })))}

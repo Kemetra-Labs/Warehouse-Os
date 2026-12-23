@@ -85,6 +85,15 @@ describe('what is on the way', () => {
     expect(left(again, moves)).toBe(10)
   })
 
+  it('is untouched by an older receipt posted again because it named the wrong item', () => {
+    const moves = [
+      received('r1', { itemCode: 'SCR-02', businessDate: '2026-11-09' }),
+      { ...cancelled('r1', '2026-11-12'), itemCode: 'SCR-02' },
+      received('r1b', { docNumber: 'r1', supplier: 'النيل للتوريدات' }),
+    ]
+    expect(left(order(), moves)).toBe(10)
+  })
+
   it('counts a new delivery that has the number of one cancelled before the order', () => {
     const moves = [
       received('r1', { businessDate: '2026-01-05' }),
@@ -137,6 +146,16 @@ describe('writing down what is still to come', () => {
     for (const day of ['2026-11-01', '2026-11-12', '2026-11-15']) {
       expect(left(say(6, day, [order()], moves), moves)).toBe(6)
     }
+  })
+
+  it('shows the number typed when the day is moved past a receipt that was corrected', () => {
+    const moves = [
+      received('r1'),
+      cancelled('r1', '2026-11-16'),
+      received('r1b', { docNumber: 'r1', qty: 3, businessDate: '2026-11-16' }),
+    ]
+    expect(left(order(), moves)).toBe(7)
+    expect(left(say(6, '2026-11-15', [order()], moves), moves)).toBe(6)
   })
 
   it('starts afresh once the last order came whole', () => {

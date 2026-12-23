@@ -157,7 +157,7 @@ export function RestoreBackup({ makeStore = createRestoreStore }: RestoreBackupP
             ) : null}
             {ready.summary.ordersToWrite > 0 ? (
               <li>
-                طلبات في الطريق هتتضاف: <b>{ready.summary.ordersToWrite}</b>
+                سجلات طلبات هتتضاف: <b>{ready.summary.ordersToWrite}</b>
               </li>
             ) : null}
             {ready.summary.settings ? <li>الإعدادات وسجل اللصق في الإكسيل هيرجعوا.</li> : null}
@@ -200,7 +200,7 @@ export function RestoreBackup({ makeStore = createRestoreStore }: RestoreBackupP
         <p className={styles.done} role="status" data-testid="restore-done">
           اتستعاد {stage.summary.itemsToWrite} صنف و{stage.summary.movementsToWrite} حركة
           {stage.summary.photosToWrite > 0 ? ` و${stage.summary.photosToWrite} صورة` : ''}
-          {stage.summary.ordersToWrite > 0 ? ` و${stage.summary.ordersToWrite} طلب في الطريق` : ''}.
+          {stage.summary.ordersToWrite > 0 ? ` و${stage.summary.ordersToWrite} سجل طلب` : ''}.
         </p>
       ) : null}
     </section>

@@ -64,7 +64,7 @@ function OnTheWayList(props: {
                 <ItemName item={r.item} />
               </b>
               <small>
-                <Bdi>{r.itemCode}</Bdi> · اتطلب {r.ordered} يوم {formatDay(r.orderedOn)} (
+                <Bdi>{r.itemCode}</Bdi> · الطلب {r.ordered} بتاريخ {formatDay(r.orderedOn)} (
                 {daysLabel(daysBetween(r.orderedOn, today))})
                 {r.arrived > 0 ? ` · وصل ${r.arrived}` : ''}
               </small>
@@ -168,7 +168,7 @@ export default function Reorder() {
       signatures={['أمين المخزن', 'المراجع']}
       empty={rows.length === 0 && coming.length === 0}
       onDownload={
-        rows.length === 0 && coming.length === 0
+        (!loaded && !denied) || (rows.length === 0 && coming.length === 0)
           ? undefined
           : () => downloadReorder({ rows, coming, cover: coverLabel(cover) })
       }

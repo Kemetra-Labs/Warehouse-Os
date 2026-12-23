@@ -107,9 +107,10 @@ many pieces, the day, and the receipts that were there already (`known`). It is 
 
 - **Nothing marks an order as arrived.** Every receipt dated on its day or later is taken off it, unless
   it is in `known`; a cancelled receipt puts its pieces back. Names, not clocks: a device can write an
-  order or a receipt down offline and send it hours later. The corrected copy of a receipt, told by
-  its company and delivery number, counts only if the first one did. An order that came whole
-  stays in the collection, unseen, until the next one takes its place.
+  order or a receipt down offline and send it hours later. The corrected copy of a receipt counts only if the
+  first one did. It is told by its delivery number, so a copy with another number or none, or one posted
+  after an order that is younger than the cancel, is taken for a new delivery: correct the order then.
+- The last device to write an order wins, so one edited offline can replace a newer one.
 - An item has one order. Asking for more while some is on the way adds to it and keeps its day. Writing
   it again keeps what arrived inside it, so a later cancel still works (`orderFor`).
 - An item that what is on the way covers leaves the reorder list. When less came and no more will, the
