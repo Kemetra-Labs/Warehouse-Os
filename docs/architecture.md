@@ -9,6 +9,7 @@
 | `drafts/{id}` | Receipt and issue drafts | Editable until an entry with the same id exists |
 | `settings/app` | App settings | Schema-checked |
 | `orders/{code}` | What is on the way of an item | Schema-checked |
+| `kits/{id}` | Items that go out together, under a name | Schema-checked |
 | `photos/{code}` | An item's small photo (320 px) | Owner only, JPEG, size-limited |
 | `photoFiles/{code}` | Its large photo (1200 px) | The same |
 
@@ -141,6 +142,15 @@ No new kind of entry, so the rules and the backup are unchanged. Cancelling writ
 every line. The permit prints, is listed on the company's statement (netted against nothing), and is
 numbered after the highest number seen: two devices offline can give the same number. More pieces
 than the store holds are refused on screen.
+
+## Ready kits
+
+`src/domain/kits.ts`. A kit is a name and up to 50 items with their quantities, kept in `kits/{id}`. It
+is made from what an issue batch asks for, and adding one adds its items to the batch as if each had
+been picked: stock, substitutes and reasons work as for any item. It is no document and moves no stock.
+A name that exists is replaced. An item that was stopped or removed is left out and named. The last
+device to write a kit wins. A backup holds kits, and a restore writes only the ones that are missing.
+An app older than kits refuses a backup that has them. Deploy the rules first.
 
 ## Orders
 

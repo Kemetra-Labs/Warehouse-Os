@@ -1,0 +1,70 @@
+.box,
+.save {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+}
+
+.list {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-2);
+}
+
+.kit {
+  display: grid;
+  gap: var(--space-1);
+  min-block-size: var(--tap-main);
+  padding: var(--space-3);
+  border: 1px solid var(--control-line);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+  color: var(--bone);
+  font-family: inherit;
+  font-size: var(--text-md);
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.kit small {
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+
+.save {
+  padding-block-start: var(--space-3);
+  border-block-start: 1px solid var(--hair);
+}
+
+.field {
+  display: grid;
+  gap: var(--space-1);
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+
+.field input {
+  min-block-size: var(--tap-min);
+  padding-inline: var(--space-3);
+  border: 1px solid var(--control-line);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+  color: var(--bone);
+  font-family: inherit;
+  font-size: var(--text-md);
+}
+
+.note {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}

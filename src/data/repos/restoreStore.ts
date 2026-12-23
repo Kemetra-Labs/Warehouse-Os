@@ -18,7 +18,7 @@ async function serverSettings(): Promise<ExistingSettings> {
 }
 
 /** Rules deployed before these existed refuse to read them: the rest is still restored. */
-async function idsIfTaken(name: 'photos' | 'orders'): Promise<ReadonlySet<string> | null> {
+async function idsIfTaken(name: 'photos' | 'orders' | 'kits'): Promise<ReadonlySet<string> | null> {
   try {
     return await serverIds(name)
   } catch (err) {
@@ -36,15 +36,24 @@ export function createRestoreStore(): RestoreStore {
     async existing() {
       // What a run that was cut off left on the device goes first: it must be there to be skipped.
       await waitForWrites()
-      const [itemCodes, entryIds, draftIds, settings, photos, orders] = await Promise.all([
+      const [itemCodes, entryIds, draftIds, settings, photos, orders, kits] = await Promise.all([
         serverIds('items'),
         serverIds('entries'),
         serverIds('drafts'),
         serverSettings(),
         idsIfTaken('photos'),
         idsIfTaken('orders'),
+        idsIfTaken('kits'),
       ])
-      return { itemCodes, entryIds, draftIds, settings, photoCodes: photos, orderCodes: orders }
+      return {
+        itemCodes,
+        entryIds,
+        draftIds,
+        settings,
+        photoCodes: photos,
+        orderCodes: orders,
+        kitIds: kits,
+      }
     },
     commit: commitOps,
     /** A transaction: a setting another device saved since the plan is kept, not overwritten. */

@@ -14,7 +14,15 @@ import {
   waitForEntry,
   type SeedStock,
 } from './emulatorApi'
-import { addRequest, approveIssue, backHome, postedSeal, startIssue } from './flows'
+import {
+  addRequest,
+  approveIssue,
+  backHome,
+  fillBatchHeader,
+  pill,
+  postedSeal,
+  startIssue,
+} from './flows'
 
 /**
  * Issuing to the representative, end to end (US3), then cancelling it (US5): an item in stock, a
@@ -163,5 +171,34 @@ test.describe('issue to the representative', () => {
       await page.goto(`/items/${code}`)
       await expect(page.getByTestId('item-balance')).toHaveText(balance!)
     }
+  })
+
+  test('keeps what a batch asks for as a kit, and adds it again in one tap', async ({ page }) => {
+    await signInAsOwner(page, OWNER_UID)
+    await page.getByRole('link', { name: 'صرف لمندوب' }).click()
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('دفعة')
+    await fillBatchHeader(page, 'مندوب الأطقم')
+    await addRequest(page, 'ISS-01', 2)
+    const card = page.getByTestId('issue-item').filter({ hasText: 'ISS-01' })
+    const qty = card.getByLabel(/الكمية المطلوبة/)
+
+    const open = page.getByRole('button', { name: 'أطقم جاهزة' })
+    await open.click()
+    const sheet = page.getByRole('dialog', { name: 'أطقم جاهزة' })
+    await sheet.getByLabel(/كطقم/).fill('طقم تجربة')
+    await sheet.getByRole('button', { name: 'احفظ الطقم' }).click()
+    await expect(sheet.getByRole('list', { name: 'الأطقم' })).toContainText('طقم تجربة')
+    await sheet.getByRole('button', { name: /^طقم تجربة/ }).click()
+    await expect(qty).toHaveValue('4')
+    await page.getByTestId('undo').getByRole('button', { name: 'تراجع' }).click()
+    await expect(qty).toHaveValue('2')
+
+    // The server took it, under the rules: it is there after a reload.
+    await expect(pill(page, 'synced')).toBeVisible()
+    await page.reload()
+    await open.click()
+    await expect(sheet.getByRole('list', { name: 'الأطقم' })).toContainText('طقم تجربة')
+    const shots = process.env.KIT_SHOTS
+    if (shots) await page.screenshot({ path: `${shots}/kits.png` })
   })
 })

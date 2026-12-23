@@ -1,4 +1,5 @@
 import type { BackupDraft, BackupEntry, BackupItem, BackupSettings } from '../excel/readBackup'
+import type { Kit } from '../domain/kits'
 import type { Order } from '../domain/orders'
 import type { SmallPhoto } from '../domain/photos'
 import { chunk, MAX_BATCH_OPS, type ImportProgress, type PlannedOp } from './importWriter'
@@ -21,6 +22,9 @@ export interface RestorePlan {
   readonly ordersToWrite: number
   /** As with the photos. */
   readonly ordersRefused: number
+  readonly kitsToWrite: number
+  /** As with the photos. */
+  readonly kitsRefused: number
   readonly itemsSkipped: number
   readonly movementsSkipped: number
   /** Written before the documents; null when there is nothing to add. */
@@ -53,6 +57,7 @@ export interface RestoreData {
   readonly drafts: readonly BackupDraft[]
   readonly photos?: readonly SmallPhoto[]
   readonly orders?: readonly Order[]
+  readonly kits?: readonly Kit[]
   readonly settings: BackupSettings | null
 }
 
@@ -64,6 +69,8 @@ export interface Existing {
   readonly photoCodes?: ReadonlySet<string> | null
   /** Items that have an order. Null as above. */
   readonly orderCodes?: ReadonlySet<string> | null
+  /** The ids of the kits. Null as above. */
+  readonly kitIds?: ReadonlySet<string> | null
   readonly settings: ExistingSettings
 }
 
@@ -174,6 +181,14 @@ function orderOps(orders: readonly Order[], input: RestoreInput): PlannedOp[] {
     }))
 }
 
+function kitOps(kits: readonly Kit[], input: RestoreInput): PlannedOp[] {
+  const { kitIds = new Set<string>() } = input.existing
+  if (kitIds === null) return []
+  return kits
+    .filter((k) => !kitIds.has(k.id))
+    .map((kit) => ({ collection: 'kits', id: kit.id, data: { ...kit }, stamp: null, movements: 0 }))
+}
+
 /** Each draft write makes the rules look up its entry, and one batch may look up 20 at most. */
 const DRAFTS_PER_BATCH = 10
 /**
@@ -196,6 +211,7 @@ export function planRestore(input: RestoreInput): RestorePlan {
     })
   const photos = photoOps(input.photos ?? [], input)
   const orders = orderOps(input.orders ?? [], input)
+  const kits = kitOps(input.kits ?? [], input)
   const movementsToWrite = [...plain, ...cancels].reduce((sum, op) => sum + op.movements, 0)
   const movementsInBackup = entries.reduce((sum, e) => sum + e.movements.length, 0)
   return {
@@ -205,6 +221,7 @@ export function planRestore(input: RestoreInput): RestorePlan {
       ...chunk(cancels, ENTRIES_PER_BATCH),
       ...chunk(draftOps, DRAFTS_PER_BATCH),
       ...chunk(orders, MAX_BATCH_OPS),
+      ...chunk(kits, MAX_BATCH_OPS),
       ...chunk(photos, PHOTOS_PER_BATCH),
     ],
     itemsToWrite: itemOps.length,
@@ -215,6 +232,8 @@ export function planRestore(input: RestoreInput): RestorePlan {
     photosRefused: existing.photoCodes === null ? (input.photos ?? []).length : 0,
     ordersToWrite: orders.length,
     ordersRefused: existing.orderCodes === null ? (input.orders ?? []).length : 0,
+    kitsToWrite: kits.length,
+    kitsRefused: existing.kitIds === null ? (input.kits ?? []).length : 0,
     itemsSkipped: items.length - itemOps.length,
     movementsSkipped: movementsInBackup - movementsToWrite,
     settings: planSettings(input.settings, existing.settings),

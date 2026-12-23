@@ -10,6 +10,7 @@ rules_version = '2';
 //   drafts/{id}      editable until an entry with the same id exists.
 //   settings/app     app settings.
 //   orders/{code}     what is on the way of an item, asked for and not here yet.
+//   kits/{id}         items that go out together, under a name. Moves no stock.
 //   photos/{code}      an item's small photo (always on the device); photoFiles/{code} its large one.
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -221,6 +222,19 @@ service cloud.firestore {
     match /orders/{code} {
       allow read, delete: if isOwner();
       allow create, update: if isOwner() && validOrder(request.resource.data, code);
+    }
+
+    // ---------- kits/{id} ----------
+    function validKit(d, id) {
+      return d.keys().hasOnly(['id', 'name', 'lines'])
+        && d.id == id
+        && d.get('name', null) is string && d.name.size() >= 1 && d.name.size() <= 60
+        && d.get('lines', null) is list && d.lines.size() >= 1 && d.lines.size() <= 50;
+    }
+
+    match /kits/{id} {
+      allow read, delete: if isOwner();
+      allow create, update: if isOwner() && validKit(request.resource.data, id);
     }
 
     // Everything else is denied (the v1 collections movements, receipts and issueBatches too).

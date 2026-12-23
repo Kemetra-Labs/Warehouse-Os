@@ -32,6 +32,9 @@ const mocks = vi.hoisted(() => ({
 vi.mock('../../../src/data/DataProvider', () => ({ useData: () => mocks.data }))
 vi.mock('../../../src/data/PhotosProvider', () => ({ usePhotos: () => mocks.photos }))
 vi.mock('../../../src/data/OrdersProvider', () => ({ useOrders: () => mocks.orders }))
+vi.mock('../../../src/data/KitsProvider', () => ({
+  useKits: () => ({ kits: [], loaded: true, confirmed: true, denied: false }),
+}))
 vi.mock('../../../src/data/useOutboxEntries', () => ({
   useOutboxEntries: () => ({ entries: mocks.unsent }),
 }))

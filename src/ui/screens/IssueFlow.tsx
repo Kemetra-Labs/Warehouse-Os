@@ -3,6 +3,7 @@ import { useLocation, useNavigate, useParams, useSearchParams } from 'react-rout
 import { useLeave } from './useLeave'
 import { useAuth } from '../../app/AuthProvider'
 import { useData } from '../../data/DataProvider'
+import { useKits } from '../../data/KitsProvider'
 import type { CancelAttempt } from '../../data/posting'
 import { getDeviceId } from '../../data/deviceId'
 import type { IssuePostResult } from '../../data/posting'
@@ -12,6 +13,7 @@ import {
   saveIssueDraft,
   startIssueDraft,
 } from '../../data/repos/issues'
+import { deleteKit, saveKit } from '../../data/repos/kits'
 import { cachedStock } from '../../data/stockView'
 import { useLedger } from '../../data/useLedger'
 import { correctedIssue } from '../../domain/correctedCopy'
@@ -55,6 +57,7 @@ function IssueEditor({ id, initial, sealed, isNew }: EditorProps) {
   const { state } = useAuth()
   const { items, outbox, issueBatches, issueBatchesLoaded, movements } = useData()
   const ledger = useLedger()
+  const { kits, loaded: kitsLoaded, denied } = useKits()
   const stock = useMemo(() => cachedStock(ledger), [ledger])
   const [draft, setDraft] = useState(initial)
   const autosave = useDraftAutosave(id, isNew, ISSUE_AUTOSAVE)
@@ -119,6 +122,14 @@ function IssueEditor({ id, initial, sealed, isNew }: EditorProps) {
       items={items}
       stock={stock}
       movements={movements}
+      kits={{
+        kits,
+        loaded: kitsLoaded,
+        denied,
+        // Offline the write waits; a refusal shows in the sync pill.
+        onSave: (kit) => void saveKit(kit).catch(() => undefined),
+        onDelete: (kitId) => void deleteKit(kitId).catch(() => undefined),
+      }}
       today={cairoToday()}
       sealed={sealed}
       duplicateNumber={hasDuplicateNumber(issueBatches, id, draft.number)}

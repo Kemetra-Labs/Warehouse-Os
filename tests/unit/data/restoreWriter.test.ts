@@ -167,6 +167,26 @@ describe('planRestore', () => {
     expect(plan(null)).toMatchObject({ ordersToWrite: 0, ordersRefused: 3 })
   })
 
+  it('puts back the kits that are not there, only where kits are taken', () => {
+    const kit = (id: string) => ({ id, name: id, lines: [{ itemCode: 'SCR-01', qty: 2 }] })
+    const plan = (kitIds: ReadonlySet<string> | null) =>
+      planRestore({
+        items: [],
+        entries: [],
+        drafts: [],
+        kits: [kit('k1'), kit('k2')],
+        settings: null,
+        existing: { ...NONE, kitIds },
+        ctx,
+      })
+    const some = plan(new Set(['k2']))
+    expect(some).toMatchObject({ kitsToWrite: 1, kitsRefused: 0 })
+    expect(some.batches.at(-1)).toEqual([
+      { collection: 'kits', id: 'k1', data: kit('k1'), stamp: null, movements: 0 },
+    ])
+    expect(plan(null)).toMatchObject({ kitsToWrite: 0, kitsRefused: 2 })
+  })
+
   it('keeps when an entry was first posted, authored by the restorer, as the rules allow', () => {
     const plan = planRestore({
       items: [],

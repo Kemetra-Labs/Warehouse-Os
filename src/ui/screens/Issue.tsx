@@ -28,7 +28,7 @@ import { classify } from '../../domain/search'
 import type { Item } from '../../domain/types'
 import { Button } from '../components/Button'
 import { BATCH_NOUN, CancelAction, CancelledNote, CorrectAction } from '../components/CancelAction'
-import { itemLabel } from '../../domain/itemLabel'
+import { itemLabel, ltr } from '../../domain/itemLabel'
 import { PrintButton } from '../components/PrintButton'
 import { ReasonSheet } from '../components/ReasonSheet'
 import { Seal } from '../components/Seal'
@@ -46,6 +46,8 @@ import { PaperButton } from './PermitPaper'
 import { SubstituteSheet } from './SubstituteSheet'
 import type { IssueSeal, SealedBatch } from './useIssueLoad'
 import { useIssueRequest } from './useIssueRequest'
+import { KitsButton, type KitsControl } from './KitsSheet'
+import { addKit, removeKit, type Kit } from '../../domain/kits'
 
 export interface IssueProps {
   readonly draft: IssueDraft
@@ -75,6 +77,8 @@ export interface IssueProps {
   readonly reps?: readonly string[]
   /** The journal, to tell a quantity far from what the item usually goes out in. */
   readonly movements: readonly MovementRow[]
+  /** The kits kept, to add or to make. Without it: no button. */
+  readonly kits?: KitsControl
   /** The step, when the address holds it (so the phone's back goes review → items, not home). */
   readonly step?: View
   readonly onStep?: (step: View) => void
@@ -128,6 +132,21 @@ interface Removed {
   readonly before: IssueDraft
   readonly key: number
 }
+
+interface Added {
+  readonly kit: Kit
+  readonly before: IssueDraft
+  /** The items as the kit left them: "تراجع" is offered only while nothing else has changed. */
+  readonly after: string
+  readonly key: number
+}
+
+interface LeftOut {
+  readonly kit: string
+  readonly codes: readonly string[]
+}
+
+const itemsOf = (draft: IssueDraft): string => JSON.stringify([draft.requested, draft.issued])
 
 interface SealedViewProps {
   readonly props: IssueProps
@@ -216,6 +235,10 @@ export function Issue(props: IssueProps) {
   const [reasonFor, setReasonFor] = useState<string | null>(null)
   /** The item removed last and the batch before it, with "تراجع" for a few seconds. */
   const [removed, setRemoved] = useState<Removed | null>(null)
+  /** The kit added last and the batch before it, with "تراجع" for a few seconds. */
+  const [added, setAdded] = useState<Added | null>(null)
+  /** Items of a kit that could not be added: said until the person has seen it. */
+  const [leftOut, setLeftOut] = useState<LeftOut | null>(null)
   // Set once this screen cancels the batch: the editor keeps its own copy from a one-time load.
   const [cancelledNow, setCancelledNow] = useState<string | null>(null)
 
@@ -323,6 +346,7 @@ export function Issue(props: IssueProps) {
     onQtyValid: flow.setQtyValid,
     onRemove: (code) => {
       flow.setQtyValid(code, true)
+      setAdded(null)
       setRemoved((last) => ({ code, before: draft, key: (last?.key ?? 0) + 1 }))
       edit(removeRequested(draft, code))
       if (desk) toSearch()
@@ -331,6 +355,24 @@ export function Issue(props: IssueProps) {
     onReason: setReasonFor,
     onDropSubstitute: (forCode, subCode) => edit(removeSubstitute(draft, forCode, subCode, stock)),
   }
+
+  const takeKit = (kit: Kit): void => {
+    const { draft: next, missing } = addKit(draft, kit, items, stock)
+    setRemoved(null)
+    setLeftOut(missing.length > 0 ? { kit: kit.name, codes: missing } : null)
+    if (next === draft) return setAdded(null)
+    setAdded((last) => ({ kit, before: draft, after: itemsOf(next), key: (last?.key ?? 0) + 1 }))
+    edit(next)
+  }
+
+  const leftOutNote = leftOut ? (
+    <div className={styles.warning} role="status" data-testid="kit-left-out">
+      <p>
+        من طقم «{leftOut.kit}» أصناف مبقتش موجودة وما اتضافتش: {leftOut.codes.map(ltr).join('، ')}
+      </p>
+      <Button onClick={() => setLeftOut(null)}>تمام</Button>
+    </div>
+  ) : null
 
   const post = async (): Promise<void> => {
     const batch = draft
@@ -412,6 +454,18 @@ export function Issue(props: IssueProps) {
           onClose={() => setRemoved(null)}
         />
       ) : null}
+      {added && added.after === itemsOf(draft) ? (
+        <UndoBar
+          key={`kit-${added.key}`}
+          text={`اتضاف «${added.kit.name}»`}
+          onUndo={() => {
+            setAdded(null)
+            setLeftOut(null)
+            edit(removeKit(draft, added.before, added.kit, stock))
+          }}
+          onClose={() => setAdded(null)}
+        />
+      ) : null}
       {badQty.length > 0 ? (
         <p className={styles.blocked} role="status">
           كمّل الكمية: رقم صحيح، 1 أو أكتر.
@@ -424,6 +478,7 @@ export function Issue(props: IssueProps) {
         disabled={!canReview}
         onClick={() => {
           setRemoved(null)
+          setAdded(null)
           if (closeDetails()) setView('review')
         }}
       >
@@ -489,6 +544,7 @@ export function Issue(props: IssueProps) {
             posting={phase.kind === 'posting'}
             onBack={() => setView('items')}
             onPost={post}
+            note={leftOutNote}
           />
         ) : (
           <>
@@ -517,6 +573,10 @@ export function Issue(props: IssueProps) {
                 {requested}
               </div>
             )}
+            {leftOutNote}
+            {props.kits ? (
+              <KitsButton control={props.kits} draft={draft} items={items} onAdd={takeKit} />
+            ) : null}
           </>
         )}
       </WorkSplit>
