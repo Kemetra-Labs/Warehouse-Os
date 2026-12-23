@@ -22,6 +22,7 @@ import styles from './Movements.module.css'
 import { Filters } from './movements/Filters'
 import { MovementCard, MovementTableRow } from './movements/rows'
 import { usePrinting } from './movements/usePrinting'
+import { useCairoToday } from '../useCairoToday'
 import { usePrintedAt } from './usePrintedAt'
 import { useWide } from './movements/useWide'
 import { useWindowedRows } from './movements/windowing'
@@ -278,7 +279,7 @@ export function Movements() {
       buildMovementViews(movements, { items, receipts, issueBatches, counts, millisOf: toMillis }),
     [movements, items, receipts, issueBatches, counts],
   )
-  const [today] = useState(() => cairoToday())
+  const today = useCairoToday()
   return (
     <MovementsView
       status={status}
