@@ -196,6 +196,9 @@ many pieces, the day, and the receipts that were there already (`known`). It is 
 - A backup holds them, and a restore writes them only for items that have none. An app older than orders
   refuses a backup that has them.
 
+The order sheet can open WhatsApp with the order as a message (`src/domain/orderMessage.ts`), when
+all its items are of one company. No number is stored: the person picks the contact, and sends it.
+
 ## Item photos and categories
 
 - **Photos live in Firestore**, as JPEG data URLs, because Firebase Storage needs a paid plan. They
