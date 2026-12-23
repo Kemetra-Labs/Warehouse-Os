@@ -10,6 +10,7 @@
 import { bookMark, countedLines, type CountedLine } from './count'
 import { toMillis } from './dates'
 import { effect } from './ledger'
+import { isSupplierReturn } from './supplierReturn'
 import { MOVEMENT_TYPES, type CountLine, type Movement } from './types'
 
 export type CountMovement = Pick<
@@ -17,7 +18,7 @@ export type CountMovement = Pick<
   'type' | 'qty' | 'itemCode' | 'reverses' | 'postedAt'
 > & {
   readonly id: string
-  readonly source: Pick<Movement['source'], 'kind'>
+  readonly source: Pick<Movement['source'], 'kind'> & { readonly id?: string | null }
 }
 
 export type CountQuestion =
@@ -97,8 +98,11 @@ function checkLine(
   )
   const isBook = (m: CountMovement): boolean =>
     m.reverses !== null || (m.type === MOVEMENT_TYPES.ADJUST && m.source.kind === 'count')
-  const byHand = real.filter((m) => !isBook(m) && m.type === MOVEMENT_TYPES.ADJUST)
-  const goods = real.some((m) => !isBook(m) && m.type !== MOVEMENT_TYPES.ADJUST)
+  // A return to a company is goods leaving the shelf, though it is written as a تسوية.
+  const isSettlement = (m: CountMovement): boolean =>
+    m.type === MOVEMENT_TYPES.ADJUST && !isSupplierReturn(m)
+  const byHand = real.filter((m) => !isBook(m) && isSettlement(m))
+  const goods = real.some((m) => !isBook(m) && !isSettlement(m))
   // Each has its own answer: one may put the book right and the next be goods that were damaged.
   const answered = (a: CountAnswer | undefined) => byHand.filter((m) => answers.get(m.id) === a)
   const corrected = total([...real.filter(isBook), ...answered('book')])

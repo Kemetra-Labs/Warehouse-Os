@@ -19,6 +19,7 @@ const other = receiptDoc({ id: 'r2', supplier: 'شركة النور', deliveryNo
 beforeEach(() => {
   mocks.data = {
     items: [item('SCR-01', { size: '3.5' }), item('SCR-02')],
+    movements: [],
     receipts: [
       receiptDoc(),
       { ...other, lines: other.lines.slice(1) },
@@ -100,7 +101,7 @@ describe('the company statement', () => {
     expect(host.textContent).toContain('كل اللي اتعدّ مطابق للفواتير')
     await act(async () => root.render(null))
     await mount(`name=شركة قديمة&${PERIOD}`)
-    expect(host.textContent).toContain('مفيش استلامات معتمدة على التطبيق من شركة قديمة')
+    expect(host.textContent).toContain('مفيش استلامات معتمدة ولا مرتجع على التطبيق من شركة قديمة')
     expect(host.querySelector('select')?.value).toBe('شركة قديمة')
   })
 

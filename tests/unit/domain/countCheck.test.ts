@@ -209,3 +209,12 @@ describe('settledTwice', () => {
     expect(settledTwice({ ...a, status: 'cancelled' }, [count('b', 6000)])).toEqual([])
   })
 })
+
+describe('a return to a company since the count', () => {
+  it('is stock that moved, and is not asked about', () => {
+    const sentBack = move('sr-a-L1', 'تسوية', -2, 2000, 'manual')
+    const c = check([{ ...sentBack, source: { kind: 'manual', id: 'sr-a' } }])
+    expect(c.question).toBeNull()
+    expect(c.moved).toBe(true)
+  })
+})

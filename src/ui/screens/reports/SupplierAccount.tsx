@@ -5,6 +5,7 @@ import { cairoToday } from '../../../domain/dates'
 import { formatDay } from '../../../domain/fieldInput'
 import { formatMoney } from '../../../domain/money'
 import { repeatedDeliveries } from '../../../domain/receipt'
+import { supplierReturns } from '../../../domain/supplierReturn'
 import {
   supplierKey,
   supplierStatements,
@@ -226,6 +227,72 @@ function Differences({ rows }: { readonly rows: readonly Difference[] }) {
   )
 }
 
+/** The permits of what went back to the company in the period. */
+function Returns({ of }: { readonly of: SupplierStatement }) {
+  const label = 'مرتجع للشركة'
+  const link = (p: SupplierStatement['returns'][number]): ReactNode => (
+    <Link to={`/company-return/${p.id}`}>إذن مرتجع {p.number}</Link>
+  )
+  return (
+    <>
+      <ul className={styles.cards} aria-label={label}>
+        {of.returns.map((p) => (
+          <li key={p.id} className={styles.card}>
+            <span className={styles.cardText}>
+              <b>{link(p)}</b>
+              <small>
+                {formatDay(p.day)} · {p.reason}
+              </small>
+              <small>
+                القيمة <Bdi>{formatMoney(p.valueMinor)}</Bdi> ج
+              </small>
+            </span>
+            <span className={styles.ask}>
+              <small>قطع</small>
+              <strong>{p.pieces}</strong>
+            </span>
+          </li>
+        ))}
+      </ul>
+      <table className={styles.table} aria-label={label}>
+        <thead>
+          <tr>
+            <th scope="col">م</th>
+            <th scope="col" className={styles.nameCol}>
+              الإذن
+            </th>
+            <th scope="col">التاريخ</th>
+            <th scope="col">السبب</th>
+            <th scope="col">قطع</th>
+            <th scope="col">القيمة (ج)</th>
+          </tr>
+        </thead>
+        <tbody>
+          {of.returns.map((p, i) => (
+            <tr key={p.id}>
+              <td>{i + 1}</td>
+              <td className={styles.nameCol}>{link(p)}</td>
+              <td>{formatDay(p.day)}</td>
+              <td>{p.reason}</td>
+              <td>{p.pieces}</td>
+              <td>{formatMoney(p.valueMinor)}</td>
+            </tr>
+          ))}
+        </tbody>
+        <tfoot>
+          <tr>
+            <th scope="row" colSpan={4}>
+              الإجمالي
+            </th>
+            <td>{of.returnedPieces}</td>
+            <td>{formatMoney(of.returnedMinor)}</td>
+          </tr>
+        </tfoot>
+      </table>
+    </>
+  )
+}
+
 /** What the value of the shortage does not say: read before the company is asked for it. */
 function Notices({ of }: { readonly of: readonly SupplierStatement[] }) {
   const { receipts } = useData()
@@ -277,8 +344,18 @@ function Statement({ of }: { readonly of: SupplierStatement }) {
       {of.differences.length > 0 ? (
         <Differences rows={of.differences} />
       ) : (
-        <p className={explain}>كل اللي اتعدّ مطابق للفواتير في المدة دي.</p>
+        <p className={explain}>
+          {of.receipts.length > 0
+            ? 'كل اللي اتعدّ مطابق للفواتير في المدة دي.'
+            : 'مفيش استلامات من الشركة في المدة دي.'}
+        </p>
       )}
+      {of.returns.length > 0 ? (
+        <>
+          <h2 className={styles.h3}>مرتجع للشركة</h2>
+          <Returns of={of} />
+        </>
+      ) : null}
       <h2 className={styles.h3}>الأذون</h2>
       <Rows
         label="أذون الشركة"
@@ -298,14 +375,18 @@ function Statement({ of }: { readonly of: SupplierStatement }) {
 
 /** كشف حساب الشركة: every company of the period, or one with its shortages and receipts. */
 export default function SupplierAccount() {
-  const { receipts } = useData()
+  const { receipts, movements } = useData()
   const { from, to, params, set, fields } = usePeriod(`${cairoToday().slice(0, 7)}-01`)
   const name = params.get('name') ?? ''
-  const companies = useMemo(() => supplierStatements({ receipts, from, to }), [receipts, from, to])
+  const returns = useMemo(() => supplierReturns(movements), [movements])
+  const companies = useMemo(
+    () => supplierStatements({ receipts, returns, from, to }),
+    [receipts, returns, from, to],
+  )
   // Every company ever received from, so that a quiet month does not take the chosen one off.
   const everyone = useMemo(
-    () => supplierStatements({ receipts, from: '0000', to: '9999' }),
-    [receipts],
+    () => supplierStatements({ receipts, returns, from: '0000', to: '9999' }),
+    [receipts, returns],
   )
   const key = name === '' ? null : supplierKey(name)
   const chosen = companies.find((c) => c.key === key)
@@ -314,6 +395,7 @@ export default function SupplierAccount() {
   const listed = useMemo(() => (chosen ? [chosen] : companies), [chosen, companies])
   const empty = key === null ? companies.length === 0 : !chosen
   const total = chosen ?? totalDelivered(companies)
+  const returnedMinor = listed.reduce((n, c) => n + c.returnedMinor, 0)
   const linkTo = (company: string): string =>
     `?${new URLSearchParams({ name: company, from, to }).toString()}`
 
@@ -345,7 +427,8 @@ export default function SupplierAccount() {
     >
       {empty ? (
         <p className={styles.empty}>
-          مفيش استلامات معتمدة على التطبيق {key === null ? '' : `من ${shownName} `}في المدة دي.
+          مفيش استلامات معتمدة ولا مرتجع على التطبيق {key === null ? '' : `من ${shownName} `}في
+          المدة دي.
         </p>
       ) : (
         <>
@@ -360,6 +443,12 @@ export default function SupplierAccount() {
             </p>
           ) : null}
           <Notices of={listed} />
+          {returnedMinor > 0 ? (
+            <p className={notice}>
+              مرتجع للشركة في المدة دي بقيمة <Bdi>{formatMoney(returnedMinor)}</Bdi> ج، بالسعر وقت
+              المرتجع. ومش مخصوم من قيمة الناقص.
+            </p>
+          ) : null}
           {chosen ? (
             <Statement of={chosen} />
           ) : (

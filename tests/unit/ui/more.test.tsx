@@ -67,6 +67,7 @@ describe('More', () => {
       ['/reports/batch', 'تتبّع تشغيلة'],
       ['/reports/cards', 'كروت تعريف الأصناف'],
       ['/count', 'الجرد'],
+      ['/company-return', 'مرتجع للشركة'],
       ['/exports', 'التصدير والطباعة'],
       ['/import', 'الاستيراد'],
       ['/settings', 'الإعدادات'],

@@ -9,6 +9,7 @@ import type { IssueRow, MovementRow } from './entry'
 import { effect } from './ledger'
 import { normalizeDigits } from './search'
 import { MOVEMENT_TYPES, type Item } from './types'
+import { isSupplierReturn, returnedToCompany } from './supplierReturn'
 
 export interface TracedReceipt {
   readonly id: string
@@ -48,6 +49,10 @@ export interface BatchTrace {
   readonly issues: readonly TracedIssue[]
   /** Pieces issued since then that no document here tells of: they came with the workbook. */
   readonly importedIssues: number
+  /** Of this batch, sent back to the company on a permit. */
+  readonly sentBack: number
+  /** Of the item, sent back with no batch written on the permit. */
+  readonly sentBackUnnamed: number
   /** Pieces that adjustments and counts took off since then: gone with no issue behind them. */
   readonly writtenOff: number
 }
@@ -154,6 +159,8 @@ export function traceBatch(input: TraceInput): BatchTrace[] {
       ]
     })
     const later = own.filter((m) => m.businessDate >= since)
+    const back = returnedToCompany(later)
+    const named = back.filter((m) => batchKey(m.batchNo ?? '') === key)
     return [
       {
         item,
@@ -169,7 +176,10 @@ export function traceBatch(input: TraceInput): BatchTrace[] {
         })),
         received,
         balance,
-        atMost: balance < 0 || received === 0 ? null : Math.min(received, balance),
+        atMost:
+          balance < 0 || received === 0
+            ? null
+            : Math.max(0, Math.min(received - total(named), balance)),
         unnumbered: total(
           own.filter(
             (m) =>
@@ -179,7 +189,13 @@ export function traceBatch(input: TraceInput): BatchTrace[] {
         importedIssues: total(
           later.filter((m) => m.type === MOVEMENT_TYPES.ISSUE && m.source.kind === 'import'),
         ),
-        writtenOff: total(later.filter((m) => m.type === MOVEMENT_TYPES.ADJUST && m.qty < 0)),
+        writtenOff: total(
+          later.filter(
+            (m) => m.type === MOVEMENT_TYPES.ADJUST && m.qty < 0 && !isSupplierReturn(m),
+          ),
+        ),
+        sentBack: total(named),
+        sentBackUnnamed: total(back.filter((m) => batchKey(m.batchNo ?? '') === '')),
         issues: issues.sort((a, b) => b.day.localeCompare(a.day) || b.number - a.number),
       },
     ]

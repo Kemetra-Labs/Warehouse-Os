@@ -1,7 +1,15 @@
 import type { ManualInput } from '../../domain/adjust'
 import { cairoToday } from '../../domain/dates'
 import type { Outbox } from '../outbox'
-import { postBatchReturn, postManualEntry, type BatchReturn, type ManualAttempt } from '../posting'
+import {
+  postBatchReturn,
+  postManualEntry,
+  postSupplierReturnCancelEntry,
+  postSupplierReturnEntry,
+  type BatchReturn,
+  type ManualAttempt,
+  type ReturnAttempt,
+} from '../posting'
 import { entryDeps } from './entries'
 
 export interface PostManualInput {
@@ -29,4 +37,23 @@ export function returnFromBatch(
   outbox: Pick<Outbox, 'put' | 'markAcked' | 'markFailed'>,
 ): Promise<ManualAttempt> {
   return postBatchReturn({ ...input, today: cairoToday() }, entryDeps(outbox))
+}
+
+type SupplierReturnPost = Omit<Parameters<typeof postSupplierReturnEntry>[0], 'today'>
+type SupplierReturnUndo = Omit<Parameters<typeof postSupplierReturnCancelEntry>[0], 'today'>
+
+/** A permit of goods going back to a company; works offline. */
+export function postSupplierReturn(
+  input: SupplierReturnPost,
+  outbox: Pick<Outbox, 'put' | 'markAcked' | 'markFailed'>,
+): Promise<ReturnAttempt> {
+  return postSupplierReturnEntry({ ...input, today: cairoToday() }, entryDeps(outbox))
+}
+
+/** Puts back on the stock what a permit took off. */
+export function cancelSupplierReturn(
+  input: SupplierReturnUndo,
+  outbox: Pick<Outbox, 'put' | 'markAcked' | 'markFailed'>,
+): Promise<ReturnAttempt> {
+  return postSupplierReturnCancelEntry({ ...input, today: cairoToday() }, entryDeps(outbox))
 }
