@@ -50,9 +50,13 @@ function queryOf(cls: SearchClass): string {
   }
 }
 
-function single(items: readonly Item[], extras: Omit<ItemHit, 'kind' | 'item'>): ScanOutcome {
+function single(
+  items: readonly Item[],
+  query: string,
+  extras: Omit<ItemHit, 'kind' | 'item'>,
+): ScanOutcome {
   const [only, ...rest] = items
-  if (!only) return { kind: 'not-found', query: extras.gtin ?? extras.authorityCode ?? '' }
+  if (!only) return { kind: 'not-found', query }
   return rest.length === 0 ? { kind: 'item', item: only, ...extras } : { kind: 'choose', items }
 }
 
@@ -64,7 +68,7 @@ function fromGtin(
   if (found.length === 0) {
     return { kind: 'unknown-gtin', gtin: cls.gtin, batchNo: cls.batchNo, expiry: cls.expiry }
   }
-  return single(found, {
+  return single(found, cls.gtin, {
     gtin: cls.gtin,
     authorityCode: null,
     batchNo: cls.batchNo,
@@ -81,7 +85,7 @@ function fromNumber(items: readonly Item[], value: string, origin: ScanOrigin): 
       : { kind: 'not-found', query: value }
   }
   const only = found.length === 1 ? found[0] : undefined
-  return single(found, {
+  return single(found, value, {
     gtin: only?.gtins.includes(value) ? value : null,
     authorityCode: only?.authorityCode === value ? value : null,
     batchNo: null,
@@ -98,7 +102,7 @@ export function interpretClass(
   if (cls.kind === 'gtin') return fromGtin(items, cls)
   if (cls.kind === 'ambiguous') return fromNumber(items, cls.value, origin)
   if (origin === 'camera') return { kind: 'not-found', query: queryOf(cls) }
-  return single(resolve(items, cls), {
+  return single(resolve(items, cls), queryOf(cls), {
     gtin: null,
     authorityCode: null,
     batchNo: null,

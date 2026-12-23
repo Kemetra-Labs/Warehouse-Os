@@ -9,6 +9,7 @@ import { previousMonth } from '../../../domain/reports'
 import { shortages, type ShortageRow } from '../../../domain/shortages'
 import { Bdi } from '../../components/Bdi'
 import { ItemName } from '../../components/ItemName'
+import { SizeText } from '../../components/SizeText'
 import { HowCounted } from './HowCounted'
 import { ReportShell } from './ReportShell'
 import styles from './Reports.module.css'
@@ -137,7 +138,7 @@ export default function Shortages() {
                     <Link to={`/items/${r.item.code}`}>{r.item.nameAr}</Link>
                   </td>
                   <td>
-                    <Bdi>{r.item.size}</Bdi>
+                    <SizeText size={r.item.size} />
                   </td>
                   <td className={styles.strong}>{r.batches}</td>
                   <td>{r.substituted}</td>

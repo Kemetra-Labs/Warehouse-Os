@@ -20,6 +20,7 @@ export function IssueAdd({ items, flow, balanceOf, inputRef }: IssueAddProps) {
       <SearchBox
         clearOnSubmit
         onResolve={flow.onSearch}
+        onTextChange={flow.onSearchText}
         suggestFrom={items}
         onPickItem={flow.pick}
         balanceOf={balanceOf}

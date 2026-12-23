@@ -19,6 +19,7 @@ import type { Item } from '../../../domain/types'
 import { Bdi } from '../../components/Bdi'
 import { Button } from '../../components/Button'
 import { ItemName } from '../../components/ItemName'
+import { SizeText } from '../../components/SizeText'
 import { downloadReorder } from '../exportActions'
 import { EditOrder, OrderSheet, type Asked } from './OrderSheets'
 import { HowCounted } from './HowCounted'
@@ -277,7 +278,7 @@ export default function Reorder() {
                     <Link to={`/items/${r.item.code}`}>{r.item.nameAr}</Link>
                   </td>
                   <td>
-                    <Bdi>{r.item.size}</Bdi>
+                    <SizeText size={r.item.size} />
                   </td>
                   <td>{r.item.supplier}</td>
                   <td>

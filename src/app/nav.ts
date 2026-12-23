@@ -21,7 +21,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
 const BELONGS: readonly (readonly [RegExp, string])[] = [
   [/^\/items(\/|$)/, '/items'],
   [/^\/(documents|movements)(\/|$)/, '/documents'],
-  [/^\/(more|exports|import|settings|unsent|reports|count)(\/|$)/, '/more'],
+  [/^\/(more|exports|import|settings|unsent|reports|count|company-return|loans)(\/|$)/, '/more'],
 ]
 
 /** The place to light in the navigation: a sub-screen lights the one it was opened from. */

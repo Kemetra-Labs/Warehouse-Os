@@ -194,7 +194,6 @@ function ItemForm({ original, items }: FormProps) {
           value={draft.size}
           format={same}
           parse={text}
-          dir="ltr"
           onCommit={(size) => patch({ size })}
         />
         <ParsedField<string>

@@ -6,6 +6,7 @@ import { Bdi } from '../components/Bdi'
 import { ItemMark, markOf } from '../components/ItemRow'
 import { ItemName } from '../components/ItemName'
 import { ItemThumb } from '../components/ItemThumb'
+import { SizeText } from '../components/SizeText'
 import styles from './ItemsTable.module.css'
 
 interface Column {
@@ -98,7 +99,7 @@ export function ItemsTable({ rows, caption, onOpen, sort, onSort, short }: Items
             </td>
             {short ? null : (
               <td className={styles.code}>
-                <Bdi>{r.item.size}</Bdi>
+                <SizeText size={r.item.size} />
               </td>
             )}
             <td className={`${styles.num} ${styles.balance}`}>

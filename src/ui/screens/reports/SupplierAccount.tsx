@@ -18,6 +18,7 @@ import {
   type SupplierStatement,
 } from '../../../domain/supplierStatement'
 import { Bdi } from '../../components/Bdi'
+import { SizeText } from '../../components/SizeText'
 import { HowCounted } from './HowCounted'
 import { ReportShell } from './ReportShell'
 import styles from './Reports.module.css'
@@ -157,7 +158,7 @@ function Differences({ rows }: { readonly rows: readonly Difference[] }) {
         {item && item.size !== '' ? (
           <>
             {' '}
-            · <Bdi>{item.size}</Bdi>
+            · <SizeText size={item.size} />
           </>
         ) : null}
       </>

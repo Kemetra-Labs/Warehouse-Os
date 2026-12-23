@@ -17,6 +17,7 @@ import { formatMoney } from '../../../domain/money'
 import { repeatedDeliveries } from '../../../domain/receipt'
 import type { Item } from '../../../domain/types'
 import { Bdi } from '../../components/Bdi'
+import { SizeText } from '../../components/SizeText'
 import { ReportShell } from './ReportShell'
 import styles from './Reports.module.css'
 import { isMeant } from './usePeriod'
@@ -86,7 +87,7 @@ function Group(props: {
         {item && item.size !== '' ? (
           <>
             {' '}
-            · <Bdi>{item.size}</Bdi>
+            · <SizeText size={item.size} />
           </>
         ) : null}
       </>

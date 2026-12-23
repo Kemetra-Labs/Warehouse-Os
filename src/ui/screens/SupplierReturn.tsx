@@ -27,6 +27,7 @@ import { usePageBar } from '../components/PageBar'
 import { CancelAction } from '../components/CancelAction'
 import { ItemName } from '../components/ItemName'
 import { ItemPickerSheet } from '../components/ItemPickerSheet'
+import { replaceOnType } from '../components/replaceOnType'
 import styles from './SupplierReturn.module.css'
 import { PaperButton, ReturnPaper } from './PermitPaper'
 
@@ -129,6 +130,7 @@ export function LineRow(props: {
           autoComplete="off"
           aria-label={`كمية ${line.itemCode}`}
           value={line.qtyText}
+          onFocus={replaceOnType}
           onChange={(e) => onChange({ qtyText: e.target.value })}
         />
       </label>

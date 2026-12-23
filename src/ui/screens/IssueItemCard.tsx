@@ -187,7 +187,10 @@ export function IssueItemCard(props: IssueItemCardProps) {
         {desk ? null : (
           <>
             {' '}
-            · <span className={styles.stock}>الرصيد {balance}</span>
+            ·{' '}
+            <span className={styles.stock}>
+              الرصيد <Bdi>{balance}</Bdi>
+            </span>
           </>
         )}
       </span>

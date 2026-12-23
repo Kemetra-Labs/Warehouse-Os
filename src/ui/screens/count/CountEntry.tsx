@@ -7,6 +7,7 @@ import { Scanner } from '../../../scan/Scanner'
 import type { ScanCode, ScanFeedback, ScanSource } from '../../../scan/types'
 import { Bdi } from '../../components/Bdi'
 import { Button } from '../../components/Button'
+import { SizeText } from '../../components/SizeText'
 import styles from './Count.module.css'
 import { CountField } from './CountField'
 
@@ -163,7 +164,7 @@ export function CountEntry(props: CountEntryProps) {
                 {item.size === '' ? null : (
                   <>
                     {' '}
-                    · <Bdi>{item.size}</Bdi>
+                    · <SizeText size={item.size} />
                   </>
                 )}
               </small>

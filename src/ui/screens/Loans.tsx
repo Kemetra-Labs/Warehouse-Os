@@ -34,6 +34,7 @@ import { CancelAction } from '../components/CancelAction'
 import { ItemName } from '../components/ItemName'
 import { ItemPickerSheet } from '../components/ItemPickerSheet'
 import { usePageBar } from '../components/PageBar'
+import { replaceOnType } from '../components/replaceOnType'
 import { LoanPaper } from './PermitPaper'
 import { LineRow, type Draft } from './SupplierReturn'
 import styles from './SupplierReturn.module.css'
@@ -422,6 +423,7 @@ function PaybackForm(props: PaybackFormProps) {
                   autoComplete="off"
                   aria-label={`${SIDE[loan.side].back} ${o.itemCode}`}
                   value={texts.get(o.itemCode) ?? ''}
+                  onFocus={replaceOnType}
                   onChange={(e) => setTexts(new Map(texts).set(o.itemCode, e.target.value))}
                 />
               </label>

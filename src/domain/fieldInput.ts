@@ -29,6 +29,7 @@ function fullDay(year: number, month: number, day: number): ExpiryInput {
 /**
  * What the storekeeper types for an expiry, as the stored value: `MM/YYYY` or `YYYY-MM` become
  * `YYYY-MM` (the whole month), a full date becomes `YYYY-MM-DD`. Arabic-Indic digits are fine.
+ * A phone's number keys have no slash, so `032031` is a month and a year too.
  */
 export function parseExpiryInput(text: string): ExpiryInput {
   const s = normalizeDigits(text).trim()
@@ -36,6 +37,8 @@ export function parseExpiryInput(text: string): ExpiryInput {
   const sep = '[/.-]'
   const my = new RegExp(`^(\\d{1,2})${sep}(\\d{4})$`).exec(s)
   if (my) return monthYear(Number(my[1]), Number(my[2]))
+  const digits = /^(\d{2})(\d{4})$/.exec(s)
+  if (digits) return monthYear(Number(digits[1]), Number(digits[2]))
   const ym = new RegExp(`^(\\d{4})${sep}(\\d{1,2})$`).exec(s)
   if (ym) return monthYear(Number(ym[2]), Number(ym[1]))
   const dmy = new RegExp(`^(\\d{1,2})${sep}(\\d{1,2})${sep}(\\d{4})$`).exec(s)

@@ -27,6 +27,8 @@ export interface IssueRequestFlow {
   /** Items whose quantity field holds text that is not a whole number. */
   readonly badQty: ReadonlySet<string>
   onSearch(cls: SearchClass): void
+  /** What is in the search field now, on every keystroke. */
+  onSearchText(text: string): void
   /** Adds one piece of the item to the batch (one more when it is already there). */
   pick(item: Item): void
   /** The quantity field of an item now holds a whole number (true) or text that is not one. */
@@ -82,8 +84,11 @@ export function useIssueRequest(input: IssueRequestInput): IssueRequestFlow {
         return isBarcode(cls) ? void add(outcome.item) : pick(outcome.item)
       }
       if (outcome.kind === 'choose') return setChoices(outcome.items)
-      setNotice(notFound(outcome.kind === 'not-found' ? outcome.query : 'باركود'))
+      if (outcome.kind === 'qr') return
+      setNotice(notFound(outcome.kind === 'not-found' ? outcome.query : outcome.gtin))
     },
+    // Typing the next search ends what was said about the last one; an emptied field says nothing.
+    onSearchText: (text) => (text === '' ? undefined : setNotice(null)),
     pick,
     setQtyValid(itemCode, valid) {
       setBadQty((current) => {

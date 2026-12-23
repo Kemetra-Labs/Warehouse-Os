@@ -115,7 +115,10 @@ describe('interpretClass', () => {
       kind: 'item',
       item: C,
     })
-    expect(interpretClass(ITEMS, classify('كرسي'), 'typed')).toMatchObject({ kind: 'not-found' })
+    expect(interpretClass(ITEMS, classify('كرسي'), 'typed')).toEqual({
+      kind: 'not-found',
+      query: 'كرسي',
+    })
   })
 
   it('from the camera, text that is not a GTIN is not searched as a name', () => {

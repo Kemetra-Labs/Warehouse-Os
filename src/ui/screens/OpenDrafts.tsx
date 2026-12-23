@@ -1,5 +1,6 @@
 import { Link } from 'react-router'
 import { useData } from '../../data/DataProvider'
+import { countOf } from '../../domain/arabicCount'
 import { countedLines, scopeLabel } from '../../domain/count'
 import styles from './OpenDrafts.module.css'
 
@@ -33,7 +34,7 @@ export function OpenBatches() {
               <span className={styles.draftTitle}>
                 دفعة صرف {b.number} · {b.rep || 'من غير مندوب'}
               </span>
-              <small>{b.requested.length} صنف · مسودة</small>
+              <small>{countOf(b.requested.length, 'item')} · مسودة</small>
               <Resume />
             </Link>
           </li>
@@ -60,7 +61,7 @@ export function OpenDrafts() {
             <Link to={`/receive/${r.id}`} className={styles.draft}>
               <span className={styles.draftTitle}>{r.supplier || 'من غير شركة'}</span>
               <small>
-                إذن {r.deliveryNo || '—'} · {r.lines.length} سطور · مسودة
+                إذن {r.deliveryNo || '—'} · {countOf(r.lines.length, 'line')} · مسودة
               </small>
               <Resume />
             </Link>
@@ -87,7 +88,7 @@ export function OpenCounts() {
           <li key={c.id}>
             <Link to={`/count/${c.id}`} className={styles.draft}>
               <span className={styles.draftTitle}>جرد {scopeLabel(c.scope)}</span>
-              <small>اتعدّ {countedLines(c.lines).length} صنف · مسودة</small>
+              <small>اتعدّ {countOf(countedLines(c.lines).length, 'item')} · مسودة</small>
               <Resume />
             </Link>
           </li>

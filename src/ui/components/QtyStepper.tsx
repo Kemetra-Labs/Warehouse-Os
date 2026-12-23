@@ -1,8 +1,9 @@
-import { useState, type KeyboardEvent } from 'react'
+import { useState, type FocusEvent, type KeyboardEvent } from 'react'
 import { parseQtyInput } from '../../domain/fieldInput'
 import { classify, isBarcode } from '../../domain/search'
 import { Glyph } from './Glyph'
 import styles from './QtyStepper.module.css'
+import { replaceOnType } from './replaceOnType'
 
 export interface QtyStepperProps {
   /** The committed count. When it changes from outside (a scan), the text follows. */
@@ -72,7 +73,11 @@ function useQtyText(
     onValidChange?.(true)
     onBarcode(text)
   }
-  return { text, valid: parse(text) !== null, set, type, focus: () => setBefore(value), keyDown }
+  const focus = (e: FocusEvent<HTMLInputElement>): void => {
+    setBefore(value)
+    replaceOnType(e)
+  }
+  return { text, valid: parse(text) !== null, set, type, focus, keyDown }
 }
 
 export interface QtyBoxProps {

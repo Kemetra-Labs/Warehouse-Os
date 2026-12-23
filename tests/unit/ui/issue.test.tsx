@@ -302,7 +302,10 @@ describe('Issue: step 2, adding items', () => {
   it('says so when nothing matches', async () => {
     await mount()
     search('999')
-    expect(host.querySelector('[data-testid="notice"]')?.textContent).toContain('مفيش صنف')
+    const notice = () => host.querySelector('[data-testid="notice"]')?.textContent
+    expect(notice()).toContain('(999)')
+    type(host.querySelector('input[type="search"]'), 'م')
+    expect(notice()).toBeUndefined()
   })
 
   it('removing an item takes its lines with it', async () => {

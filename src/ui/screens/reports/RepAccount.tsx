@@ -14,6 +14,7 @@ import {
   type Taken,
 } from '../../../domain/repStatement'
 import { Bdi } from '../../components/Bdi'
+import { SizeText } from '../../components/SizeText'
 import { HowCounted } from './HowCounted'
 import { ReportShell } from './ReportShell'
 import styles from './Reports.module.css'
@@ -219,7 +220,7 @@ function Lists({ rep }: { readonly rep: RepStatement }) {
                 {item && item.size !== '' ? (
                   <>
                     {' '}
-                    · <Bdi>{item.size}</Bdi>
+                    · <SizeText size={item.size} />
                   </>
                 ) : null}
               </>

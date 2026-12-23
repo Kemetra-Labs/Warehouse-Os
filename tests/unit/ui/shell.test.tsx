@@ -82,6 +82,8 @@ describe('where a sub-screen belongs', () => {
       '/unsent': '/more',
       '/count': '/more',
       '/reports/monthly': '/more',
+      '/company-return/new': '/more',
+      '/loans/new': '/more',
     }
     for (const [path, place] of Object.entries(places)) expect(placeOf(path), path).toBe(place)
   })
