@@ -22,6 +22,7 @@ import styles from './Movements.module.css'
 import { Filters } from './movements/Filters'
 import { MovementCard, MovementTableRow } from './movements/rows'
 import { usePrinting } from './movements/usePrinting'
+import { usePrintedAt } from './usePrintedAt'
 import { useWide } from './movements/useWide'
 import { useWindowedRows } from './movements/windowing'
 import { usePageBar } from '../components/PageBar'
@@ -167,6 +168,16 @@ export interface MovementsViewProps {
   readonly wide: boolean
 }
 
+/** The line at the head of the paper: whose store, and the day it was printed. */
+function PaperStore() {
+  const printedAt = usePrintedAt()
+  return (
+    <p className={styles.paperStore}>
+      {STORE_NAME} · {HOSPITAL_NAME} · طُبع بتاريخ {formatDay(cairoToday(printedAt))}
+    </p>
+  )
+}
+
 /** The ledger (الحركات): every movement, the filters, the totals of what is shown. */
 export function MovementsView({
   status,
@@ -217,9 +228,7 @@ export function MovementsView({
       data-wide={wide || undefined}
       data-report
     >
-      <p className={styles.paperStore}>
-        {STORE_NAME} · {HOSPITAL_NAME} · طُبع بتاريخ {formatDay(today)}
-      </p>
+      <PaperStore />
       <header className={styles.head}>
         <h1 data-page-title id="movements-title" className={styles.title}>
           حركات الأصناف

@@ -23,8 +23,22 @@ import { Bdi } from '../components/Bdi'
 import { Button, type ButtonProps } from '../components/Button'
 import styles from './PermitPaper.module.css'
 import { useKeptTail } from './useKeptTail'
+import { usePrintedAt } from './usePrintedAt'
 
 type ItemInfo = Pick<Item, 'code' | 'nameAr' | 'size' | 'page'>
+
+/**
+ * The day it was printed. A component of its own, so that it is read again before `useKeptTail`,
+ * which belongs to the paper around it, copies the line to the end of the sheet.
+ */
+function Stamp() {
+  const printedAt = usePrintedAt()
+  return (
+    <p className={styles.stamp} data-tail>
+      طُبع بتاريخ {formatDay(cairoToday(printedAt))}
+    </p>
+  )
+}
 
 interface PaperProps {
   readonly title: string
@@ -44,7 +58,7 @@ interface PaperProps {
  * as its Excel file. It is never shown on screen; printing shows it in place of the screen.
  */
 /** A CSS string: nothing typed into a name can end it early. */
-const cssString = (text: string): string => `"${text.replace(/["\\\n\r]/g, ' ')}"`
+const cssString = (text: string): string => `"${text.replace(/["\\\n\r\f]/g, ' ')}"`
 
 /**
  * The second page on says which document it belongs to. It is written in the page's margin, so a
@@ -109,9 +123,7 @@ function Paper(props: PaperProps) {
           </p>
         ))}
       </div>
-      <p className={styles.stamp} data-tail>
-        طُبع بتاريخ {formatDay(cairoToday())}
-      </p>
+      <Stamp />
     </div>
   )
 }
