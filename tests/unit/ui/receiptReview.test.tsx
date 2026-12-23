@@ -1,3 +1,5 @@
+import type { MovementRow } from '../../../src/domain/entry'
+import { mov } from '../../helpers/exportFixtures'
 import { act, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -34,6 +36,7 @@ interface Opts {
   readonly sealed?: SealInfo | null
   readonly onPost?: () => Promise<PostResult>
   readonly items?: typeof ITEMS
+  readonly movements?: readonly MovementRow[]
 }
 
 const okResult = (): PostResult => ({ ok: true, warnings: [], committed: Promise.resolve('acked') })
@@ -47,6 +50,7 @@ function Harness({ initial, opts }: { initial: ReceiptDraft; opts: Opts }) {
       existing={opts.existing ?? []}
       selfId="self"
       today={TODAY}
+      movements={opts.movements ?? []}
       sealed={opts.sealed ?? null}
       onChange={(d) => {
         latest = d
@@ -390,6 +394,7 @@ describe('ReceiptReview: after posting', () => {
           existing={[]}
           selfId="self"
           today={TODAY}
+          movements={[]}
           sealed={null}
           onChange={() => undefined}
           onBack={onBack}
@@ -418,5 +423,20 @@ describe('ReceiptReview: after posting', () => {
     click(buttonByText(host, 'الرئيسية'))
     expect(onFinish).toHaveBeenCalledOnce()
     expect(post()).toBeNull()
+  })
+})
+
+describe('ReceiptReview: a number far from the usual', () => {
+  const came = (id: string, qty: number) =>
+    mov({ id: `${id}-L1`, itemCode: ITEM_A.code, qty, source: { kind: 'receipt', id } })
+
+  it('asks about the pieces and about the price, and posts once accepted', async () => {
+    const typo = goodLine(1, ITEM_A, { invoicedQty: 200, countedQty: 200, priceMinor: 12_500 })
+    await mount(draftWith([typo]), { movements: [came('a', 20), came('b', 10)] })
+    expect(host.textContent).toContain('200 قطعة، وأكبر استلام قبل كده للصنف ده 20')
+    expect(host.textContent).toContain('السعر 125.00 ج بعيد عن اللي قبله (12.50 ج)')
+    expect(post()?.disabled).toBe(true)
+    click(host.querySelector('input[type="checkbox"]'))
+    expect(post()?.disabled).toBe(false)
   })
 })

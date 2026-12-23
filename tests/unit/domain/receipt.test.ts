@@ -469,6 +469,23 @@ describe('dates', () => {
 })
 
 describe('previewPost (FR-033: warn before posting)', () => {
+  it('asks about an item as one number over its lines, and says when it is the invoice', () => {
+    const items = [item('SCR-01')]
+    const usual = new Map([['SCR-01', 5]])
+    const asked = (lines: ReceiptLine[]) =>
+      previewPost(draft(lines), { ...vctx(), items, usual }).warnings.map((w) => w.message)
+    const two = [
+      line({ n: 1, invoicedQty: 12, countedQty: 12 }),
+      line({ n: 2, invoicedQty: 12, countedQty: 12 }),
+    ]
+    expect(asked(two)).toEqual([
+      'السطور 1، 2: 24 قطعة من صنف واحد، وأكبر استلام قبل كده للصنف ده 5. اتأكد من الرقم',
+    ])
+    const short = line({ n: 1, invoicedQty: 200, countedQty: 20, diffReason: 'ناقص' })
+    expect(asked([short])[0]).toContain('السطر 1: 200 قطعة في الفاتورة،')
+    expect(asked([line({ n: 1, invoicedQty: 20, countedQty: 20 })])).toEqual([])
+  })
+
   it('returns the issues and the gtin warnings without throwing on unresolved lines', () => {
     const items = [item('SCR-01'), item('SCR-02', { gtins: ['6221234567891'] })]
     const d = draft([

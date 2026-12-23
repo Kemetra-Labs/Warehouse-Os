@@ -22,6 +22,7 @@ import {
   setRequestedQty,
 } from '../../domain/issueEdit'
 import { availableOf, balanceOf, linesNeedingReason, type StockView } from '../../domain/issueStock'
+import type { MovementRow } from '../../domain/entry'
 import { formatMoney } from '../../domain/money'
 import { classify } from '../../domain/search'
 import type { Item } from '../../domain/types'
@@ -72,6 +73,8 @@ export interface IssueProps {
   readonly servedBefore?: readonly { readonly permit: string; readonly batch: number }[]
   /** Representatives already written on batches. */
   readonly reps?: readonly string[]
+  /** The journal, to tell a quantity far from what the item usually goes out in. */
+  readonly movements: readonly MovementRow[]
   /** The step, when the address holds it (so the phone's back goes review → items, not home). */
   readonly step?: View
   readonly onStep?: (step: View) => void
@@ -480,6 +483,7 @@ export function Issue(props: IssueProps) {
             items={items}
             totals={draftTotals(draft, priceOf)}
             overdrawn={overdrawn}
+            movements={props.movements}
             problems={problems}
             errors={errors}
             posting={phase.kind === 'posting'}

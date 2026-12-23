@@ -55,6 +55,7 @@ describe('cancelling a posted receipt', () => {
       existing={[]}
       selfId="r1"
       today={TODAY}
+      movements={[]}
       sealed={{ variant: over.sealed ?? 'posted', day: '2026-10-11', reason: 'غلط' }}
       onChange={noop}
       onBack={noop}
@@ -146,6 +147,7 @@ describe('cancelling a posted issue batch', () => {
       items={[A]}
       stock={stock}
       today={ISSUE_TODAY}
+      movements={[]}
       sealed={posted(variant)}
       onChange={noop}
       onPost={() => Promise.reject(new Error('never'))}

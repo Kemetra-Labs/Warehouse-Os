@@ -144,6 +144,30 @@
   padding-inline-start: var(--space-4);
 }
 
+.unusual {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--amber-line);
+  border-radius: var(--radius-sm);
+  background: var(--tint-amber);
+  color: var(--attn);
+  font-size: var(--text-sm);
+  font-weight: 800;
+}
+
+.unusual ul {
+  margin: 0;
+  padding-inline-start: var(--space-4);
+}
+
+.unusual label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-block-size: calc(var(--tap-min) + var(--space-1));
+}
+
 .confirm {
   display: grid;
   gap: var(--space-3);

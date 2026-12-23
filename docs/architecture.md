@@ -62,6 +62,14 @@ offline and refused after the app was closed and opened again is not told.
 - An issue names no batch, so what is left of a batch is not known. The item card lists batches as
   received, and an expiry alert says "at most": the smaller of what was received and the balance.
 
+## Numbers that look mistyped
+
+`src/domain/unusual.ts`. A posted document is never edited, so before posting the storekeeper is asked
+about a quantity over 4 times the most one earlier document of that kind held of the item (10 pieces
+or more, and at least 2 earlier documents), and on a receipt about a price twice or half the one
+before. It is a question with a tick, never a block; cancelled documents and the workbook's opening
+balances do not set what is usual.
+
 ## Reports
 
 `src/domain/reports.ts`, all derived from the ledger:
