@@ -84,3 +84,21 @@ it('shows the item the camera read last, with its size and a count to put right'
   click(buttonByText(host, 'اقفل الكاميرا'))
   expect(host.querySelector('[data-testid="notice"]')).toBeNull()
 })
+
+it('does not swap the item under a number being typed on the card', async () => {
+  act(() => root.render(<Harness />))
+  click(buttonByText(host, 'عدّ بالكاميرا'))
+  await flush()
+  await scan('6001234567891')
+  const field = card()!.querySelector('input')!
+  act(() => field.focus())
+  type(field, '2')
+  await new Promise((done) => setTimeout(done, 300))
+  await scan('6001234567890')
+  expect(card()?.textContent).toContain(ITEM_B.nameAr)
+  const of = (name: string) =>
+    host.querySelector<HTMLInputElement>(`[aria-label="العدد الفعلي: ${name}"]`)?.value
+  expect(of(ITEM_A.nameAr)).toBe('')
+  expect(of(ITEM_B.nameAr)).toBe('2')
+  expect(host.querySelector('[data-testid="notice"]')?.textContent).toContain('خلّص كتابة العدد')
+})

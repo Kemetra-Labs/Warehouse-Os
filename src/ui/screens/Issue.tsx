@@ -74,6 +74,8 @@ export interface IssueProps {
   readonly onExit?: () => void
   /** Deletes the draft for good and leaves. Without it: no such button. */
   readonly onDelete?: () => void
+  /** The store holds this draft, even if it was emptied since. */
+  readonly stored?: boolean
   /** Permits an earlier posted batch already served: a warning, never a block. */
   readonly servedBefore?: readonly { readonly permit: string; readonly batch: number }[]
   /** Representatives already written on batches. */
@@ -580,7 +582,7 @@ export function Issue(props: IssueProps) {
             {props.kits ? (
               <KitsButton control={props.kits} draft={draft} items={items} onAdd={takeKit} />
             ) : null}
-            {props.onDelete && !isBlankIssueDraft(draft) ? (
+            {props.onDelete && (props.stored || !isBlankIssueDraft(draft)) ? (
               <DeleteDraft title={`تمسح دفعة ${draft.number}؟`} onDelete={props.onDelete} />
             ) : null}
           </>

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useLeave } from './useLeave'
-import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 import { useAuth } from '../../app/AuthProvider'
 import { useData } from '../../data/DataProvider'
 import { getDeviceId } from '../../data/deviceId'
@@ -16,6 +16,7 @@ import { recentNames } from '../../domain/recentNames'
 import { downloadReceiptPrint } from './exportActions'
 import { Receive } from './Receive'
 import { ReceiptReview, type SealInfo } from './ReceiptReview'
+import { useDeletedElsewhere } from './useDeletedElsewhere'
 import { useDocId } from './useDocId'
 import { useDraftAutosave, type AutosaveAdapter } from './useDraftAutosave'
 import { draftOf, useReceiptLoad } from './useReceiptLoad'
@@ -124,6 +125,9 @@ function ReceiptEditor({ id, initial, sealed, isNew, onNew }: EditorProps) {
     void navigate('/', { replace: true })
   }
 
+  const held = receipts.some((r) => r.id === id)
+  const gone = useDeletedElsewhere(held, autosave)
+
   const posted = receipts.find((r) => r.id === id && r.status !== 'draft')
   /** A new draft with what this cancelled receipt had, opened to be corrected. It copies the record, not
       what this screen loaded: another device may have posted other lines under the same draft. */
@@ -142,6 +146,13 @@ function ReceiptEditor({ id, initial, sealed, isNew, onNew }: EditorProps) {
     return downloadReceiptPrint({ receipt, items })
   }
 
+  if (gone && !seal) {
+    return (
+      <p className={styles.notice} role="alert">
+        المسودة دي اتمسحت من جهاز تاني. <Link to="/">ارجع للرئيسية</Link>
+      </p>
+    )
+  }
   if (seal || params.get('step') === 'review') {
     return (
       <ReceiptReview
@@ -181,6 +192,7 @@ function ReceiptEditor({ id, initial, sealed, isNew, onNew }: EditorProps) {
         setParams({ step: 'review' })
       }}
       onDelete={remove}
+      stored={held}
       onExit={() => void navigate('/')}
     />
   )

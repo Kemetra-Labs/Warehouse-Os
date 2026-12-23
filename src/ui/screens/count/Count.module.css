@@ -390,3 +390,18 @@
     display: none;
   }
 }
+
+/* A small phone: the camera and the card give the list its room back. */
+@media (max-height: 760px) {
+  .camera {
+    block-size: 80px;
+  }
+
+  .last {
+    padding-block: var(--space-1);
+  }
+
+  .last .qty {
+    block-size: var(--tap-min);
+  }
+}

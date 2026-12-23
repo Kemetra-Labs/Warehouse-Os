@@ -51,6 +51,8 @@ export interface ReceiveProps {
   readonly onExit?: () => void
   /** Deletes the draft for good and leaves. Without it: no such button. */
   readonly onDelete?: () => void
+  /** The store holds this draft, even if it was emptied since. */
+  readonly stored?: boolean
 }
 
 interface Removed {
@@ -202,7 +204,7 @@ export function Receive(props: ReceiveProps) {
   const exit = props.onExit ?? (() => undefined)
   const savedAsDraft = !isBlankDraft(draft)
   const deleteDraft =
-    props.onDelete && (savedAsDraft || pending !== null) ? (
+    props.onDelete && (props.stored || savedAsDraft || pending !== null) ? (
       <DeleteDraft title="تمسح مسودة الاستلام؟" onDelete={props.onDelete} />
     ) : null
 

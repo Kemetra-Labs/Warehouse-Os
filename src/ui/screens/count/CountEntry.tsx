@@ -99,7 +99,13 @@ export function CountEntry(props: CountEntryProps) {
     if (qty !== (counts.get(code) ?? null)) onCount(code, qty)
   }
 
+  const card = useRef<HTMLDivElement>(null)
   const onCode = (code: ScanCode): ScanFeedback => {
+    // A number is being typed on the card: a read now would swap the item under the keys.
+    if (card.current?.contains(document.activeElement)) {
+      setNotice('خلّص كتابة العدد الأول (Enter أو المس برّه الخانة) وبعدين اقرا الصنف.')
+      return 'blocked'
+    }
     const hit = interpretScan(items, code)
     if (hit.kind !== 'item') {
       setLast(null)
@@ -165,7 +171,7 @@ export function CountEntry(props: CountEntryProps) {
         {read ? `${read.nameAr}: ${counts.get(read.code) ?? 0}` : ''}
       </p>
       {read ? (
-        <div className={styles.last} data-testid="last-read">
+        <div ref={card} key={read.code} className={styles.last} data-testid="last-read">
           <ItemText item={read} />
           <CountField
             name={read.nameAr}

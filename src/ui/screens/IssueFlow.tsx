@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 import { useLeave } from './useLeave'
 import { useAuth } from '../../app/AuthProvider'
 import { useData } from '../../data/DataProvider'
@@ -26,6 +26,7 @@ import { downloadIssuePrint } from './exportActions'
 import { Issue } from './Issue'
 import { IssueReturn } from './IssueReturn'
 import { recentNames } from '../../domain/recentNames'
+import { useDeletedElsewhere } from './useDeletedElsewhere'
 import { useDocId } from './useDocId'
 import { useDraftAutosave, type AutosaveAdapter } from './useDraftAutosave'
 import { issueDraftOf, useIssueLoad, type SealedBatch } from './useIssueLoad'
@@ -112,6 +113,9 @@ function IssueEditor({ id, initial, sealed, isNew }: EditorProps) {
     void navigate('/', { replace: true })
   }
 
+  const held = issueBatches.some((b) => b.id === id)
+  const gone = useDeletedElsewhere(held, autosave)
+
   const posted = issueBatches.find((b) => b.id === id && b.status !== 'draft')
   /** A new draft with what this cancelled batch had, opened to be corrected. It copies the record, not
       what this screen loaded: another device may have posted other lines under the same draft. */
@@ -129,6 +133,14 @@ function IssueEditor({ id, initial, sealed, isNew }: EditorProps) {
     const batch = issueBatches.find((b) => b.id === id)
     if (!batch) return Promise.reject(new Error(NOT_LOADED_PRINT))
     return downloadIssuePrint({ batch, items, movements })
+  }
+
+  if (gone && !sealed) {
+    return (
+      <p className={styles.warning} role="alert">
+        المسودة دي اتمسحت من جهاز تاني. <Link to="/">ارجع للرئيسية</Link>
+      </p>
+    )
   }
 
   return (
@@ -167,6 +179,7 @@ function IssueEditor({ id, initial, sealed, isNew }: EditorProps) {
       returns={posted ? <IssueReturn batch={posted} /> : null}
       onExit={leave}
       onDelete={remove}
+      stored={held}
       onFinish={() => void navigate('/')}
       // Once the cancel is in the ledger (the copy is worked out on the stock it gave back) and the
       // drafts are known (its number must not be one of theirs).

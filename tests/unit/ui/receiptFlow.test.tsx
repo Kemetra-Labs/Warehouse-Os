@@ -294,4 +294,37 @@ describe('ReceiptFlow', () => {
     const { draft } = h.postReceipt.mock.calls[0]?.[0] as { draft: ReceiptDraft }
     expect(draft.lines[0]?.diffReason).toBeNull()
   })
+
+  it('stops saving a draft deleted on another device, and says so', async () => {
+    vi.useFakeTimers()
+    h.receipts = [{ id: 'D', deliveryNo: '1', supplier: 'شركة س', status: 'draft' }]
+    h.getReceipt.mockResolvedValue({
+      id: 'D',
+      status: 'draft',
+      ...draftWith([goodLine(1, ITEM_A)]),
+    })
+    const router = mountAt('/receive/D?step=review')
+    await flush()
+    await flush()
+    h.receipts = []
+    await act(async () => {
+      await router.navigate('/receive/D?step=review&again=1')
+      vi.advanceTimersByTime(1000)
+    })
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('اتمسحت من جهاز تاني')
+    expect(h.saveDraft).not.toHaveBeenCalled()
+  })
+
+  it('offers to delete a saved draft that was emptied', async () => {
+    h.receipts = [{ id: 'E', deliveryNo: '', supplier: '', status: 'draft' }]
+    h.getReceipt.mockResolvedValue({
+      id: 'E',
+      status: 'draft',
+      ...draftWith([], { supplier: '', deliveryNo: '', invoiceNo: '' }),
+    })
+    mountAt('/receive/E')
+    await flush()
+    await flush()
+    expect(buttonByText(host, 'امسح المسودة دي')).not.toBeNull()
+  })
 })

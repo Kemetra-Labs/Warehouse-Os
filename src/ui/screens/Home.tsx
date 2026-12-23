@@ -46,7 +46,7 @@ function Board() {
 
 function Jobs() {
   return (
-    <nav className={styles.actions} aria-label="العمليات">
+    <nav className={styles.actions} data-jobs-dock aria-label="العمليات">
       <Link to="/receive" className={`${styles.action} ${styles.receive}`}>
         <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
           <path d={ICON_RECEIVE} />
