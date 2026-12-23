@@ -3,15 +3,17 @@ import styles from './SyncPill.module.css'
 
 export interface SyncPillProps {
   readonly state: SyncState
-  /** The first data has not arrived: nothing is known yet, so the pill never says synced. */
+  /** The server has not answered yet: nothing is known, so the pill never says synced. */
   readonly checking?: boolean
+  /** Live updates stopped: what the server holds is no longer known. */
+  readonly stopped?: boolean
   /** False when the browser reports no network. A calm note, never an error. Default: online. */
   readonly online?: boolean
   /** Opens the unsent documents screen. The pill is a button in every state. */
   readonly onOpen?: () => void
 }
 
-type PillKind = SyncState['kind'] | 'offline' | 'checking'
+type PillKind = SyncState['kind'] | 'offline' | 'checking' | 'stopped'
 
 /** Each state has its own glyph, so the colour is never the only signal. */
 const GLYPHS: Readonly<Record<PillKind, { dashed: boolean; mark: string }>> = {
@@ -19,6 +21,8 @@ const GLYPHS: Readonly<Record<PillKind, { dashed: boolean; mark: string }>> = {
   pending: { dashed: true, mark: '' },
   checking: { dashed: true, mark: '' },
   failed: { dashed: false, mark: 'M8 4.5v4.2M8 11.3v.4' },
+  unreadable: { dashed: false, mark: 'M8 4.5v4.2M8 11.3v.4' },
+  stopped: { dashed: true, mark: 'M8 4.5v4.2M8 11.3v.4' },
   // A ring with a bar through it: "no network", drawn, not a font character.
   offline: { dashed: true, mark: 'M3.5 12.5l9-9' },
 }
@@ -33,14 +37,17 @@ function Glyph({ kind }: { readonly kind: PillKind }) {
   )
 }
 
-/** What the pill says. A refusal always wins: it needs the user, being offline does not. */
+/** What the pill says. What needs the user always wins: being offline does not. */
 export function pillView(
   state: SyncState,
   online: boolean,
   checking = false,
+  stopped = false,
 ): { readonly kind: PillKind; readonly label: string } {
+  if (stopped && online && state.kind === 'synced') return { kind: 'stopped', label: 'التحديث وقف' }
   if (checking && online && state.kind === 'synced') return { kind: 'checking', label: 'بيراجع…' }
-  if (state.kind === 'failed' || online) return { kind: state.kind, label: syncLabel(state) }
+  if (state.kind === 'failed' || state.kind === 'unreadable' || online)
+    return { kind: state.kind, label: syncLabel(state) }
   const waiting = state.kind === 'pending' ? ` · ${state.count} مستنية` : ''
   return { kind: 'offline', label: `أوفلاين${waiting}` }
 }
@@ -48,10 +55,16 @@ export function pillView(
 /**
  * Station-bar pill: a solid ring with a tick when synced, a dashed ring while writes wait, a ring
  * with a bar when there is no network (muted: offline is normal), and a ring with a mark when
- * something failed to send. Always a 44 px button that opens the unsent documents.
+ * something failed to send or could not be read. Always a 44 px button that opens the unsent documents.
  */
-export function SyncPill({ state, checking = false, online = true, onOpen }: SyncPillProps) {
-  const { kind, label } = pillView(state, online, checking)
+export function SyncPill({
+  state,
+  checking = false,
+  stopped = false,
+  online = true,
+  onOpen,
+}: SyncPillProps) {
+  const { kind, label } = pillView(state, online, checking, stopped)
   return (
     <button
       type="button"

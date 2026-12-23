@@ -36,7 +36,7 @@ function app(path: string): ReactElement {
   return (
     <MemoryRouter key={path} initialEntries={[path]}>
       <Routes>
-        <Route element={<Shell />}>
+        <Route element={<Shell confirmed />}>
           <Route path="*" element={<Where />} />
         </Route>
       </Routes>
@@ -172,6 +172,23 @@ describe('Shell', () => {
     click(pill())
     expect(where()).toBe('/unsent')
   })
+})
+
+it('never says synced before the server has answered, nor once the updates stopped', () => {
+  const at = (stale: boolean): ReactElement => (
+    <MemoryRouter>
+      <Routes>
+        <Route element={<Shell confirmed={false} stale={stale} />}>
+          <Route path="*" element={<Where />} />
+        </Route>
+      </Routes>
+    </MemoryRouter>
+  )
+  render(at(false))
+  expect(host.querySelector('header button')?.textContent).toBe('بيراجع…')
+  expect(where()).toBe('/')
+  render(at(true))
+  expect(host.querySelector('header button')?.textContent).toBe('التحديث وقف')
 })
 
 describe('RouteSkeleton', () => {

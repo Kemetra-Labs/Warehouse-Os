@@ -3,6 +3,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { OutboxEntry } from '../../../src/data/outbox'
 import { CONFLICT_MESSAGE } from '../../../src/data/post'
+import { syncStore } from '../../../src/data/sync'
 import Unsent from '../../../src/ui/screens/Unsent'
 import { buttonByText, click, flush } from '../../helpers/dom'
 
@@ -71,4 +72,18 @@ it('a reviewed document stays listed and exportable, and no longer counts as uns
 it('with nothing listed, it says everything was sent', async () => {
   await mount([])
   expect(host.textContent).toContain('كل المستندات اتبعتت')
+})
+
+it('says edits still wait, and not that all was sent', async () => {
+  syncStore.reportPending('test', 1)
+  await mount([])
+  expect(host.textContent).toContain('فيه تعديلات')
+  expect(host.textContent).not.toContain('كل المستندات اتبعتت')
+  // A refusal wins the pill, and hides nothing here.
+  act(() => syncStore.reportRejected())
+  expect(host.textContent).toContain('السيرفر رفض تعديل')
+  expect(host.textContent).toContain('فيه تعديلات')
+  expect(host.textContent).not.toContain('كل المستندات اتبعتت')
+  act(() => syncStore.clearRejected())
+  act(() => syncStore.reportPending('test', 0))
 })

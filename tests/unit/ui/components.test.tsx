@@ -294,6 +294,8 @@ describe('SyncPill', () => {
     render(<SyncPill state={{ kind: 'failed', count: 1 }} online={false} />)
     expect(host.textContent).toBe('فشل الإرسال')
     expect(host.querySelector('button')?.dataset.kind).toBe('failed')
+    render(<SyncPill state={{ kind: 'unreadable', count: 1 }} online={false} />)
+    expect(host.textContent).toBe('محتاج مراجعة')
   })
 })
 

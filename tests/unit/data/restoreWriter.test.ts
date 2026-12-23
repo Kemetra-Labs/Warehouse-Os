@@ -230,6 +230,7 @@ describe('planRestore', () => {
       itemsToWrite: 1,
       entriesToWrite: 1,
       movementsToWrite: 1,
+      draftsToWrite: 1,
       itemsSkipped: 1,
       movementsSkipped: 1,
     })

@@ -21,7 +21,9 @@ const REVIEWED = 'راجعته قبل كده. ما اتحسبش في الأرص�
 const WAITING = 'مستنية النت. هتتبعت لوحدها أول ما يرجع.'
 const UNREADABLE = 'المستند ده بياناته تالفة وما ينفعش يتبعت تاني. صدّره لإكسيل.'
 const WRITES_REFUSED =
-  'السيرفر رفض تعديل (مسودة أو صنف أو طلب أو إعدادات) واتشال من الجهاز. افتح الشاشة وراجع آخر تعديلاتك وأعدها لو ناقصة.'
+  'السيرفر رفض تعديل (مسودة أو صنف أو صورة أو طلب أو إعدادات) واتشال من الجهاز. افتح الشاشة وراجع آخر تعديلاتك وأعدها لو ناقصة.'
+const EDITS_WAITING =
+  'مفيش مستندات متعلّقة، بس فيه تعديلات (مسودات أو أصناف أو صور أو طلبات أو إعدادات) مستنية النت. هتتبعت لوحدها أول ما يرجع.'
 const EXPORT_FAILED = 'ما قدرناش نجهّز ملف الإكسيل. جرّب تاني.'
 
 type Notes = Readonly<Record<string, string>>
@@ -191,8 +193,9 @@ export default function Unsent() {
   const { entries, loaded } = useOutboxEntries(outbox)
   const [notes, setNotes] = useState<Notes>({})
   const [exportError, setExportError] = useState(false)
-  useSyncState() // re-render when a refused write is reported or dismissed
+  useSyncState() // re-render when a refused write is reported or dismissed, or writes wait
   const refused = syncStore.rejectedCount()
+  const waiting = syncStore.pendingCount() > 0
 
   const views = useMemo(() => {
     const names = new Map(items.map((i) => [i.code, itemLabel(i)]))
@@ -239,7 +242,12 @@ export default function Unsent() {
       ) : null}
       {/* Unreadable stored documents are a problem too: they come first, and "all sent" waits. */}
       <UnreadableDocs docs={invalidDocs} />
-      {loaded && open.length === 0 && invalidDocs.length === 0 ? (
+      {loaded && open.length === 0 && waiting ? (
+        <p className={styles.muted} role="status">
+          {EDITS_WAITING}
+        </p>
+      ) : null}
+      {loaded && open.length === 0 && invalidDocs.length === 0 && !waiting ? (
         <p className={styles.ok} role="status">
           {views.length === 0
             ? 'مفيش حاجة متعلّقة. كل المستندات اتبعتت.'

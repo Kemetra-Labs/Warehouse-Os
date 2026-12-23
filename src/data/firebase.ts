@@ -12,6 +12,7 @@ import {
   initializeFirestore,
   persistentLocalCache,
   persistentMultipleTabManager,
+  waitForPendingWrites,
   type Firestore,
 } from 'firebase/firestore'
 import { emulatorsEnabled, missingConfigKeys, readFirebaseConfig } from './config'
@@ -51,3 +52,6 @@ export function getFirebase(): Firebase {
   instance = { app, db, auth }
   return instance
 }
+
+/** Resolves once the server has answered every write that waits now, of earlier sessions too. */
+export const waitForWrites = (): Promise<void> => waitForPendingWrites(getFirebase().db)

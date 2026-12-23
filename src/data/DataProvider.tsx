@@ -10,6 +10,7 @@ import {
 } from '../domain/entry'
 import type { Item, Settings } from '../domain/types'
 import { DEFAULT_SETTINGS } from './convert'
+import { waitForWrites } from './firebase'
 import type { DataError } from './listener'
 import { createOutbox, type Outbox } from './outbox'
 import { reattachPending } from './post'
@@ -18,7 +19,7 @@ import { entryDeps, subscribeDrafts, subscribeEntries } from './repos/entries'
 import { subscribeItems } from './repos/items'
 import type { InvalidDoc } from './repos/shared'
 import { subscribeSettings } from './repos/settings'
-import { syncStore } from './sync'
+import { syncStore, watchEarlierWrites } from './sync'
 
 export type DataStatus = 'loading' | 'ready' | 'denied' | 'error'
 
@@ -157,6 +158,8 @@ export function DataProvider({ children }: { readonly children: ReactNode }) {
     // them to save space. A refusal changes nothing.
     void navigator.storage?.persist?.().catch(() => undefined)
   }, [])
+
+  useEffect(() => watchEarlierWrites(waitForWrites), [])
 
   const invalidDocs = useMemo(() => Object.values(invalidBy).flat(), [invalidBy])
   useEffect(() => syncStore.reportInvalid(invalidDocs.length), [invalidDocs])

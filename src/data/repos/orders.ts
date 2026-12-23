@@ -2,7 +2,7 @@ import { collection, deleteDoc, doc, writeBatch } from 'firebase/firestore'
 import { orderSchema, type Order } from '../../domain/orders'
 import { getFirebase } from '../firebase'
 import type { Listener, Unsubscribe } from '../listener'
-import { watchWrite } from '../sync'
+import { watchDelete, watchWrite } from '../sync'
 import { listenCollection } from './shared'
 
 /** What was ordered, all of it. An order that cannot be read is left out: its item shows none. */
@@ -42,5 +42,5 @@ export function saveOrders(orders: readonly Order[]): Promise<void> {
 
 export function deleteOrder(itemCode: string): Promise<void> {
   const { db } = getFirebase()
-  return watchWrite(deleteDoc(doc(db, 'orders', itemCode)))
+  return watchDelete(deleteDoc(doc(db, 'orders', itemCode)))
 }
