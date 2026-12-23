@@ -4,6 +4,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { backOf, isTaskPath, NAV_ITEMS, placeOf, QUICK_ACTIONS } from '../../../src/app/nav'
 import { RouteSkeleton } from '../../../src/app/RouteSkeleton'
+import { usePageBar } from '../../../src/ui/components/PageBar'
 import { Shell } from '../../../src/app/Shell'
 import { click } from '../../helpers/dom'
 
@@ -197,5 +198,58 @@ describe('RouteSkeleton', () => {
     const status = host.querySelector('[role="status"]')
     expect(status?.getAttribute('aria-busy')).toBe('true')
     expect(status?.textContent).toBe('جاري التحميل...')
+  })
+})
+
+function Named() {
+  usePageBar('الإعدادات')
+  return <h1 data-page-title>الإعدادات</h1>
+}
+
+function named(path: string): ReactElement {
+  return (
+    <MemoryRouter key={path} initialEntries={[path]}>
+      <Routes>
+        <Route element={<Shell confirmed />}>
+          <Route path="*" element={<Named />} />
+        </Route>
+      </Routes>
+    </MemoryRouter>
+  )
+}
+
+describe('the top bar on a phone', () => {
+  const header = (): HTMLElement | null => host.querySelector('header')
+
+  it('says the name of the screen and the way back, once each', () => {
+    render(named('/settings'))
+    expect(header()?.textContent).toContain('الإعدادات')
+    // The store's name is there for paper only.
+    const paper = header()?.querySelector('[data-paper-only]')
+    expect(paper?.textContent).toContain('مخزن الشرائح')
+    const onScreen = header()?.textContent?.replace(paper?.textContent ?? '', '')
+    expect(onScreen).not.toContain('مخزن الشرائح')
+    const back = [...host.querySelectorAll('nav[aria-label="رجوع"] a')]
+    expect(back.map((a) => [a.getAttribute('aria-label'), a.getAttribute('href')])).toEqual([
+      ['المزيد', '/more'],
+    ])
+    expect(header()?.contains(back[0] ?? null)).toBe(true)
+  })
+
+  it('leaves a wide screen its own way back, without a second one', () => {
+    vi.stubGlobal('matchMedia', () => ({
+      matches: true,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }))
+    render(named('/reports/monthly'))
+    expect(header()?.textContent).toContain('مخزن الشرائح')
+    expect(host.querySelectorAll('nav[aria-label="رجوع"]')).toHaveLength(0)
+    vi.unstubAllGlobals()
+  })
+
+  it('keeps the store name on a screen that gives no name', () => {
+    render(app('/'))
+    expect(header()?.textContent).toContain('مخزن الشرائح')
   })
 })

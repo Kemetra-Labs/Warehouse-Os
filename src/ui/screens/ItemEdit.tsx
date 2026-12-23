@@ -24,6 +24,7 @@ import { Button } from '../components/Button'
 import { ParsedField, type Parsed } from '../components/ParsedField'
 import { ItemGtins } from './ItemGtins'
 import styles from './ItemEdit.module.css'
+import { usePageBar } from '../components/PageBar'
 
 const CATEGORIES_ID = 'item-categories'
 const SAVE_FAILED = 'السيرفر رفض الحفظ. راجع البيانات وجرّب تاني.'
@@ -62,6 +63,7 @@ interface FormProps {
 
 /** The add and edit form. A save writes the item document only: movements keep their prices. */
 function ItemForm({ original, items }: FormProps) {
+  usePageBar(original ? 'تعديل الصنف' : 'صنف جديد')
   const navigate = useNavigate()
   const [typed, setTyped] = useState<ItemDraft>(() =>
     original ? draftFromItem(original) : emptyDraft(items),
@@ -106,7 +108,7 @@ function ItemForm({ original, items }: FormProps) {
 
   return (
     <section data-column="form" className={styles.screen} aria-labelledby="edit-title">
-      <h1 id="edit-title" className={styles.title}>
+      <h1 data-page-title id="edit-title" className={styles.title}>
         {original ? 'تعديل الصنف' : 'صنف جديد'}
       </h1>
 

@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import type { ItemRow as LedgerRow } from '../../data/deriveLedger'
 import { usePhotos } from '../../data/PhotosProvider'
@@ -14,12 +14,14 @@ import {
   type ItemListFilter,
   type ListQuery,
 } from '../../domain/items'
+import { BottomSheet } from '../components/BottomSheet'
 import { CategoryTiles } from '../components/CategoryTiles'
 import { ItemRow } from '../components/ItemRow'
 import { SearchBox } from '../components/SearchBox'
 import styles from './Items.module.css'
 import { ItemsTable } from './ItemsTable'
 import { useWide } from './movements/useWide'
+import { usePageBar } from '../components/PageBar'
 
 const FILTERS: readonly { readonly id: ItemListFilter; readonly label: string }[] = [
   { id: 'all', label: 'الكل' },
@@ -55,7 +57,9 @@ export function ItemsView({
   onQueryChange,
   onOpen,
 }: ItemsViewProps) {
+  usePageBar('الأصناف')
   const wide = useWide()
+  const [picking, setPicking] = useState(false)
   const { photos, loaded } = usePhotos()
   // Which items lack a photo is not known until the photos are: the list is whole until then.
   const query: ListQuery = useMemo(
@@ -76,29 +80,48 @@ export function ItemsView({
     [rows, query.filter],
   )
 
-  // On a phone the items start under the tiles: once a category is chosen, only its tile stays, and
-  // while searching without one the results come first.
-  const tiles =
-    wide || query.category === null
-      ? categories
-      : categories.filter((c) => c.name === query.category)
+  const head = (
+    <header className={styles.head}>
+      <h1 data-page-title id="items-title" className={styles.title}>
+        الأصناف
+      </h1>
+      <p className={styles.count} aria-live="polite">
+        {rows.length === 0 ? null : `${shown.length} صنف`}
+      </p>
+      <Link to="/items/new" className={styles.add}>
+        <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+          <path d="M8 3v10M3 8h10" />
+        </svg>
+        إضافة صنف
+      </Link>
+    </header>
+  )
+  const tiles = (
+    <CategoryTiles
+      categories={categories}
+      chosen={query.category}
+      onChoose={(category) => {
+        setPicking(false)
+        onQueryChange({ ...query, category })
+      }}
+    />
+  )
+  const allCategories =
+    query.category === null ? null : (
+      <button
+        type="button"
+        onClick={() => {
+          setPicking(false)
+          onQueryChange({ ...query, category: null })
+        }}
+      >
+        كل الفئات
+      </button>
+    )
 
   return (
     <section className={styles.screen} aria-labelledby="items-title">
-      <header className={styles.head}>
-        <h1 id="items-title" className={styles.title}>
-          الأصناف
-        </h1>
-        <p className={styles.count} aria-live="polite">
-          {rows.length === 0 ? null : `${shown.length} صنف`}
-        </p>
-        <Link to="/items/new" className={styles.add}>
-          <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
-            <path d="M8 3v10M3 8h10" />
-          </svg>
-          إضافة صنف
-        </Link>
-      </header>
+      {wide ? head : null}
 
       <div className={styles.search}>
         <SearchBox
@@ -109,6 +132,20 @@ export function ItemsView({
       </div>
 
       <div className={styles.chips} role="group" aria-label="فلتر الأصناف">
+        {wide || categories.length === 0 ? null : (
+          <button
+            type="button"
+            className={styles.pick}
+            aria-haspopup="dialog"
+            aria-expanded={picking}
+            onClick={() => setPicking(true)}
+          >
+            {query.category ?? 'الفئات'}
+            <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+              <path d="M4 6l4 4 4-4" />
+            </svg>
+          </button>
+        )}
         {filters.map((f) => (
           <button
             key={f.id}
@@ -124,24 +161,28 @@ export function ItemsView({
         ))}
       </div>
 
-      {categories.length > 0 && (query.text.trim() === '' || query.category !== null) ? (
+      {wide && categories.length > 0 && (query.text.trim() === '' || query.category !== null) ? (
         <div className={styles.categories}>
           <div className={styles.categoriesHead}>
             <h2>الفئات</h2>
-            {query.category === null ? null : (
-              <button type="button" onClick={() => onQueryChange({ ...query, category: null })}>
-                كل الفئات
-              </button>
-            )}
+            {allCategories}
             <Link to="/items/categories">نظّم الفئات</Link>
           </div>
-          <CategoryTiles
-            categories={tiles}
-            chosen={query.category}
-            onChoose={(category) => onQueryChange({ ...query, category })}
-          />
+          {tiles}
         </div>
       ) : null}
+      {wide ? null : (
+        <BottomSheet open={picking} title="الفئات" onClose={() => setPicking(false)}>
+          <div className={`${styles.categories} ${styles.sheet}`}>
+            <div className={styles.categoriesHead}>
+              <Link to="/items/categories">نظّم الفئات</Link>
+              {allCategories}
+            </div>
+            {tiles}
+          </div>
+        </BottomSheet>
+      )}
+      {wide ? null : head}
 
       {rows.length === 0 ? (
         <p className={styles.note}>

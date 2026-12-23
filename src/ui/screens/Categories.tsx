@@ -10,6 +10,7 @@ import { Button } from '../components/Button'
 import { ItemName } from '../components/ItemName'
 import { ItemThumb } from '../components/ItemThumb'
 import styles from './Categories.module.css'
+import { usePageBar } from '../components/PageBar'
 
 const LIST_ID = 'categories-list'
 const FAILED = 'السيرفر رفض النقل. جرّب تاني.'
@@ -34,6 +35,7 @@ export function CategoriesView({
   countsKnown = true,
   onMove,
 }: CategoriesViewProps) {
+  usePageBar('تنظيم الفئات')
   const categories = useMemo(() => categoriesOf(items), [items])
   const [picked, setPicked] = useState<string | null>(null)
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set())
@@ -75,7 +77,7 @@ export function CategoriesView({
 
   return (
     <section data-column="form" className={styles.screen} aria-labelledby="categories-title">
-      <h1 id="categories-title" className={styles.title}>
+      <h1 data-page-title id="categories-title" className={styles.title}>
         تنظيم الفئات
       </h1>
       <p className={styles.note}>

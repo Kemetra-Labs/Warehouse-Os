@@ -3,7 +3,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Tile } from '../../../src/ui/screens/HomeTile'
-import { More } from '../../../src/ui/screens/More'
+import { MORE_LINKS, More, moreGroups, REPORT_LINKS } from '../../../src/ui/screens/More'
 import { UnreadableDocs } from '../../../src/ui/screens/Unsent'
 import { flush } from '../../helpers/dom'
 
@@ -44,37 +44,62 @@ async function mount(el: ReactElement): Promise<void> {
   await flush()
 }
 
-const links = (): string[][] =>
-  [...host.querySelectorAll('a')].map((a) => [
-    a.getAttribute('href') ?? '',
-    a.querySelector('span span')?.textContent ?? '',
-  ])
-
 describe('More', () => {
-  it('gathers the reports, exports, import, settings, unsent and a new item', async () => {
+  it('gathers every report and office job, grouped by the work it is for', async () => {
     await mount(<More />)
     expect(host.querySelector('h1')?.textContent).toBe('المزيد')
-    expect(links()).toEqual([
-      ['/reports/day', 'ورقة آخر اليوم'],
-      ['/reports/monthly', 'كشف الحركة الشهري'],
-      ['/reports/reorder', 'كشف الطلبات'],
-      ['/reports/shortages', 'العجز والبدائل'],
-      ['/reports/stagnant', 'الأصناف الراكدة'],
-      ['/reports/prices', 'تغير الأسعار'],
-      ['/reports/reps', 'كشف حساب المندوب'],
-      ['/reports/companies', 'كشف حساب الشركة'],
-      ['/reports/expiry', 'الصلاحيات'],
-      ['/reports/batch', 'تتبّع تشغيلة'],
-      ['/reports/cards', 'كروت تعريف الأصناف'],
-      ['/count', 'الجرد'],
-      ['/company-return', 'مرتجع للشركة'],
-      ['/exports', 'التصدير والطباعة'],
-      ['/import', 'الاستيراد'],
-      ['/settings', 'الإعدادات'],
-      ['/unsent', 'المستندات اللي ما اتبعتتش'],
-      ['/items/new', 'صنف جديد'],
+    const groups = [...host.querySelectorAll('ul')].map((ul) => [
+      ul.getAttribute('aria-label'),
+      [...ul.querySelectorAll('a')].map((a) => [
+        a.getAttribute('href'),
+        a.querySelector('span span')?.textContent,
+      ]),
+    ])
+    expect(groups).toEqual([
+      [
+        'الشغل المتكرر',
+        [
+          ['/reports/day', 'ورقة آخر اليوم'],
+          ['/reports/monthly', 'كشف الحركة الشهري'],
+          ['/reports/reorder', 'كشف الطلبات'],
+          ['/count', 'الجرد'],
+          ['/company-return', 'مرتجع للشركة'],
+        ],
+      ],
+      [
+        'حسابات',
+        [
+          ['/reports/reps', 'كشف حساب المندوب'],
+          ['/reports/companies', 'كشف حساب الشركة'],
+        ],
+      ],
+      [
+        'متابعة الأصناف',
+        [
+          ['/reports/expiry', 'الصلاحيات'],
+          ['/reports/shortages', 'العجز والبدائل'],
+          ['/reports/stagnant', 'الأصناف الراكدة'],
+          ['/reports/prices', 'تغير الأسعار'],
+          ['/reports/batch', 'تتبّع تشغيلة'],
+          ['/reports/cards', 'كروت تعريف الأصناف'],
+        ],
+      ],
+      [
+        'الملفات والإعدادات',
+        [
+          ['/exports', 'التصدير والطباعة'],
+          ['/import', 'الاستيراد'],
+          ['/unsent', 'المستندات اللي ما اتبعتتش'],
+          ['/settings', 'الإعدادات'],
+        ],
+      ],
     ])
     expect(host.querySelector('[data-testid="unsent-count"]')).toBeNull()
+  })
+
+  it('leaves no place out: what no group names is regular work', () => {
+    const grouped = moreGroups().flatMap((g) => g.links.map((l) => l.to))
+    expect([...grouped].sort()).toEqual([...REPORT_LINKS, ...MORE_LINKS].map((l) => l.to).sort())
   })
 
   it('counts the documents in the outbox on the unsent row', async () => {

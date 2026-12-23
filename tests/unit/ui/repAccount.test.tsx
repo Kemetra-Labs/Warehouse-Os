@@ -3,7 +3,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import RepAccount from '../../../src/ui/screens/reports/RepAccount'
-import { flush, type } from '../../helpers/dom'
+import { buttonByText, click, flush, type } from '../../helpers/dom'
 import { issueDoc, issueMovements, item, mov } from '../../helpers/exportFixtures'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -82,6 +82,41 @@ describe('the representative statement', () => {
     expect(host.querySelector('footer')?.textContent).toContain('المندوب')
     expect(items?.textContent).toContain('3.5')
     expect(host.querySelector('select')?.value).toBe('أحمد')
+  })
+
+  it('offers this month, the last and three months, and the two days for any other', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-10-12T09:00:00Z') })
+    try {
+      await mount('')
+      const pressed = (): string[] =>
+        [...host.querySelectorAll('[aria-label="المدة"] button[aria-pressed="true"]')].map(
+          (b) => b.textContent ?? '',
+        )
+      expect(pressed()).toEqual(['الشهر ده'])
+      expect(host.querySelector('input[type="date"]')).toBeNull()
+      click(buttonByText(host, 'اللي فات'))
+      expect(pressed()).toEqual(['اللي فات'])
+      expect(host.textContent).toContain('من 01/09/2026 لحد 30/09/2026')
+      click(buttonByText(host, '3 شهور'))
+      expect(host.textContent).toContain('من 01/08/2026 لحد 12/10/2026')
+      click(buttonByText(host, 'أيام تانية'))
+      expect(pressed()).toEqual(['أيام تانية'])
+      expect(host.querySelectorAll('input[type="date"]')).toHaveLength(2)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('folds how the figures are counted until asked, and keeps it for the paper', async () => {
+    await mount(PERIOD)
+    const ask = buttonByText(host, '؟الأرقام دي محسوبة إزاي؟')
+    const text = document.getElementById(ask?.getAttribute('aria-controls') ?? '')
+    expect(ask?.getAttribute('aria-expanded')).toBe('false')
+    expect(text?.getAttribute('data-folded')).toBe('true')
+    expect(text?.className).toContain('keep')
+    click(ask)
+    expect(ask?.getAttribute('aria-expanded')).toBe('true')
+    expect(text?.getAttribute('data-folded')).toBeNull()
   })
 
   it('keeps the name and the other day while a day is typed, even half a year', async () => {

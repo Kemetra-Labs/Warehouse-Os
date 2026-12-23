@@ -83,7 +83,7 @@ function ExpiryTable({ alerts }: { readonly alerts: readonly ExpiryAlert[] }) {
                 <td>
                   <Bdi>{a.item.size}</Bdi>
                 </td>
-                <td>
+                <td className={styles.breaks}>
                   <Bdi>{a.batchNo ?? '—'}</Bdi>
                 </td>
                 <td className={`${styles.strong} ${styles.whole}`}>

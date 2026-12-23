@@ -140,6 +140,11 @@
   cursor: pointer;
 }
 
+/* In the sheet the tiles stand on a panel, so they are a step lighter than it. */
+.sheet [role='group'] button {
+  background: var(--panel-2);
+}
+
 .note {
   margin: 0;
   color: var(--muted);
@@ -200,6 +205,84 @@
 
   .chip b {
     font-size: var(--text-lg);
+  }
+}
+
+/* A phone: the categories are one choice beside the filters, and the items one ruled panel, so
+   the list starts near the top. */
+.pick {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-block-size: var(--tap-min);
+  padding-inline: var(--space-4);
+  border: 2px solid var(--control-line);
+  border-radius: 99px;
+  background: none;
+  color: var(--bone);
+  font-family: inherit;
+  font-size: var(--text-sm);
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.pick svg {
+  inline-size: 14px;
+  block-size: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+@media (max-width: 899px) {
+  .screen {
+    gap: var(--space-2);
+  }
+
+  .chips > * {
+    min-inline-size: 0;
+  }
+
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding-inline: var(--space-4);
+    border-radius: 99px;
+    font-size: var(--text-sm);
+  }
+
+  .chip b {
+    font-size: var(--text-md);
+  }
+
+  .add {
+    border: 0;
+    padding-inline: var(--space-2) 0;
+    color: var(--count-ink);
+  }
+
+  .list {
+    gap: 0;
+    overflow: hidden;
+    border-radius: var(--radius-md);
+    background: var(--panel);
+  }
+
+  .list > li + li {
+    border-block-start: 1px solid var(--hair);
+  }
+
+  .list > li > * {
+    border-radius: 0;
+  }
+
+  /* The panel clips what sits outside a row, so the focus ring is drawn inside it. */
+  .list :focus-visible {
+    outline-offset: -3px;
   }
 }
 

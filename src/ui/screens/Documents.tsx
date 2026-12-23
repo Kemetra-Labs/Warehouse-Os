@@ -14,6 +14,7 @@ import { Button } from '../components/Button'
 import styles from './Documents.module.css'
 import { DOCUMENT_ICONS } from './documentIcons'
 import { DocumentTabs, type DocumentSearch } from './DocumentTabs'
+import { usePageBar } from '../components/PageBar'
 
 const PAGE = 40
 
@@ -55,6 +56,7 @@ export interface DocumentsViewProps {
 
 /** Every receipt, issue batch and count, found by any number or name written on it. */
 export function DocumentsView({ status, documents, kind, text, onText }: DocumentsViewProps) {
+  usePageBar('المستندات')
   const shown = useMemo(() => filterDocuments(documents, kind, text), [documents, kind, text])
   // How far down "شوف أكتر" went; another search starts again from the top.
   const list = `${kind ?? ''}|${text}`
@@ -98,7 +100,7 @@ export function DocumentsView({ status, documents, kind, text, onText }: Documen
   return (
     <section data-column="work" className={styles.screen} aria-labelledby="documents-title">
       <header className={styles.head}>
-        <h1 id="documents-title" className={styles.title}>
+        <h1 data-page-title id="documents-title" className={styles.title}>
           المستندات
         </h1>
         {documents.length > 0 ? (

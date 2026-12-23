@@ -11,29 +11,40 @@
   font-weight: 800;
 }
 
-/* A name over each half of the list. */
+.part {
+  display: grid;
+  gap: var(--space-2);
+}
+
+/* A name over each group of tiles. */
 .group {
-  margin: var(--space-2) 0 0;
+  margin: 0;
   color: var(--muted);
   font-size: var(--text-sm);
   font-weight: 700;
 }
 
+/* Two tiles across on a phone, so every place is in sight at once. */
 .list {
   display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-2);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-/* One panel row per place: icon, name over a muted hint, a count when there is one, a chevron. */
+.list > li {
+  display: grid;
+}
+
+/* One panel tile per place: icon, name, a count when there is one. */
 .row {
   display: flex;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-2);
   min-block-size: var(--tap-main);
-  padding: var(--space-3) var(--space-4);
+  padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-md);
   background: var(--panel);
   color: var(--bone);
@@ -46,8 +57,8 @@
 }
 
 .icon {
-  inline-size: 24px;
-  block-size: 24px;
+  inline-size: 22px;
+  block-size: 22px;
   flex: none;
   fill: none;
   stroke: var(--count-ink);
@@ -63,11 +74,14 @@
 }
 
 .label {
-  font-size: var(--text-md);
+  font-size: var(--text-read);
   font-weight: 800;
+  line-height: 1.3;
 }
 
+/* What the place holds: a laptop has the room to say it. */
 .hint {
+  display: none;
   color: var(--muted);
   font-size: var(--text-sm);
 }
@@ -87,15 +101,28 @@
   font-weight: 800;
 }
 
-.chevron {
-  inline-size: 16px;
-  block-size: 16px;
-  flex: none;
-  fill: none;
-  stroke: var(--muted);
-  stroke-width: 2.2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+@media (min-width: 900px) {
+  .screen {
+    gap: var(--space-4);
+  }
+
+  .list {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-3);
+  }
+
+  .row {
+    align-items: flex-start;
+    padding: var(--space-4);
+  }
+
+  .label {
+    font-size: var(--text-md);
+  }
+
+  .hint {
+    display: block;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

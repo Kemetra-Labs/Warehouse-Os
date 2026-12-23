@@ -284,7 +284,7 @@ Line height is 1.5 for running text (Arabic diacritics) and 1 for the big numera
 Single column, phone first, designed at 412 px. On wider screens the working column caps at `--column` (560 px) and centres. Fixed bars (the bottom nav, the action bar and bottom sheets) start and end at `--bar-inset`, the column edge, so on `desktop.png` the bars line up with the content rather than spanning the window.
 
 The shell has three parts:
-- A thin station bar on the ground, with one hairline under it. The store name and hospital sit at inline-start and the sync state at inline-end.
+- A thin station bar on the ground, with one hairline under it. The store name and hospital sit at inline-start and the sync state at inline-end. Under 900 px, on every screen but home and a task, the screen's name and the way back take the store's place and the bar stays in reach while the screen scrolls; the screen's own heading is then kept for screen readers (`usePageBar`, `data-page-title`, `data-page-back`). Paper is always headed by the store and hospital.
 - Content padded at 16 px.
 - A fixed bottom bar, `--nav-height` 68 px plus the safe area: الرئيسية، الأصناف، then a centre "+" (استلام / صرف), then المستندات، المزيد. المستندات lists every receipt, issue and count, and holds the item movements as its last chip. From 900 px up it becomes a right-side rail. In a task (`/receive`, `/issue`, a count) the bottom bar is hidden and `--nav-height` is 0; the rail stays, without the two jobs.
 

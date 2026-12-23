@@ -14,6 +14,7 @@ import {
   type Taken,
 } from '../../../domain/repStatement'
 import { Bdi } from '../../components/Bdi'
+import { HowCounted } from './HowCounted'
 import { ReportShell } from './ReportShell'
 import styles from './Reports.module.css'
 import { usePeriod } from './usePeriod'
@@ -284,10 +285,10 @@ export default function RepAccount() {
       ) : (
         <>
           <Totals of={total} />
-          <p className={explain}>
+          <HowCounted onPaper>
             المدة بتاريخ الدفعة. المرتجع محسوب على دفعته حتى لو رجع بعد المدة، بسعر يوم الصرف.
             الملغي وملف الإكسيل القديم والمرتجع اللي ما اتسجلش على دفعة مش محسوبين.
-          </p>
+          </HowCounted>
           <UnsettledNotice reps={chosen ? [chosen] : reps} />
           {chosen ? (
             <Statement rep={chosen} />

@@ -23,6 +23,7 @@ import { NO_SUPPLIER, supplierStatements } from '../../domain/supplierStatement'
 import type { Item } from '../../domain/types'
 import { Bdi } from '../components/Bdi'
 import { Button } from '../components/Button'
+import { usePageBar } from '../components/PageBar'
 import { CancelAction } from '../components/CancelAction'
 import { ItemName } from '../components/ItemName'
 import { ItemPickerSheet } from '../components/ItemPickerSheet'
@@ -36,17 +37,20 @@ const SAVE_FAILED = 'المرتجع ما اتسجّلش. دوس تاني.'
 const CANCEL_NOUN = { word: 'إذن المرتجع', cancelled: 'اتلغى' }
 
 const pieces = (n: number): string => `${n} قطعة`
+const TO_MORE = { to: '/more', label: 'المزيد' }
+const TO_PERMITS = { to: HOME, label: 'أذون المرتجع' }
 
 /** The permits so far, and the way to make one. */
 export default function SupplierReturns() {
   const { movements } = useData()
   const permits = useMemo(() => supplierReturns(movements), [movements])
+  usePageBar('مرتجع للشركة', TO_MORE)
   return (
     <section data-column="form" className={styles.screen} aria-labelledby="return-title">
-      <nav aria-label="تنقل">
+      <nav data-page-back aria-label="تنقل">
         <Link to="/more">المزيد</Link>
       </nav>
-      <h1 id="return-title" className={styles.title}>
+      <h1 data-page-title id="return-title" className={styles.title}>
         مرتجع للشركة
       </h1>
       <p className={styles.meta}>أصناف راجعة للشركة: بتتخصم من الرصيد، وليها إذن يتطبع ويتوقّع.</p>
@@ -225,12 +229,14 @@ export function NewReturnView(props: NewReturnViewProps) {
       })
   }
 
+  usePageBar(`إذن مرتجع رقم ${permit.number}`, TO_PERMITS)
+
   return (
     <section data-column="form" className={styles.screen} aria-labelledby="return-title">
-      <nav aria-label="تنقل">
+      <nav data-page-back aria-label="تنقل">
         <Link to={HOME}>أذون المرتجع</Link>
       </nav>
-      <h1 id="return-title" className={styles.title}>
+      <h1 data-page-title id="return-title" className={styles.title}>
         إذن مرتجع رقم {permit.number}
       </h1>
       <fieldset className={styles.fields} disabled={busy}>
@@ -373,12 +379,14 @@ export function ReturnDetail({
   readonly onCancel: (reason: string) => Promise<CancelAttempt>
 }) {
   const byCode = useMemo(() => new Map(items.map((i) => [i.code, i])), [items])
+  usePageBar(`إذن مرتجع رقم ${permit.number}`, TO_PERMITS)
+
   return (
     <section data-column="form" className={styles.screen} aria-labelledby="return-title">
-      <nav aria-label="تنقل">
+      <nav data-page-back aria-label="تنقل">
         <Link to={HOME}>أذون المرتجع</Link>
       </nav>
-      <h1 id="return-title" className={styles.title}>
+      <h1 data-page-title id="return-title" className={styles.title}>
         إذن مرتجع رقم {permit.number}
       </h1>
       <p className={styles.meta}>
