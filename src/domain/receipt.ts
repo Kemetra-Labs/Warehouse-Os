@@ -1,7 +1,7 @@
 import { cairoToday, expiryEndDay, isRealDay } from './dates'
 import { hasValidCheckDigit } from './items'
 import { lineTotalMinor } from './money'
-import { normalizeArabic, normalizeDigits } from './search'
+import { nameKey, normalizeDigits } from './search'
 import {
   MOVEMENT_TYPES,
   type Item,
@@ -201,11 +201,6 @@ export function normalizeNo(value: string): string {
     .toLowerCase()
 }
 
-const companyKey = (name: string): string =>
-  normalizeArabic(normalizeDigits(name))
-    .replace(/[\s\u200e\u200f]+/g, ' ')
-    .trim()
-
 export type DeliveryNote = Pick<ReceiptDraft, 'deliveryNo' | 'supplier'>
 
 /** The receipts with this delivery number, whatever the company. */
@@ -228,10 +223,9 @@ export function findDuplicateDelivery(
   { deliveryNo, supplier }: DeliveryNote,
   excludeId?: string,
 ): ExistingReceipt | null {
-  const company = companyKey(supplier)
+  const company = nameKey(supplier)
   return (
-    withNumber(existing, deliveryNo, excludeId).find((r) => companyKey(r.supplier) === company) ??
-    null
+    withNumber(existing, deliveryNo, excludeId).find((r) => nameKey(r.supplier) === company) ?? null
   )
 }
 
@@ -245,9 +239,9 @@ export function numberElsewhere(
   { deliveryNo, supplier }: DeliveryNote,
   excludeId?: string,
 ): string | null {
-  const company = companyKey(supplier)
+  const company = nameKey(supplier)
   const others = withNumber(existing, deliveryNo, excludeId).filter(
-    (r) => companyKey(r.supplier) !== company,
+    (r) => nameKey(r.supplier) !== company,
   )
   if (others.length === 0) return null
   const names = [
@@ -264,6 +258,9 @@ export function numberElsewhere(
 function hasText(value: string | null): boolean {
   return value !== null && value.trim() !== ''
 }
+
+/** A company of spaces, dots or invisible marks is no company. */
+const isNamed = (draft: ReceiptDraft): boolean => nameKey(draft.supplier) !== ''
 
 function lineIssues(line: ReceiptLine): ReceiptIssue[] {
   const out: ReceiptIssue[] = []
@@ -292,9 +289,7 @@ function headerIssues(draft: ReceiptDraft, ctx: ValidationContext): ReceiptIssue
     out.push({ code: 'future-date', message: 'تاريخ الاستلام مينفعش يكون في المستقبل' })
   }
   const dup = findDuplicateDelivery(ctx.existing, draft, ctx.selfId)
-  const elsewhere = hasText(draft.supplier)
-    ? null
-    : numberElsewhere(ctx.existing, draft, ctx.selfId)
+  const elsewhere = isNamed(draft) ? null : numberElsewhere(ctx.existing, draft, ctx.selfId)
   if (dup) {
     out.push({
       code: 'duplicate-delivery',
@@ -305,6 +300,58 @@ function headerIssues(draft: ReceiptDraft, ctx: ValidationContext): ReceiptIssue
     out.push({ code: 'duplicate-delivery', message: elsewhere })
   }
   return out
+}
+
+/** One delivery posted more than once, the oldest first. */
+export interface RepeatedDelivery<T> {
+  readonly deliveryNo: string
+  readonly receipts: readonly T[]
+}
+
+/** What came in, per item: one device may split by batch what the other wrote on one line. */
+function contentsOf(r: Pick<Receipt, 'lines'>): string {
+  const pieces = new Map<string, number>()
+  for (const { itemCode, countedQty } of r.lines) {
+    if (itemCode === null || countedQty === 0) continue
+    pieces.set(itemCode, (pieces.get(itemCode) ?? 0) + countedQty)
+  }
+  return JSON.stringify([...pieces].sort(([a], [b]) => a.localeCompare(b)))
+}
+
+/**
+ * Two devices with no network can each post the same paper, and the stock then holds it twice.
+ * Posted receipts with one number are one delivery when the company is the same. Under another
+ * spelling of it, or none, the invoice number and the pieces must be the same too: two companies
+ * may share a number, and a pair accepted when posting must not be told for ever.
+ */
+export function repeatedDeliveries<
+  T extends ExistingReceipt & Pick<Receipt, 'lines' | 'businessDate' | 'invoiceNo'>,
+>(receipts: readonly T[]): RepeatedDelivery<T>[] {
+  const byNumber = new Map<string, T[]>()
+  for (const r of receipts) {
+    const key = normalizeNo(r.deliveryNo)
+    if (r.status !== 'posted' || key === '') continue
+    byNumber.set(key, [...(byNumber.get(key) ?? []), r])
+  }
+  const same = (a: T, b: T): boolean =>
+    nameKey(a.supplier) === nameKey(b.supplier) ||
+    (normalizeNo(a.invoiceNo) !== '' &&
+      normalizeNo(a.invoiceNo) === normalizeNo(b.invoiceNo) &&
+      contentsOf(a) === contentsOf(b))
+  return [...byNumber.values()].flatMap((all) => {
+    const groups: T[][] = []
+    for (const r of all) {
+      const mine = groups.filter((g) => g.some((other) => same(other, r)))
+      for (const g of mine) groups.splice(groups.indexOf(g), 1)
+      groups.push([...mine.flat(), r])
+    }
+    return groups
+      .filter((g) => g.length > 1)
+      .map((g) => ({
+        deliveryNo: g[0]?.deliveryNo.trim() ?? '',
+        receipts: g.sort((a, b) => a.businessDate.localeCompare(b.businessDate)),
+      }))
+  })
 }
 
 /** Everything that blocks posting, in Arabic. An empty list means the receipt can be posted. */
@@ -438,7 +485,7 @@ function headerWarnings(
   selfId: string,
 ): PostWarning[] {
   const out: PostWarning[] = []
-  if (!hasText(draft.supplier)) {
+  if (!isNamed(draft)) {
     out.push({
       kind: 'no-supplier',
       line: null,
@@ -453,7 +500,7 @@ function headerWarnings(
         'رقم الإذن مش مكتوب، فلو الإذن ده اتسجّل مرتين محدش هينبّهك. ارجع للعدّ واكتبه لو معاك',
     })
   }
-  const elsewhere = hasText(draft.supplier) ? numberElsewhere(existing, draft, selfId) : null
+  const elsewhere = isNamed(draft) ? numberElsewhere(existing, draft, selfId) : null
   if (elsewhere !== null) out.push({ kind: 'number-elsewhere', line: null, message: elsewhere })
   return out
 }

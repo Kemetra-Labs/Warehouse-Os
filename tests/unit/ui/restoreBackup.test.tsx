@@ -193,4 +193,32 @@ describe('RestoreBackup', () => {
     )
     expect(buttonByText(host, 'استعد دلوقتي')).not.toBeNull()
   })
+
+  it('says that the network is gone while a write waits, and goes on when it is answered', async () => {
+    const answers: (() => void)[] = []
+    const store: RestoreStore = {
+      ...makeStore(),
+      commit: () => new Promise((resolve) => void answers.push(resolve)),
+    }
+    const stalled = () => host.querySelector('[data-testid="stalled"]')
+    await mount(store)
+    await pick((await backupFile(DATA, '2026-10-12')).bytes)
+    vi.useFakeTimers()
+    try {
+      await act(async () => buttonByText(host, 'استعد دلوقتي')?.click())
+      expect(stalled()).toBeNull()
+      act(() => void vi.advanceTimersByTime(20_000))
+      expect(stalled()?.textContent).toContain('النت مقطوع أو بطيء')
+      // The first batch lands: it moves again, and the next one gets its own wait.
+      await act(async () => answers.shift()?.())
+      expect(stalled()).toBeNull()
+      act(() => void vi.advanceTimersByTime(20_000))
+      expect(stalled()).not.toBeNull()
+      while (answers.length > 0) await act(async () => answers.shift()?.())
+      expect(host.querySelector('[data-testid="restore-done"]')).not.toBeNull()
+      expect(stalled()).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })

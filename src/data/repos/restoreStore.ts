@@ -1,5 +1,5 @@
 import { arrayUnion, doc, getDocFromServer, runTransaction } from 'firebase/firestore'
-import { getFirebase } from '../firebase'
+import { getFirebase, waitForWrites } from '../firebase'
 import { toDataError } from '../listener'
 import { stillMissing, type ExistingSettings, type RestoreStore } from '../restoreWriter'
 import { commitOps, serverIds } from './importStore'
@@ -34,6 +34,8 @@ async function idsIfTaken(name: 'photos' | 'orders'): Promise<ReadonlySet<string
 export function createRestoreStore(): RestoreStore {
   return {
     async existing() {
+      // What a run that was cut off left on the device goes first: it must be there to be skipped.
+      await waitForWrites()
       const [itemCodes, entryIds, draftIds, settings, photos, orders] = await Promise.all([
         serverIds('items'),
         serverIds('entries'),

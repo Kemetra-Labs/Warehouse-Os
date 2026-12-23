@@ -95,4 +95,18 @@ describe('importing the workbook', () => {
     await flush()
     expect(mocks.runImport).toHaveBeenCalledTimes(1)
   })
+
+  it('says that the network is gone when the import stands still', async () => {
+    await open(0)
+    mocks.runImport.mockReturnValue(new Promise(() => undefined))
+    vi.useFakeTimers()
+    try {
+      await act(async () => importButton().click())
+      expect(host.querySelector('[data-testid="stalled"]')).toBeNull()
+      act(() => void vi.advanceTimersByTime(20_000))
+      expect(host.querySelector('[data-testid="stalled"]')?.textContent).toContain('النت مقطوع')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })

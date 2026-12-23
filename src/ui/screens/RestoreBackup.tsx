@@ -9,6 +9,7 @@ import {
 } from '../../data/restoreWriter'
 import { readBackup, type BackupRead } from '../../excel/readBackup'
 import { Button } from '../components/Button'
+import { STALLED, useStalled } from '../useStalled'
 import shared from './ImportParity.module.css'
 import styles from './Exports.module.css'
 
@@ -93,6 +94,9 @@ export function RestoreBackup({ makeStore = createRestoreStore }: RestoreBackupP
     }
   }
 
+  const stalled = useStalled(
+    stage.kind === 'writing' ? `${stage.done}` : stage.kind === 'checking' ? 'checking' : null,
+  )
   const ready = stage.kind === 'ready' ? stage : null
   const nothing =
     ready !== null && ready.summary.batchCount === 0 && ready.summary.settings === null
@@ -199,6 +203,11 @@ export function RestoreBackup({ makeStore = createRestoreStore }: RestoreBackupP
       {stage.kind === 'writing' ? (
         <p className={styles.note} role="status">
           بيستعيد... {stage.done} من {stage.total}
+        </p>
+      ) : null}
+      {stalled ? (
+        <p className={styles.warning} role="alert" data-testid="stalled">
+          {STALLED}
         </p>
       ) : null}
       {stage.kind === 'done' ? (

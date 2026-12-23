@@ -11,7 +11,7 @@ import {
   writeBatch,
 } from 'firebase/firestore'
 import { toMillis, stripUndefined } from '../convert'
-import { getFirebase } from '../firebase'
+import { getFirebase, waitForWrites } from '../firebase'
 import type { ImportMark, ImportStore, PlannedOp } from '../importWriter'
 
 /** Writes planned documents in one batch; the stamp field gets the server time. */
@@ -52,6 +52,8 @@ export function createImportStore(): ImportStore {
   const { db } = getFirebase()
   return {
     async readImportMark(): Promise<ImportMark | null> {
+      // What a run that was cut off left on the device goes first: it must be there to be skipped.
+      await waitForWrites()
       const snap = await getDocFromServer(doc(db, 'settings', 'app'))
       const mark = snap.exists()
         ? (snap.data() as { workbookImport?: unknown }).workbookImport

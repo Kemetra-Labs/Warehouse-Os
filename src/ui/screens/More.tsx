@@ -50,6 +50,12 @@ export const REPORT_LINKS: readonly MoreLink[] = [
     icon: 'M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4 20c1-4 4-6 8-6s7 2 8 6',
   },
   {
+    to: '/reports/companies',
+    label: 'كشف حساب الشركة',
+    hint: 'الفاتورة قصاد اللي اتعدّ، وقيمة الناقص',
+    icon: 'M4 20V8l8-4 8 4v12M9 20v-6h6v6M3 20h18',
+  },
+  {
     to: '/reports/expiry',
     label: 'الصلاحيات',
     hint: 'تشغيلات انتهت أو قربت تنتهي',

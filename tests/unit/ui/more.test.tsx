@@ -61,6 +61,7 @@ describe('More', () => {
       ['/reports/stagnant', 'الأصناف الراكدة'],
       ['/reports/prices', 'تغير الأسعار'],
       ['/reports/reps', 'كشف حساب المندوب'],
+      ['/reports/companies', 'كشف حساب الشركة'],
       ['/reports/expiry', 'الصلاحيات'],
       ['/reports/batch', 'تتبّع تشغيلة'],
       ['/reports/cards', 'كروت تعريف الأصناف'],
