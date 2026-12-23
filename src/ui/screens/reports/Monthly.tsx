@@ -1,7 +1,6 @@
 import { useMemo } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { useData } from '../../../data/DataProvider'
-import { cairoToday } from '../../../domain/dates'
 import { formatDay } from '../../../domain/fieldInput'
 import { formatMoney } from '../../../domain/money'
 import {
@@ -18,6 +17,7 @@ import { signedOrDash, monthLabel, orDash } from './text'
 import { ItemName } from '../../components/ItemName'
 import { itemLabel } from '../../../domain/itemLabel'
 import { SortTh, useSort, type SortColumns } from './sort'
+import { useCairoToday } from '../../useCairoToday'
 import styles from './Reports.module.css'
 
 const SORTS: SortColumns<MonthlyRow> = {
@@ -42,7 +42,7 @@ function monthsSince(first: string, today: string): string[] {
 /** كشف الحركة الشهري: what each item started with, what moved, and what it ended with. */
 export default function Monthly() {
   const { stored, movements } = useData()
-  const today = cairoToday()
+  const today = useCairoToday()
   const [params, setParams] = useSearchParams()
   const asked = params.get('month') ?? ''
   const month = isMonth(asked) ? asked : previousMonth(today)

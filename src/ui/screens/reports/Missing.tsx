@@ -4,7 +4,6 @@ import { useData } from '../../../data/DataProvider'
 import { addSettlement, removeSettlement } from '../../../data/repos/settlements'
 import { useSettlements } from '../../../data/SettlementsProvider'
 import { countOf } from '../../../domain/arabicCount'
-import { cairoToday } from '../../../domain/dates'
 import type { ReceiptRow } from '../../../domain/entry'
 import { formatDay } from '../../../domain/fieldInput'
 import {
@@ -29,6 +28,7 @@ import { BottomSheet } from '../../components/BottomSheet'
 import { Button } from '../../components/Button'
 import { SizeText } from '../../components/SizeText'
 import { replaceOnType } from '../../components/replaceOnType'
+import { useCairoToday } from '../../useCairoToday'
 import styles from './Missing.module.css'
 import { ReportShell } from './ReportShell'
 import report from './Reports.module.css'
@@ -350,7 +350,7 @@ export default function Missing() {
   const { settlements, loaded, denied } = useSettlements()
   const [params, setParams] = useSearchParams()
   const [closing, setClosing] = useState<string | null>(null)
-  const today = cairoToday()
+  const today = useCairoToday()
   const name = params.get('name') ?? ''
   const itemsByCode = useMemo(() => new Map(items.map((i) => [i.code, i])), [items])
   const shortages = useMemo(() => followShortages(receipts, settlements), [receipts, settlements])

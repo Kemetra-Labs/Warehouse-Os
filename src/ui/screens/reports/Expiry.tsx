@@ -3,7 +3,6 @@ import { Link } from 'react-router'
 import { useData } from '../../../data/DataProvider'
 import { useLedger } from '../../../data/useLedger'
 import { countOf } from '../../../domain/arabicCount'
-import { cairoToday } from '../../../domain/dates'
 import { formatDay, formatExpiry } from '../../../domain/fieldInput'
 import {
   EXPIRY_LATER_DAYS,
@@ -16,6 +15,7 @@ import { Bdi } from '../../components/Bdi'
 import { ReportShell } from './ReportShell'
 import { ItemName } from '../../components/ItemName'
 import { SizeText } from '../../components/SizeText'
+import { useCairoToday } from '../../useCairoToday'
 import styles from './Reports.module.css'
 
 const GROUPS: readonly { readonly level: ExpiryLevel; readonly title: string }[] = [
@@ -107,7 +107,7 @@ function ExpiryTable({ alerts }: { readonly alerts: readonly ExpiryAlert[] }) {
 export default function Expiry() {
   const { movements } = useData()
   const { rows } = useLedger()
-  const today = cairoToday()
+  const today = useCairoToday()
   const alerts = useMemo(() => expiryAlerts(rows, movements, today), [rows, movements, today])
   return (
     <ReportShell

@@ -4,7 +4,6 @@ import { useData } from '../../../data/DataProvider'
 import { useOrders } from '../../../data/OrdersProvider'
 import { deleteOrder, saveOrders } from '../../../data/repos/orders'
 import { useLedger } from '../../../data/useLedger'
-import { cairoToday } from '../../../domain/dates'
 import { formatDay } from '../../../domain/fieldInput'
 import { formatMoney } from '../../../domain/money'
 import {
@@ -25,6 +24,7 @@ import { EditOrder, OrderSheet, type Asked } from './OrderSheets'
 import { HowCounted } from './HowCounted'
 import { ReportShell } from './ReportShell'
 import { SortTh, useSort, type SortColumns } from './sort'
+import { useCairoToday } from '../../useCairoToday'
 import styles from './Reports.module.css'
 
 const COVERS = [1, 2, 3, 6, 12]
@@ -110,7 +110,7 @@ export default function Reorder() {
   const { orders, loaded, denied } = useOrders()
   const [ordering, setOrdering] = useState(false)
   const [editing, setEditing] = useState<string | null>(null)
-  const today = cairoToday()
+  const today = useCairoToday()
   const byCode = useMemo(() => new Map(stock.map((r) => [r.item.code, r.item])), [stock])
   const allComing = useMemo(
     () =>

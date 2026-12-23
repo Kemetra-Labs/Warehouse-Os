@@ -1,8 +1,9 @@
 import { useState, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router'
-import { cairoToday, expiryEndDay, isRealDay } from '../../../domain/dates'
+import { expiryEndDay, isRealDay } from '../../../domain/dates'
 import { formatDay } from '../../../domain/fieldInput'
 import { previousMonth } from '../../../domain/reports'
+import { useCairoToday } from '../../useCairoToday'
 import styles from './Reports.module.css'
 
 /** A year still being typed passes through 0002 and 0020: real days, but not ones meant. */
@@ -25,7 +26,7 @@ export interface Period {
  */
 export function usePeriod(usualFrom: string): Period {
   const [params, setParams] = useSearchParams()
-  const today = cairoToday()
+  const today = useCairoToday()
   const typed = { from: params.get('from') ?? usualFrom, to: params.get('to') ?? today }
   const start = isMeant(typed.from) ? typed.from : usualFrom
   const end = isMeant(typed.to) ? typed.to : today

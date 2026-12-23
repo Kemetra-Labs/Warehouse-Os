@@ -2,13 +2,14 @@ import { useMemo } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { toMillis } from '../../../data/convert'
 import { useData } from '../../../data/DataProvider'
-import { cairoToday, isRealDay } from '../../../domain/dates'
+import { isRealDay } from '../../../domain/dates'
 import { formatDay } from '../../../domain/fieldInput'
 import { buildHistory, describeDocument, type HistoryMovement } from '../../../domain/itemHistory'
 import { itemLabel } from '../../../domain/itemLabel'
 import { itemStatement, type StatementRow } from '../../../domain/itemStatement'
 import { Bdi } from '../../components/Bdi'
 import { ReportShell } from './ReportShell'
+import { useCairoToday } from '../../useCairoToday'
 import styles from './Reports.module.css'
 
 const day = (text: string | null): string => (text !== null && isRealDay(text) ? text : '')
@@ -30,7 +31,7 @@ export default function ItemStatement() {
   const { code = '' } = useParams()
   const { items, movements, counts, issueBatches } = useData()
   const [params, setParams] = useSearchParams()
-  const today = cairoToday()
+  const today = useCairoToday()
   const from = day(params.get('from'))
   const to = day(params.get('to')) || today
   const item = items.find((i) => i.code === code)
