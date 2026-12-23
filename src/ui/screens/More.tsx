@@ -103,6 +103,12 @@ export const MORE_LINKS: readonly MoreLink[] = [
     icon: 'M9 7L4 12l5 5M4 12h11a5 5 0 0 1 0 10h-2',
   },
   {
+    to: '/loans',
+    label: 'السلف مع المستشفيات',
+    hint: 'اللي سلّفناه واللي استلفناه، لحد ما يرجع',
+    icon: 'M4 8h13l-3-3M20 16H7l3 3',
+  },
+  {
     to: '/exports',
     label: 'التصدير والطباعة',
     hint: 'الأذون، سطور الإكسيل، والنسخة الاحتياطية',

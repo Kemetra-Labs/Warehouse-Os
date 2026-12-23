@@ -8,6 +8,7 @@ import { countedLines, scopeLabel } from './count'
 import type { CountRow, IssueRow, MovementRow } from './entry'
 import { describeDocument, type DocumentInfo } from './itemHistory'
 import { ltr } from './itemLabel'
+import { isLoan } from './loan'
 import { effect } from './ledger'
 import { isOpening } from './reports'
 import { MOVEMENT_TYPES } from './types'
@@ -135,6 +136,9 @@ export function daySheet({ movements, issueBatches, counts, day }: DayInput): Da
         m.reverses === null ? '' : 'cancel',
         m.source.kind,
         m.source.id ?? m.id,
+        // A loan and what was paid back of it share the id: each permit is its own document, told
+        // by its lines' ids less the line, since two offline devices can give one number twice.
+        isLoan(m) ? (m.reverses ?? m.id).replace(/-L?[0-9]+$/, '') : '',
         m.businessDate,
       ].join()
       if (out.has(key)) continue

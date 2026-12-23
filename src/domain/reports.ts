@@ -6,6 +6,7 @@ import { cairoToday, expiryEndDay, toMillis } from './dates'
 import { pricesInUse, type MovementRow } from './entry'
 import { effect } from './ledger'
 import { MOVEMENT_TYPES, STATUS_LABELS, type Item } from './types'
+import { lentBatches } from './loan'
 import { returnedToCompany } from './supplierReturn'
 
 // ---------------------------------------------------------------- the month's statement
@@ -319,10 +320,13 @@ export function expiryAlerts(
   const later = addDays(today, EXPIRY_LATER_DAYS)
   const batchId = (m: Pick<MovementRow, 'itemCode' | 'batchNo' | 'expiry'>): string =>
     [m.itemCode, m.batchNo ?? '', m.expiry ?? ''].join('\u0000')
-  // Pieces of a batch sent back to the company are not on the shelf any more.
+  // Pieces of a batch sent back to the company, or lent out, are not on the shelf any more.
   const sentBack = new Map<string, number>()
   for (const m of returnedToCompany(movements)) {
     sentBack.set(batchId(m), (sentBack.get(batchId(m)) ?? 0) - m.qty)
+  }
+  for (const b of lentBatches(movements)) {
+    sentBack.set(batchId(b), (sentBack.get(batchId(b)) ?? 0) + b.qty)
   }
   return receivedBatches(movements).flatMap((batch): ExpiryAlert[] => {
     const row = byCode.get(batch.itemCode)

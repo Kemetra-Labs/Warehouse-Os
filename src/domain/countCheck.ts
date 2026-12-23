@@ -10,6 +10,7 @@
 import { bookMark, countedLines, type CountedLine } from './count'
 import { toMillis } from './dates'
 import { effect } from './ledger'
+import { isLoan } from './loan'
 import { isSupplierReturn } from './supplierReturn'
 import { MOVEMENT_TYPES, type CountLine, type Movement } from './types'
 
@@ -29,6 +30,8 @@ export type CountQuestion =
       readonly qty: number
       /** It is the cancel of a return to a company, and is asked about in those words. */
       readonly returnCancel: boolean
+      /** The permit cancelled is a loan's, not a company's return. */
+      readonly loan?: true
     }
   /** What the difference is now cannot be told: the item is counted again. */
   | { readonly kind: 'unclear' }
@@ -102,14 +105,15 @@ function checkLine(
   const real = since.filter(
     (m) => !undone.has(m.id) && (m.reverses === null || !ids.has(m.reverses)),
   )
-  // A return to a company is goods leaving the shelf, though it is written as a تسوية. Its cancel
-  // may be either (never taken by the company, or written by mistake), so it is asked about.
-  const returnCancel = (m: CountMovement): boolean => m.reverses !== null && isSupplierReturn(m)
+  // A return to a company, and a loan, move goods on the shelf though written as a تسوية. A cancel
+  // of one may be either (the goods never moved, or came back), so it is asked about.
+  const onPermit = (m: CountMovement): boolean => isSupplierReturn(m) || isLoan(m)
+  const returnCancel = (m: CountMovement): boolean => m.reverses !== null && onPermit(m)
   const isBook = (m: CountMovement): boolean =>
     (m.reverses !== null && !returnCancel(m)) ||
     (m.type === MOVEMENT_TYPES.ADJUST && m.source.kind === 'count')
   const isSettlement = (m: CountMovement): boolean =>
-    m.type === MOVEMENT_TYPES.ADJUST && (!isSupplierReturn(m) || returnCancel(m))
+    m.type === MOVEMENT_TYPES.ADJUST && (!onPermit(m) || returnCancel(m))
   const byHand = real.filter((m) => !isBook(m) && isSettlement(m))
   const goods = real.some((m) => !isBook(m) && !isSettlement(m))
   // Each has its own answer: one may put the book right and the next be goods that were damaged.
@@ -127,7 +131,13 @@ function checkLine(
     corrected,
     moved: goods || answered('stock').length > 0,
     question: open
-      ? { kind: 'manual', key: open.id, qty: effect(open), returnCancel: returnCancel(open) }
+      ? {
+          kind: 'manual',
+          key: open.id,
+          qty: effect(open),
+          returnCancel: returnCancel(open),
+          ...(returnCancel(open) && isLoan(open) ? { loan: true as const } : {}),
+        }
       : null,
   }
 }

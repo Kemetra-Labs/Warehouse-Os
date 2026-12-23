@@ -1,4 +1,5 @@
 import { effect } from './ledger'
+import { isLoan, loanWord } from './loan'
 import { isSupplierReturn } from './supplierReturn'
 import type { Movement } from './types'
 
@@ -89,6 +90,18 @@ export function describeDocument(m: Movement): DocumentInfo {
   }
   if (source.kind === 'import') {
     return { label: join(['من ملف الإكسيل', docNumber, reference]), link: null }
+  }
+  if (isLoan(m)) {
+    const word = loanWord(m)
+    return {
+      label: join([
+        m.reverses === null ? word : `إلغاء ${word}`,
+        m.supplier ?? null,
+        docNumber === null ? null : `إذن ${docNumber}`,
+        reason === word ? null : reason,
+      ]),
+      link: `/loans/${source.id}`,
+    }
   }
   if (isSupplierReturn(m)) {
     return {

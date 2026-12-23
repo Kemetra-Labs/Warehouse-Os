@@ -9,6 +9,7 @@ import type { IssueRow, MovementRow } from './entry'
 import { effect } from './ledger'
 import { normalizeDigits } from './search'
 import { MOVEMENT_TYPES, type Item } from './types'
+import { isLoan, lentBatches } from './loan'
 import { isSupplierReturn, returnedToCompany } from './supplierReturn'
 
 export interface TracedReceipt {
@@ -53,6 +54,8 @@ export interface BatchTrace {
   readonly sentBack: number
   /** Of the item, sent back with no batch written on the permit. */
   readonly sentBackUnnamed: number
+  /** Of this batch, surely still with another hospital that borrowed it. */
+  readonly lent: number
   /** Pieces that adjustments and counts took off since then: gone with no issue behind them. */
   readonly writtenOff: number
 }
@@ -163,6 +166,9 @@ export function traceBatch(input: TraceInput): BatchTrace[] {
     // One that names the batch counts whatever its day: a return can be dated before the receipt
     // was written down.
     const named = back.filter((m) => batchKey(m.batchNo ?? '') === key)
+    const lent = lentBatches(own)
+      .filter((b) => batchKey(b.batchNo) === key)
+      .reduce((n, b) => n + b.qty, 0)
     return [
       {
         item,
@@ -181,7 +187,7 @@ export function traceBatch(input: TraceInput): BatchTrace[] {
         atMost:
           balance < 0 || received === 0
             ? null
-            : Math.max(0, Math.min(received - total(named), balance)),
+            : Math.max(0, Math.min(received - total(named) - lent, balance)),
         unnumbered: total(
           own.filter(
             (m) =>
@@ -193,10 +199,12 @@ export function traceBatch(input: TraceInput): BatchTrace[] {
         ),
         writtenOff: total(
           later.filter(
-            (m) => m.type === MOVEMENT_TYPES.ADJUST && m.qty < 0 && !isSupplierReturn(m),
+            (m) =>
+              m.type === MOVEMENT_TYPES.ADJUST && m.qty < 0 && !isSupplierReturn(m) && !isLoan(m),
           ),
         ),
         sentBack: total(named),
+        lent,
         sentBackUnnamed: total(
           back.filter((m) => m.businessDate >= since && batchKey(m.batchNo ?? '') === ''),
         ),

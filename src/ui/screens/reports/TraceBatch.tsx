@@ -85,6 +85,9 @@ function Trace({ trace: t }: { readonly trace: BatchTrace }) {
           ورجع للشركة من الصنف {t.sentBackUnnamed} من غير رقم تشغيلة، وممكن يكون فيهم منها.
         </p>
       ) : null}
+      {t.lent > 0 ? (
+        <p className={notice}>ومن التشغيلة دي {t.lent} على الأقل سلف عند مستشفيات تانية. بلّغهم.</p>
+      ) : null}
       {t.unnumbered > 0 ? (
         <p className={notice}>
           دخل من الصنف ده {t.unnumbered} من غير رقم تشغيلة، وممكن يكون فيهم منها. بص على كل العلب

@@ -145,6 +145,15 @@ every line. The permit prints, is listed on the company's statement (netted agai
 numbered after the highest number seen: two devices offline can give the same number. More pieces
 than the store holds are refused on screen.
 
+## Loans between hospitals
+
+`src/domain/loan.ts`. Pieces lent to another hospital (`ln-…`) or borrowed from one (`lb-…`), on a
+printed permit. As a return to a company, each line is a manual تسوية tied to the others by
+`source.id`, so no rules change. What is paid back is written under the same loan, on its own permit,
+at the loan's price; what is still owed is derived from the journal. A loan with something paid back
+is cancelled only after that is. A payback names no batch, so batch trace and expiry alerts count as
+still lent only what surely is.
+
 ## Ready kits
 
 `src/domain/kits.ts`. A kit is a name and up to 50 items with their quantities, kept in `kits/{id}`. It

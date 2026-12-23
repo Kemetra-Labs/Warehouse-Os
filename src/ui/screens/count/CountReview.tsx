@@ -65,6 +65,19 @@ function Question({ question, onAnswer, onClear }: QuestionProps) {
     )
   }
   const { key, qty } = question
+  if (question.loan) {
+    return (
+      <div className={styles.question}>
+        <p>
+          اتلغى إذن سلف <Bdi>{signed(qty)}</Bdi> من الصنف ده بعد ما اتعدّ. حصل إيه؟
+        </p>
+        <Button onClick={() => onAnswer(key, 'book')}>
+          اتكتب غلط، والبضاعة ما اتحركتش من الرف
+        </Button>
+        <Button onClick={() => onAnswer(key, 'stock')}>البضاعة اتحركت فعلاً بعد العدّ</Button>
+      </div>
+    )
+  }
   if (question.returnCancel) {
     return (
       <div className={styles.question}>
