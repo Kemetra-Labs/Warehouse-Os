@@ -64,6 +64,11 @@ comes back, pending entries are checked and sent again.
   missing piece shows as a substitute in its place or an issue below zero with a written reason (two
   offline devices that share the last piece write none). The price difference uses the prices of
   that day, before any return.
+- **Stagnant items** (`src/domain/stagnant.ts`). Items in stock, with the whole months since the
+  last issue that did not all come back to its batch, or since the empty shelf was filled if
+  nothing left it after. A settlement never fills a shelf; the workbook's count losses are not
+  issues, a count's "issued unrecorded" is. A return typed by hand names no batch, so it cannot
+  undo an issue here. Stopped items are listed too.
 - **Representative statement** (`src/domain/repStatement.ts`). Posted batches of a period per
   representative, by batch and by item. A return counts against its batch whenever it came, at the
   price of issue; one in the period of an older batch is told apart, outside the figures. Pieces

@@ -21,11 +21,14 @@ export interface CountDraft {
 export type CountedLine = CountLine & { readonly countedQty: number }
 
 export const DEFAULT_COUNT_REASON = 'فرق جرد'
+/** A count's difference that was an issue nobody wrote down. */
+export const UNRECORDED_ISSUE = 'اتصرف من غير تسجيل'
+
 /** What usually explains a difference. The first one is the default. */
 export const COUNT_REASONS: readonly string[] = [
   DEFAULT_COUNT_REASON,
   'تالف',
-  'اتصرف من غير تسجيل',
+  UNRECORDED_ISSUE,
   'استلام ما اتسجّلش',
   'غلط في تسجيل قديم',
 ]
