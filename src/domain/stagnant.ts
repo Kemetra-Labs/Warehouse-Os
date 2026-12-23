@@ -70,7 +70,9 @@ function filledOn(own: readonly MovementRow[]): string | null {
     const known = byDay.get(day) ?? { change: 0, brought: false }
     byDay.set(day, {
       change: known.change + effect(m),
-      brought: known.brought || (m.type !== MOVEMENT_TYPES.ADJUST && effect(m) > 0),
+      brought:
+        known.brought ||
+        (batchDay === undefined && m.type !== MOVEMENT_TYPES.ADJUST && effect(m) > 0),
     })
   }
   let balance = 0

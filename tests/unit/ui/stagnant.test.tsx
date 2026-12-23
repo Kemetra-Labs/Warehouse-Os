@@ -53,6 +53,7 @@ describe('the stagnant items report', () => {
     const cells = [...host.querySelectorAll('tbody td')].map((td) => td.textContent)
     expect(cells.slice(5)).toEqual(['مورد', '01/08/2026', 'مفيش', '4 شهور', '4', '502.00'])
     expect(host.querySelector('li')?.textContent).toContain('مفيش صرف مسجّل')
+    expect(host.querySelector('li')?.textContent).toContain('آخر استلام 01/08/2026 · مورد')
     expect([...host.querySelectorAll('tfoot td')].map((td) => td.textContent)).toEqual([
       '4',
       '502.00',

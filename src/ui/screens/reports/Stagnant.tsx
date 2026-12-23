@@ -90,7 +90,8 @@ export default function Stagnant() {
           <p className={`${styles.explain} ${styles.keep}`}>
             المدة من آخر صرف، أو من يوم ما الصنف دخل لو ما اتصرفش منه بعدها. «على الأقل» يعني كان
             موجود من قبل ما التسجيل يبدأ{start === null ? '' : ` يوم ${formatDay(start)}`}. الصرف
-            اللي رجع كله على دفعته مش محسوب. القيمة بالسعر الحالي.
+            اللي رجع كله على دفعته مش محسوب، والمرتجع المكتوب بالإيد ما بيلغيش صرف. القيمة بالسعر
+            الحالي.
           </p>
           <ul className={styles.cards} aria-label="الأصناف الراكدة">
             {rows.map((r) => (
@@ -108,8 +109,17 @@ export default function Stagnant() {
                       {r.lastIssued === null
                         ? 'مفيش صرف مسجّل'
                         : `آخر صرف ${formatDay(r.lastIssued)}`}
-                      {r.supplier === '' ? '' : ` · ${r.supplier}`}
                     </small>
+                    {(r.lastReceived !== null || r.supplier !== '') && (
+                      <small>
+                        {[
+                          r.lastReceived === null ? '' : `آخر استلام ${formatDay(r.lastReceived)}`,
+                          r.supplier,
+                        ]
+                          .filter((part) => part !== '')
+                          .join(' · ')}
+                      </small>
+                    )}
                   </span>
                   <span className={styles.ask}>
                     <small>الرصيد</small>

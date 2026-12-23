@@ -96,6 +96,8 @@ describe('stagnantItems', () => {
       mov({ type: 'تسوية', businessDate, qty, reason, source: { kind: 'count', id: 'c' } })
     const wrong = [count('2026-11-01', -5, 'غلط'), count('2026-11-03', 5, 'غلط')]
     expect(run([came('2026-01-01'), ...wrong])).toMatchObject([{ since: '2026-01-01' }])
+    const sameDay = [...wrong, went('2026-11-03'), back('2026-11-04', 1)]
+    expect(run([came('2026-01-01'), ...sameDay])).toMatchObject([{ since: '2026-01-01' }])
     expect(run([came('2026-01-01'), count('2026-11-01', -1, 'اتصرف من غير تسجيل')])).toEqual([])
     expect(run([count('2026-01-01', 5, 'زيادة')])).toMatchObject([{ since: '2026-01-01' }])
   })

@@ -163,6 +163,8 @@ async function expectNoOverflow(page: Page, screen: string): Promise<void> {
 async function visit(page: Page, path: string, screen: string): Promise<void> {
   await page.goto(path)
   await expect(page.getByRole('heading').first()).toBeVisible({ timeout: 20_000 })
+  // The failure box has a heading too.
+  await expect(page.getByText('الشاشة دي ما فتحتش'), `${screen}: did not open`).toHaveCount(0)
   await expectNoOverflow(page, screen)
 }
 
