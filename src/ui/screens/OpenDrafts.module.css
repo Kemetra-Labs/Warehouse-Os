@@ -1,8 +1,19 @@
-/* An open document is one wide tile: what it is, what is in it, and the way back in. */
-.open,
+/* Everything left open in one ruled panel: what it is, what is in it, and the way back in. */
 .panel {
-  display: grid;
-  gap: var(--space-2);
+  overflow: hidden;
+  border-radius: var(--radius-md);
+  background: var(--panel);
+}
+
+/* For screen readers; the rows say what they are. */
+.panel > .title {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .title {
@@ -11,23 +22,15 @@
   font-weight: 800;
 }
 
-/* The section heading above the tiles is for screen readers; the tile says what it is. */
-.open > .title,
-.panel > .title {
-  position: absolute;
-  inline-size: 1px;
-  block-size: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
 .list {
-  display: grid;
-  gap: var(--space-2);
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+.panel li + li,
+.more {
+  border-block-start: 1px solid var(--hair);
 }
 
 .draft {
@@ -35,18 +38,36 @@
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 2px var(--space-3);
-  min-block-size: 64px;
-  padding: 14px var(--space-4);
-  border-radius: var(--radius-md);
-  background: var(--panel);
+  min-block-size: 58px;
+  padding: var(--space-2) var(--space-4);
   color: var(--bone);
   text-decoration: none;
 }
 
+/* The panel clips what sits outside a row, so the focus ring is drawn inside it. */
+.panel :focus-visible {
+  outline-offset: -3px;
+}
+
 .draftTitle {
-  font-size: var(--text-lg);
+  font-size: var(--text-md);
   font-weight: 800;
-  line-height: 1.3;
+  line-height: 1.35;
+}
+
+.more {
+  inline-size: 100%;
+  min-block-size: var(--tap-min);
+  padding-inline: var(--space-4);
+  border-inline: 0;
+  border-block-end: 0;
+  background: none;
+  color: var(--count-ink);
+  font-family: inherit;
+  font-size: var(--text-sm);
+  font-weight: 700;
+  text-align: start;
+  cursor: pointer;
 }
 
 .draft small {
@@ -85,6 +106,11 @@
   border-radius: var(--radius-md);
   background: var(--tint-amber);
   color: var(--bone);
+}
+
+.warning .list {
+  display: grid;
+  gap: var(--space-2);
 }
 
 .hint {

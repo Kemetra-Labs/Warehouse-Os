@@ -1,7 +1,16 @@
-import { useEffect, useRef, useState, type ReactNode, type Ref, type RefObject } from 'react'
+import {
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type Ref,
+  type RefObject,
+} from 'react'
 import { useDesk } from '../screens/movements/useWide'
 import { Glyph } from './Glyph'
 import styles from './TaskBar.module.css'
+import { TaskStateContext } from './TaskState'
 
 export interface TaskBarProps {
   /** The heading's id: the screen's section is labelled by it. */
@@ -64,17 +73,20 @@ function useReleased(bar: RefObject<HTMLElement | null>): boolean {
 }
 
 /**
- * The top of every full-screen task (receiving, issuing, counting): ✕ at the start, what is being worked on,
- * "اتحفظت" at the end, and the steps. It stays at the top while the work scrolls under it.
+ * The top of every full-screen task (receiving, issuing, counting): ✕ at the start, what is being
+ * worked on, its one state at the end ("اتحفظت", or the sync pill when there is something to say),
+ * and the steps. It stays at the top while the work scrolls under it.
  */
 export function TaskBar(props: TaskBarProps) {
   const { titleId, title, titleRef, sub, steps, stepsLabel, step, saved, onExit, children } = props
   const desk = useDesk()
   const bar = useRef<HTMLElement>(null)
+  const task = useContext(TaskStateContext)
+  const showPill = task !== null && !(saved && task.calm)
   // A laptop has no keyboard to come up over the field, so there the bar never lets go.
   const released = useReleased(bar) && !desk
   return (
-    <header ref={bar} className={styles.bar} data-released={released || undefined}>
+    <header ref={bar} className={styles.bar} data-task-bar data-released={released || undefined}>
       <div className={styles.row}>
         {onExit ? (
           <button
@@ -97,7 +109,9 @@ export function TaskBar(props: TaskBarProps) {
           </h1>
           {sub ? <div className={styles.sub}>{sub}</div> : null}
         </div>
-        {saved ? (
+        {showPill ? (
+          task.pill
+        ) : saved ? (
           <p className={styles.saved} role="status" data-testid="saved-as-draft">
             اتحفظت
           </p>

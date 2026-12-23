@@ -111,6 +111,31 @@
   font-size: var(--text-read);
 }
 
+/* Why the count and the invoice differ, asked while the box is still in the hand. */
+.reasons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.reason {
+  min-block-size: var(--tap-min);
+  padding-inline: var(--space-3);
+  border: 0;
+  border-radius: 99px;
+  background: var(--panel-2);
+  color: var(--bone);
+  font-family: inherit;
+  font-size: var(--text-sm);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.reason[aria-pressed='true'] {
+  box-shadow: inset 0 0 0 2px var(--bone);
+}
+
 /* A saved line: a state mark, the name and what was counted, the count at the end. */
 .row {
   display: grid;

@@ -6,6 +6,7 @@ import { backOf, isTaskPath, NAV_ITEMS, placeOf, QUICK_ACTIONS } from '../../../
 import { RouteSkeleton } from '../../../src/app/RouteSkeleton'
 import { usePageBar } from '../../../src/ui/components/PageBar'
 import { Shell } from '../../../src/app/Shell'
+import { TaskBar } from '../../../src/ui/components/TaskBar'
 import { click } from '../../helpers/dom'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -151,6 +152,41 @@ describe('Shell', () => {
     expect(host.querySelector('[data-task]')).toBeNull()
     // The update snackbar reads this to move clear of a task footer.
     expect(document.documentElement.dataset.task).toBeUndefined()
+  })
+
+  it('gives the task bar on a phone the sync state, and only what is saved when all is well', () => {
+    const task = (saved: boolean): ReactElement => (
+      <MemoryRouter key={String(saved)} initialEntries={['/issue']}>
+        <Routes>
+          <Route element={<Shell confirmed />}>
+            <Route
+              path="*"
+              element={
+                <TaskBar
+                  titleId="t"
+                  title="صرف"
+                  steps={[]}
+                  stepsLabel=""
+                  step={null}
+                  saved={saved}
+                />
+              }
+            />
+          </Route>
+        </Routes>
+      </MemoryRouter>
+    )
+    const bar = (): string => host.querySelector('[data-task-bar]')?.textContent ?? ''
+    render(task(true))
+    expect(bar()).toContain('اتحفظت')
+    expect(bar()).not.toContain('متزامن')
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    act(() => void window.dispatchEvent(new Event('offline')))
+    expect(bar()).toContain('أوفلاين')
+    online.mockReturnValue(true)
+    act(() => void window.dispatchEvent(new Event('online')))
+    render(task(false))
+    expect(bar()).toContain('متزامن')
   })
 
   it('puts the two jobs in the rail as links too (shown on a wide screen)', () => {

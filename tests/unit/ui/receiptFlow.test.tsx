@@ -12,6 +12,7 @@ const h = vi.hoisted(() => ({
   saveDraft: vi.fn<(id: string, draft: unknown) => Promise<void>>(() => Promise.resolve()),
   postReceipt: vi.fn(),
   getReceipt: vi.fn(),
+  deleteDraftDoc: vi.fn(() => Promise.resolve()),
   receipts: [] as unknown[],
 }))
 vi.mock('../../../src/data/repos/receipts', () => ({
@@ -20,6 +21,7 @@ vi.mock('../../../src/data/repos/receipts', () => ({
   getReceipt: h.getReceipt,
   cancelReceiptDoc: vi.fn(),
 }))
+vi.mock('../../../src/data/repos/entries', () => ({ deleteDraftDoc: h.deleteDraftDoc }))
 vi.mock('../../../src/app/AuthProvider', () => ({
   useAuth: () => ({ state: { status: 'signedIn', user: { uid: 'u' } } }),
 }))
@@ -44,6 +46,7 @@ beforeEach(() => {
   h.saveDraft.mockClear()
   h.postReceipt.mockReset()
   h.getReceipt.mockReset()
+  h.deleteDraftDoc.mockClear()
   h.receipts = []
 })
 
@@ -163,14 +166,26 @@ describe('ReceiptFlow', () => {
     expect(await saved()).toMatchObject({ supplier: 'شركة ص', deliveryNo: '555' })
   })
 
-  it('starts another new draft when coming back to /receive, never reusing the first id', async () => {
+  it('coming back from another receipt opens the draft that was left, from the store', async () => {
     vi.useFakeTimers()
     h.receipts = [{ id: 'B', deliveryNo: '555', supplier: 'شركة س', status: 'posted' }]
-    h.getReceipt.mockResolvedValue({
-      id: 'B',
-      status: 'posted',
-      ...draftWith([goodLine(1, ITEM_A)], { deliveryNo: '555' }),
-    })
+    h.getReceipt.mockImplementation((id: string) =>
+      Promise.resolve(
+        id === 'B'
+          ? {
+              id,
+              status: 'posted',
+              ...draftWith([goodLine(1, ITEM_A)], { deliveryNo: '555' }),
+            }
+          : {
+              id,
+              status: 'draft',
+              ...savedCalls()
+                .filter(([saved]) => saved === id)
+                .at(-1)?.[1],
+            },
+      ),
+    )
     const router = mountAt('/receive')
     await flush()
     // Step 1: the header, typed in the screen itself; "ابدأ العدّ" goes on to counting.
@@ -195,7 +210,15 @@ describe('ReceiptFlow', () => {
       await router.navigate(-1)
     })
     await flush()
-    expect(router.state.location.pathname).toBe('/receive')
+    await flush()
+    expect(router.state.location.pathname).toBe(`/receive/${firstId}`)
+    expect(host.textContent).toContain('شركة س')
+
+    // The + starts another one, never under the first id.
+    await act(async () => {
+      await router.navigate('/receive')
+    })
+    await flush()
     expect(buttonByText(host, 'ابدأ العدّ')).not.toBeNull() // a blank draft: step 1 again
     type(inputByLabel(host, 'رقم الفاتورة'), '77')
     submit(host.querySelector('form'))
@@ -205,5 +228,103 @@ describe('ReceiptFlow', () => {
     const last = savedCalls().at(-1)
     expect(last?.[1].invoiceNo).toBe('77')
     expect(last?.[0]).not.toBe(firstId)
+  })
+
+  it('takes its own address once saved, with the screen left as it is', async () => {
+    vi.useFakeTimers()
+    const router = mountAt('/receive')
+    await flush()
+    const field = inputByLabel(host, 'الشركة')
+    type(field, 'شركة س')
+    submit(host.querySelector('form'))
+    const search = host.querySelector('[role="search"] input')
+    type(search, 'صنف')
+    expect(router.state.location.pathname).toBe('/receive')
+    await act(async () => {
+      vi.advanceTimersByTime(1000)
+    })
+    await flush()
+    expect(router.state.location.pathname).toBe(`/receive/${savedCalls()[0]?.[0]}`)
+    // The same screen, not one opened again from the store.
+    expect(h.getReceipt).not.toHaveBeenCalled()
+    expect(host.querySelector('[role="search"] input')).toBe(search)
+    expect((search as HTMLInputElement).value).toBe('صنف')
+  })
+
+  it('deletes a draft after asking, and nothing saves it again', async () => {
+    vi.useFakeTimers()
+    const router = mountAt('/receive')
+    await flush()
+    expect(buttonByText(host, 'امسح المسودة دي')).toBeNull() // nothing typed yet
+    type(inputByLabel(host, 'الشركة'), 'شركة س')
+    submit(host.querySelector('form'))
+    type(host.querySelector('[role="search"] input'), '1')
+    submit(host.querySelector('[role="search"]'))
+    type(inputByLabel(host, 'الكمية في الفاتورة'), '1')
+    await act(async () => {
+      vi.advanceTimersByTime(1000)
+    })
+    const id = savedCalls()[0]?.[0]
+    const saves = savedCalls().length
+    click(buttonByText(host, 'امسح المسودة دي'))
+    expect(h.deleteDraftDoc).not.toHaveBeenCalled()
+    click(buttonByText(host, 'أيوه، امسحها'))
+    await flush()
+    await act(async () => {
+      vi.advanceTimersByTime(1000)
+    })
+    expect(h.deleteDraftDoc).toHaveBeenCalledWith(id)
+    expect(router.state.location.pathname).toBe('/')
+    expect(savedCalls()).toHaveLength(saves) // the ready open line did not bring it back
+  })
+
+  it('a reason picked for a difference that is gone is not posted', async () => {
+    h.postReceipt.mockResolvedValue({ ok: true, warnings: [], committed: new Promise(() => {}) })
+    h.getReceipt.mockResolvedValue({
+      id: 'D',
+      status: 'draft',
+      ...draftWith([goodLine(1, ITEM_A, { diffReason: 'ناقص من المورد' })]),
+    })
+    mountAt('/receive/D?step=review')
+    await flush()
+    await flush()
+    click(buttonByText(host, 'اعتماد'))
+    click(buttonByText(host, 'اعتمد الإذن'))
+    await flush()
+    const { draft } = h.postReceipt.mock.calls[0]?.[0] as { draft: ReceiptDraft }
+    expect(draft.lines[0]?.diffReason).toBeNull()
+  })
+
+  it('stops saving a draft deleted on another device, and says so', async () => {
+    vi.useFakeTimers()
+    h.receipts = [{ id: 'D', deliveryNo: '1', supplier: 'شركة س', status: 'draft' }]
+    h.getReceipt.mockResolvedValue({
+      id: 'D',
+      status: 'draft',
+      ...draftWith([goodLine(1, ITEM_A)]),
+    })
+    const router = mountAt('/receive/D?step=review')
+    await flush()
+    await flush()
+    h.receipts = []
+    await act(async () => {
+      await router.navigate('/receive/D?step=review&again=1')
+      vi.advanceTimersByTime(1000)
+    })
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('اتمسحت من جهاز تاني')
+    expect(h.saveDraft).not.toHaveBeenCalled()
+  })
+
+  it('offers to delete a saved draft that was emptied', async () => {
+    h.receipts = [{ id: 'E', deliveryNo: '', supplier: '', status: 'draft' }]
+    h.getReceipt.mockResolvedValue({
+      id: 'E',
+      status: 'draft',
+      ...draftWith([], { supplier: '', deliveryNo: '', invoiceNo: '' }),
+    })
+    mountAt('/receive/E')
+    await flush()
+    await flush()
+    expect(buttonByText(host, 'امسح المسودة دي')).not.toBeNull()
   })
 })

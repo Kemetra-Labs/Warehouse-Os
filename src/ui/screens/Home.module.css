@@ -4,6 +4,11 @@
   gap: var(--space-3);
 }
 
+/* Room for the two jobs under the last item. */
+.screen:has(.actions) {
+  padding-block-end: calc(var(--tap-main) + var(--space-5));
+}
+
 /* The page title is for screen readers: the station bar already names the store. */
 .title {
   position: absolute;
@@ -90,9 +95,16 @@
   color: var(--muted);
 }
 
-/* The two jobs, right under the board. Receive is the reversed one. The + in the navigation
-   opens the same two from every other screen. */
+/* The two jobs, fixed above the navigation on a phone, so an open draft or a long list never
+   moves them. Receive is the reversed one. The + opens the same two from every other screen. */
 .actions {
+  position: fixed;
+  inset-inline: var(--bar-inset);
+  inset-block-end: calc(var(--nav-height) + env(safe-area-inset-bottom));
+  z-index: 5;
+  padding: 10px var(--space-4);
+  border-block-start: 1px solid var(--hair);
+  background: var(--ground);
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
@@ -105,7 +117,7 @@
   gap: var(--space-2);
   min-block-size: var(--tap-main);
   padding-inline: var(--space-2);
-  border: 2px solid var(--hair);
+  border: 2px solid var(--control-line);
   border-radius: var(--radius-md);
   color: var(--bone);
   font-size: var(--text-md);

@@ -18,6 +18,15 @@
   animation: snackbar-in var(--dur-sheet-in) var(--ease-decelerate) both;
 }
 
+/* On a phone home keeps its two jobs above the navigation: the snackbar floats above them. */
+@media (max-width: 899.98px) {
+  :global(html:has([data-jobs-dock])) .snackbar {
+    inset-block-end: calc(
+      var(--nav-height) + env(safe-area-inset-bottom) + var(--tap-main) + var(--space-6)
+    );
+  }
+}
+
 /* In a task mode (receive, issue) nothing may cut the work off: the snackbar waits until it ends. */
 :global(html[data-task='true']) .snackbar {
   display: none;

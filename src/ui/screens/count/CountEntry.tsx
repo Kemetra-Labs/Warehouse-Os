@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { ItemRow } from '../../../data/deriveLedger'
 import { isCounted, type CountDraft } from '../../../domain/count'
 import { interpretScan } from '../../../domain/receiveScan'
 import { classify, resolve } from '../../../domain/search'
+import type { Item } from '../../../domain/types'
 import { Scanner } from '../../../scan/Scanner'
 import type { ScanCode, ScanFeedback, ScanSource } from '../../../scan/types'
 import { Bdi } from '../../components/Bdi'
@@ -16,9 +17,35 @@ export interface CountEntryProps {
   /** The items this count covers. */
   readonly rows: readonly ItemRow[]
   readonly scanSource?: ScanSource
+  /** Draws the task's bar with the search and the camera docked in it, in reach on a long list. */
+  readonly bar: (docked: ReactNode) => ReactNode
   readonly onCount: (itemCode: string, qty: number | null) => void
   readonly onReview: () => void
   readonly onDelete: () => void
+}
+
+/** What the shelf label says: the page, the name, the code and the size. */
+function ItemText({ item }: { readonly item: Item }) {
+  return (
+    <>
+      <span className={styles.page}>
+        <small>ص</small>
+        {item.page}
+      </span>
+      <span className={styles.itemText}>
+        <b>{item.nameAr}</b>
+        <small>
+          <Bdi>{item.code}</Bdi>
+          {item.size === '' ? null : (
+            <>
+              {' '}
+              · <SizeText size={item.size} />
+            </>
+          )}
+        </small>
+      </span>
+    </>
+  )
 }
 
 type Filter = 'all' | 'left'
@@ -32,6 +59,8 @@ export function CountEntry(props: CountEntryProps) {
   const [query, setQuery] = useState('')
   const [camera, setCamera] = useState<'off' | 'on' | 'none'>('off')
   const [notice, setNotice] = useState<string | null>(null)
+  /** The item the camera read last, on a card of its own while the camera is on. */
+  const [last, setLast] = useState<string | null>(null)
   const [bad, setBad] = useState<ReadonlyMap<string, string>>(new Map())
   const [refused, setRefused] = useState(false)
   const [attempt, setAttempt] = useState(0)
@@ -70,15 +99,23 @@ export function CountEntry(props: CountEntryProps) {
     if (qty !== (counts.get(code) ?? null)) onCount(code, qty)
   }
 
+  const card = useRef<HTMLDivElement>(null)
   const onCode = (code: ScanCode): ScanFeedback => {
+    // A number is being typed on the card: a read now would swap the item under the keys.
+    if (card.current?.contains(document.activeElement)) {
+      setNotice('خلّص كتابة العدد الأول (Enter أو المس برّه الخانة) وبعدين اقرا الصنف.')
+      return 'blocked'
+    }
     const hit = interpretScan(items, code)
     if (hit.kind !== 'item') {
+      setLast(null)
       setNotice('الباركود ده مش لصنف في الجرد ده. دوّر على الصنف واكتب العدد.')
       return 'unknown'
     }
     const next = (counts.get(hit.item.code) ?? 0) + 1
     commit(hit.item.code, next)
-    setNotice(`${hit.item.nameAr}: ${next}`)
+    setNotice(null)
+    setLast(hit.item.code)
     return 'known'
   }
   /** Refused text is shown, wherever the search or the filter had put it. */
@@ -94,29 +131,9 @@ export function CountEntry(props: CountEntryProps) {
     if (attempt > 0) list.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()
   }, [attempt])
 
-  return (
+  const read = camera === 'on' ? rows.find((r) => r.item.code === last)?.item : undefined
+  const docked = (
     <>
-      <div className={styles.progress}>
-        <p data-testid="count-progress">
-          اتعدّ <b>{done}</b> من {rows.length}
-        </p>
-        <progress value={done} max={Math.max(1, rows.length)} aria-label="اللي اتعدّ" />
-      </div>
-      {camera === 'on' ? (
-        <Scanner
-          source={props.scanSource}
-          onCode={onCode}
-          onUnavailable={() => setCamera('none')}
-        />
-      ) : null}
-      {camera === 'none' ? (
-        <p className={styles.note}>الكاميرا مش شغالة. دوّر على الصنف واكتب العدد.</p>
-      ) : null}
-      {notice ? (
-        <p className={styles.notice} role="status" data-testid="notice">
-          {notice}
-        </p>
-      ) : null}
       <div className={styles.tools}>
         <input
           className={styles.search}
@@ -129,46 +146,83 @@ export function CountEntry(props: CountEntryProps) {
           onChange={(e) => setQuery(e.target.value)}
         />
         {camera === 'none' ? null : (
-          <Button onClick={() => setCamera(camera === 'on' ? 'off' : 'on')}>
+          <Button
+            onClick={() => {
+              setCamera(camera === 'on' ? 'off' : 'on')
+              setNotice(null)
+              setLast(null)
+            }}
+          >
             {camera === 'on' ? 'اقفل الكاميرا' : 'عدّ بالكاميرا'}
           </Button>
         )}
-        <div className={styles.chips} role="group" aria-label="عرض الأصناف">
-          <button type="button" aria-pressed={filter === 'all'} onClick={() => setLeft(null)}>
-            الكل
-          </button>
-          <button
-            type="button"
-            aria-pressed={filter === 'left'}
-            onClick={() =>
-              setLeft(
-                new Set(rows.map((r) => r.item.code).filter((c) => !counts.has(c) || bad.has(c))),
-              )
-            }
-          >
-            لسه ما اتعدّش
-          </button>
+      </div>
+      {camera === 'on' ? (
+        <div className={styles.camera}>
+          <Scanner
+            fill
+            source={props.scanSource}
+            onCode={onCode}
+            onUnavailable={() => setCamera('none')}
+          />
         </div>
+      ) : null}
+      <p className={styles.sr} role="status">
+        {read ? `${read.nameAr}: ${counts.get(read.code) ?? 0}` : ''}
+      </p>
+      {read ? (
+        <div ref={card} key={read.code} className={styles.last} data-testid="last-read">
+          <ItemText item={read} />
+          <CountField
+            name={read.nameAr}
+            label={`صلّح عدد آخر صنف اتقرا: ${read.nameAr}`}
+            value={counts.get(read.code) ?? null}
+            invalid={bad.get(read.code) ?? null}
+            onCommit={(qty) => commit(read.code, qty)}
+            onInvalid={(text) => mark(read.code, text)}
+          />
+        </div>
+      ) : null}
+      {notice ? (
+        <p className={styles.notice} role="status" data-testid="notice">
+          {notice}
+        </p>
+      ) : null}
+    </>
+  )
+
+  return (
+    <>
+      {props.bar(docked)}
+      {camera === 'none' ? (
+        <p className={styles.note}>الكاميرا مش شغالة. دوّر على الصنف واكتب العدد.</p>
+      ) : null}
+      <div className={styles.progress}>
+        <p data-testid="count-progress">
+          اتعدّ <b>{done}</b> من {rows.length}
+        </p>
+        <progress value={done} max={Math.max(1, rows.length)} aria-label="اللي اتعدّ" />
+      </div>
+      <div className={styles.chips} role="group" aria-label="عرض الأصناف">
+        <button type="button" aria-pressed={filter === 'all'} onClick={() => setLeft(null)}>
+          الكل
+        </button>
+        <button
+          type="button"
+          aria-pressed={filter === 'left'}
+          onClick={() =>
+            setLeft(
+              new Set(rows.map((r) => r.item.code).filter((c) => !counts.has(c) || bad.has(c))),
+            )
+          }
+        >
+          لسه ما اتعدّش
+        </button>
       </div>
       <ul ref={list} className={styles.items} aria-label="أصناف الجرد">
         {shown.map(({ item }) => (
           <li key={item.code} data-counted={counts.has(item.code) ? 'true' : undefined}>
-            <span className={styles.page}>
-              <small>ص</small>
-              {item.page}
-            </span>
-            <span className={styles.itemText}>
-              <b>{item.nameAr}</b>
-              <small>
-                <Bdi>{item.code}</Bdi>
-                {item.size === '' ? null : (
-                  <>
-                    {' '}
-                    · <SizeText size={item.size} />
-                  </>
-                )}
-              </small>
-            </span>
+            <ItemText item={item} />
             <CountField
               name={item.nameAr}
               value={counts.get(item.code) ?? null}

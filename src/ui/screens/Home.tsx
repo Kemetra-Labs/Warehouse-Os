@@ -10,7 +10,7 @@ import { LatestDocuments } from './LatestDocuments'
 import { useWide } from './movements/useWide'
 import { NeedsAttention } from './NeedsAttention'
 import { OfficeWork } from './OfficeWork'
-import { OpenBatches, OpenCounts, OpenDrafts } from './OpenDrafts'
+import { OpenWork } from './OpenDrafts'
 
 const ICON_RECEIVE = 'M12 4v12M6 10l6 6 6-6M4 20h16'
 const ICON_ISSUE = 'M12 20V8M6 14l6-6 6 6M4 4h16'
@@ -46,7 +46,7 @@ function Board() {
 
 function Jobs() {
   return (
-    <nav className={styles.actions} aria-label="العمليات">
+    <nav className={styles.actions} data-jobs-dock aria-label="العمليات">
       <Link to="/receive" className={`${styles.action} ${styles.receive}`}>
         <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
           <path d={ICON_RECEIVE} />
@@ -69,9 +69,7 @@ function Open() {
     <>
       <RepeatedDeliveries />
       <DuplicateNumbers />
-      <OpenBatches />
-      <OpenDrafts />
-      <OpenCounts />
+      <OpenWork />
       <StuckDocuments />
       <BackupReminder />
     </>
@@ -80,8 +78,8 @@ function Open() {
 
 /**
  * Home, "today". On a phone, in the order of a working day: the document left open, the board
- * (three state tiles, each opening its filtered list), the two jobs, what needs attention, and the
- * last documents. On a laptop the jobs are in the rail, and home is a desk: what needs attention
+ * (three state tiles, each opening its filtered list), what needs attention and the last documents,
+ * with the two jobs fixed above the navigation. On a laptop the jobs are in the rail, and home is a desk: what needs attention
  * as a table, with the open and last documents and the office jobs beside it.
  */
 export function Home() {
@@ -118,10 +116,10 @@ export function Home() {
       {title}
       <Open />
       <Board />
-      <Jobs />
       {empty}
       <NeedsAttention max={6} />
       <LatestDocuments max={3} />
+      <Jobs />
     </div>
   )
 }

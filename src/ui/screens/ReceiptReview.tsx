@@ -12,7 +12,13 @@ import {
   type ExistingReceipt,
   type ReceiptDraft,
 } from '../../domain/receipt'
-import { isBlankDraft, lineDiff, patchLine, resolveLine } from '../../domain/receiptEdit'
+import {
+  isBlankDraft,
+  lineDiff,
+  patchLine,
+  reasonsFor,
+  resolveLine,
+} from '../../domain/receiptEdit'
 import { MOVEMENT_TYPES, type Item } from '../../domain/types'
 import { usualPieces } from '../../domain/unusual'
 import { Button } from '../components/Button'
@@ -80,8 +86,6 @@ interface ReasonTarget {
   readonly field: ReasonField
 }
 
-const SHORT_PRESETS = ['ناقص من المورد', 'تالف', 'لم يصل'] as const
-const OVER_PRESETS = ['زيادة من المورد', 'الفاتورة مكتوبة غلط'] as const
 const POST_FAILED = 'ما قدرناش نعتمد الإذن. جرّب تاني.'
 const CANCEL_PRESETS = ['استلام بالغلط', 'الإذن اتكرر', 'الأصناف أو الكميات غلط'] as const
 const CANCEL_SUMMARY =
@@ -393,7 +397,7 @@ export function ReceiptReview(props: ReceiptReviewProps) {
 function reasonPresets(draft: ReceiptDraft, target: ReasonTarget | null): readonly string[] {
   if (target?.field !== 'diffReason') return []
   const line = draft.lines.find((l) => l.n === target.n)
-  return line && lineDiff(line) > 0 ? OVER_PRESETS : SHORT_PRESETS
+  return line ? reasonsFor(line) : []
 }
 
 function reasonInitial(draft: ReceiptDraft, target: ReasonTarget | null): string {

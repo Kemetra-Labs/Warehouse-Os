@@ -167,17 +167,6 @@
   line-height: 1.2;
 }
 
-/* The value can be long: it takes the whole row on a phone. */
-@media (max-width: 899.98px) {
-  .totals {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
-  .totals > div:last-child {
-    grid-column: 1 / -1;
-  }
-}
-
 /* ---------------------------------------------------------------- phone list */
 
 .list {
@@ -365,4 +354,48 @@
 
 .spacerEnd td {
   block-size: var(--pad-end, 0);
+}
+
+/* A phone starts the list as high as it can: the filters sit close, and the totals are one line. */
+@media screen and (max-width: 899.98px) {
+  .screen {
+    gap: var(--space-2);
+  }
+
+  /* The first total says how many are shown. The heading stays for a screen reader. */
+  .head {
+    margin-block-end: calc(-1 * var(--space-2));
+  }
+
+  .count {
+    display: none;
+  }
+
+  .filters .chips {
+    gap: 6px;
+  }
+
+  .filters .chip {
+    min-block-size: var(--tap-min);
+    padding-inline: 11px;
+  }
+
+  .summary {
+    min-block-size: var(--tap-min);
+  }
+
+  .totals {
+    grid-template-columns: repeat(3, auto) minmax(0, 1fr);
+    gap: var(--space-4);
+    padding-inline: var(--space-1);
+  }
+
+  .totals > div {
+    padding: 0;
+    box-shadow: none;
+  }
+
+  .totals dd {
+    font-size: var(--text-md);
+  }
 }

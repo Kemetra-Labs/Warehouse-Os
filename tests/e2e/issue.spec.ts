@@ -3,6 +3,7 @@ import {
   clearStore,
   EMULATORS,
   ensureOwnerAccount,
+  findDoc,
   idOf,
   intOf,
   movementsOf,
@@ -19,7 +20,6 @@ import {
   approveIssue,
   backHome,
   fillBatchHeader,
-  pill,
   postedSeal,
   startIssue,
 } from './flows'
@@ -173,7 +173,10 @@ test.describe('issue to the representative', () => {
     }
   })
 
-  test('keeps what a batch asks for as a kit, and adds it again in one tap', async ({ page }) => {
+  test('keeps what a batch asks for as a kit, and adds it again in one tap', async ({
+    page,
+    request,
+  }) => {
     await signInAsOwner(page, OWNER_UID)
     await page.getByRole('link', { name: 'صرف لمندوب' }).click()
     await expect(page.getByRole('heading', { level: 1 })).toContainText('دفعة')
@@ -194,7 +197,7 @@ test.describe('issue to the representative', () => {
     await expect(qty).toHaveValue('2')
 
     // The server took it, under the rules: it is there after a reload.
-    await expect(pill(page, 'synced')).toBeVisible()
+    await expect.poll(() => findDoc(request, 'kits', 'name', 'طقم تجربة')).not.toBeNull()
     await page.reload()
     await open.click()
     await expect(sheet.getByRole('list', { name: 'الأطقم' })).toContainText('طقم تجربة')

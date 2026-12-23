@@ -174,9 +174,12 @@ export async function backHome(page: Page): Promise<void> {
   await expect(page.getByRole('link', { name: 'استلام طلبية جديدة' })).toBeVisible()
 }
 
-/** The sync pill, by its state: `synced`, `pending`, `failed` or `offline`. */
+/**
+ * The sync pill, by its state: `synced`, `pending`, `failed` or `offline`. A phone shows it in the
+ * station bar, or in the bar of the task it is on.
+ */
 export const pill = (page: Page, kind: 'synced' | 'pending' | 'failed' | 'offline'): Locator =>
-  page.getByRole('banner').locator(`button[data-kind="${kind}"]`)
+  page.locator(`button[data-kind="${kind}"]`).filter({ visible: true })
 
 /** Visits each lazy screen once while online, so its chunk is cached before going offline. */
 export async function warmLazyScreens(page: Page): Promise<void> {

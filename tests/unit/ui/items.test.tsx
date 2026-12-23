@@ -89,7 +89,7 @@ describe('ItemsView', () => {
     expect(shown()).toEqual(['SCR-02'])
     click(buttonByText(host, 'نافد'))
     expect(shown()).toEqual(['PLT-01'])
-    click(buttonByText(host, 'تسويات معلّقة'))
+    click(buttonByText(host, 'تسويات'))
     expect(shown()).toEqual(['PLT-02'])
     click(buttonByText(host, 'الكل'))
     expect(shown()).toHaveLength(4)
