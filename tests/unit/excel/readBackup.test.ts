@@ -158,6 +158,27 @@ describe('readBackup', () => {
     expect(bad.errors).toEqual(['طلب الصنف SCR-01: البيانات مش سليمة.'])
   })
 
+  it('reads back the settlements, and refuses one of no pieces', async () => {
+    const closing = {
+      id: 's1',
+      receiptId: 'r1',
+      itemCode: 'SCR-01',
+      supplier: 'شركة',
+      deliveryNo: 'D-1',
+      kind: 'credit' as const,
+      qty: 1,
+      day: '2026-10-20',
+      ref: 'CN-1',
+    }
+    const withRows = (settlements: (typeof closing)[]) => ({
+      ...FULL,
+      stored: { ...FULL.stored, settlements },
+    })
+    expect((await read(withRows([closing]))).settlements).toEqual([closing])
+    expect((await read()).settlements).toEqual([])
+    expect((await read(withRows([{ ...closing, qty: 0 }]))).settlements).toEqual([])
+  })
+
   it('reads back the kits, and refuses one with nothing in it', async () => {
     const kit = { id: 'k1', name: 'طقم فخذ', lines: [{ itemCode: 'SCR-01', qty: 6 }] }
     const withKits = (kits: (typeof kit)[]) => ({ ...FULL, stored: { ...FULL.stored, kits } })

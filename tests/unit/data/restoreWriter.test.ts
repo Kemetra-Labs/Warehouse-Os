@@ -187,6 +187,36 @@ describe('planRestore', () => {
     expect(plan(null)).toMatchObject({ kitsToWrite: 0, kitsRefused: 2 })
   })
 
+  it('puts back the settlements that are not there, only where they are taken', () => {
+    const closing = (id: string) => ({
+      id,
+      receiptId: 'r1',
+      itemCode: 'SCR-01',
+      supplier: 'شركة',
+      deliveryNo: 'D-1',
+      kind: 'credit' as const,
+      qty: 1,
+      day: '2026-10-20',
+      ref: 'CN-1',
+    })
+    const plan = (settlementIds: ReadonlySet<string> | null) =>
+      planRestore({
+        items: [],
+        entries: [],
+        drafts: [],
+        settlements: [closing('s1'), closing('s2')],
+        settings: null,
+        existing: { ...NONE, settlementIds },
+        ctx,
+      })
+    const some = plan(new Set(['s2']))
+    expect(some).toMatchObject({ settlementsToWrite: 1, settlementsRefused: 0 })
+    expect(some.batches.at(-1)).toEqual([
+      { collection: 'settlements', id: 's1', data: closing('s1'), stamp: null, movements: 0 },
+    ])
+    expect(plan(null)).toMatchObject({ settlementsToWrite: 0, settlementsRefused: 2 })
+  })
+
   it('keeps when an entry was first posted, authored by the restorer, as the rules allow', () => {
     const plan = planRestore({
       items: [],

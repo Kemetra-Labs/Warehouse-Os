@@ -3,6 +3,7 @@ import type { ReceiptRow } from '../../../src/domain/entry'
 import {
   arrivalsFor,
   followShortages,
+  orphanedSettlements,
   settlementProblems,
   settlementSchema,
   type Settlement,
@@ -126,18 +127,52 @@ describe('arrivalsFor', () => {
     })
 
   it('offers later receipts of the company that hold the item, less what closed others', () => {
-    const rows = arrivalsFor(
-      shortage,
+    const receipts = [
+      receipt('r1'),
+      receipt('x', { deliveryNo: 'D-9' }),
+      later('a'),
+      later('other', { supplier: 'غيرها' }),
+      later('before', { businessDate: '2026-10-01' }),
+      later('used'),
+    ]
+    const closed = followShortages(receipts, [
+      settled('s', { receiptId: 'x', kind: 'came', ref: 'used', qty: 2 }),
+    ])
+    const rows = arrivalsFor(shortage, receipts, closed)
+    expect(rows.filter((a) => a.receiptId !== 'x')).toEqual([
+      { receiptId: 'a', day: '2026-10-15', deliveryNo: 'a', free: 2 },
+    ])
+  })
+
+  it('does not offer another posting of the short paper', () => {
+    const receipts = [receipt('r1'), receipt('r1-again')]
+    expect(arrivalsFor(shortage, receipts, followShortages(receipts, []))).toEqual([])
+  })
+
+  it('does not hold pieces for a settlement that no shortage has', () => {
+    const receipts = [receipt('r1'), later('a')]
+    const lost = [settled('s', { receiptId: 'gone', deliveryNo: '', kind: 'came', ref: 'a' })]
+    const rows = followShortages(receipts, lost)
+    expect(orphanedSettlements(rows, lost)).toEqual(lost)
+    expect(arrivalsFor(shortage, receipts, rows)).toMatchObject([{ receiptId: 'a', free: 2 }])
+  })
+})
+
+describe('a receipt that closed more than it holds', () => {
+  it('marks every settlement that took from it', () => {
+    const came = receipt('r3', {
+      deliveryNo: 'D-3',
+      businessDate: '2026-10-15',
+      lines: [line({ invoicedQty: 0, countedQty: 2 })],
+    })
+    const rows = followShortages(
+      [receipt('r1'), receipt('r2', { deliveryNo: 'D-2' }), came],
       [
-        receipt('r1'),
-        later('a'),
-        later('other', { supplier: 'غيرها' }),
-        later('before', { businessDate: '2026-10-01' }),
-        later('used'),
+        settled('s1', { kind: 'came', ref: 'r3', qty: 2 }),
+        settled('s2', { receiptId: 'r2', deliveryNo: 'D-2', kind: 'came', ref: 'r3', qty: 2 }),
       ],
-      [settled('s', { receiptId: 'x', kind: 'came', ref: 'used', qty: 2 })],
     )
-    expect(rows).toEqual([{ receiptId: 'a', day: '2026-10-15', deliveryNo: 'a', free: 2 }])
+    expect(rows.flatMap((s) => s.settlements.map((w) => w.overdrawn))).toEqual([true, true])
   })
 })
 

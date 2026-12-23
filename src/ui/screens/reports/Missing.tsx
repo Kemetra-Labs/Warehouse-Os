@@ -11,6 +11,7 @@ import {
   arrivalsFor,
   followShortages,
   MAX_SETTLEMENT_REF,
+  orphanedSettlements,
   settlementProblems,
   type AppliedSettlement,
   type Settlement,
@@ -18,6 +19,7 @@ import {
   type Shortage,
 } from '../../../domain/missing'
 import { formatMoney } from '../../../domain/money'
+import { repeatedDeliveries } from '../../../domain/receipt'
 import { namesByUse } from '../../../domain/recentNames'
 import { NO_SUPPLIER, supplierKey } from '../../../domain/supplierStatement'
 import type { Item } from '../../../domain/types'
@@ -47,16 +49,16 @@ const papersOf = (s: { readonly deliveryNo: string; readonly invoiceNo: string }
 export interface CloseFormProps {
   readonly shortage: Shortage
   readonly receipts: readonly ReceiptRow[]
-  readonly settlements: readonly Settlement[]
+  readonly shortages: readonly Shortage[]
   readonly today: string
   readonly onSave: (settlement: Settlement) => void
 }
 
 /** How some or all of one shortage was closed. */
-export function CloseForm({ shortage, receipts, settlements, today, onSave }: CloseFormProps) {
+export function CloseForm({ shortage, receipts, shortages, today, onSave }: CloseFormProps) {
   const arrivals = useMemo(
-    () => arrivalsFor(shortage, receipts, settlements),
-    [shortage, receipts, settlements],
+    () => arrivalsFor(shortage, receipts, shortages),
+    [shortage, receipts, shortages],
   )
   const [kind, setKind] = useState<SettlementKind>('came')
   const [from, setFrom] = useState('')
@@ -77,7 +79,8 @@ export function CloseForm({ shortage, receipts, settlements, today, onSave }: Cl
     qty,
     // Pieces that came are dated as their receipt.
     day: kind === 'came' ? (arrival?.day ?? today) : day,
-    ref: kind === 'came' ? from : note.trim(),
+    // A receipt that stopped being offered while the sheet was open is not one.
+    ref: kind === 'came' ? (arrival ? from : '') : note.trim(),
   }
   const problems = settlementProblems({ ...settlement, id: 'new' }, { today, most: most || qty })
 
@@ -178,7 +181,10 @@ function Written({
   of,
   receipts,
   onRemove,
+  about,
 }: {
+  /** Said first where no card above names the shortage. */
+  readonly about?: string
   readonly of: AppliedSettlement
   readonly receipts: readonly ReceiptRow[]
   readonly onRemove: (id: string) => void
@@ -196,8 +202,12 @@ function Written({
   return (
     <li className={styles.written}>
       <span>
+        {about ? `${about} · ` : ''}
         {countOf(of.qty, 'piece')} · {how} · {formatDay(of.day)}
         {of.void ? <b className={styles.error}> · الإذن ده اتلغى، فمش محسوبة</b> : null}
+        {of.overdrawn ? (
+          <b className={styles.error}> · قطع الإذن ده اتحسبت أكتر من اللي فيه، راجعها</b>
+        ) : null}
       </span>
       <Button
         variant={asked ? 'danger' : 'secondary'}
@@ -301,7 +311,15 @@ function Claim(props: {
             <td>
               <Bdi>{s.itemCode}</Bdi>
             </td>
-            <td className={report.nameCol}>{itemsByCode.get(s.itemCode)?.nameAr ?? s.itemCode}</td>
+            <td className={report.nameCol}>
+              {itemsByCode.get(s.itemCode)?.nameAr ?? s.itemCode}
+              {itemsByCode.get(s.itemCode)?.size ? (
+                <>
+                  {' '}
+                  · <Bdi>{itemsByCode.get(s.itemCode)?.size}</Bdi>
+                </>
+              ) : null}
+            </td>
             <td>{papersOf(s)}</td>
             <td>{formatDay(s.day)}</td>
             <td>{s.short}</td>
@@ -348,6 +366,14 @@ export default function Missing() {
   const closed = shown.filter((s) => s.remaining === 0).reverse()
   const shownName = companies.find((c) => c.key === key)?.name ?? name
   const target = open.find((s) => s.key === closing)
+  const orphans = useMemo(
+    () => orphanedSettlements(shortages, settlements),
+    [shortages, settlements],
+  ).filter((s) => key === null || supplierKey(s.supplier) === key)
+  const twice = useMemo(() => repeatedDeliveries(receipts), [receipts]).filter((d) =>
+    d.receipts.some((r) => shown.some((s) => s.receiptId === r.id)),
+  )
+  const tooMany = shown.some((s) => s.settled > s.short || s.settlements.some((w) => w.overdrawn))
   const ready = loaded && !denied
   const value = open.reduce((n, s) => n + s.remainingMinor, 0)
   const pieces = open.reduce((n, s) => n + s.remaining, 0)
@@ -362,7 +388,7 @@ export default function Missing() {
       signatures={
         key === null ? ['أمين المخزن', 'المراجع'] : ['أمين المخزن', 'مندوب الشركة', 'المراجع']
       }
-      empty={shortages.length === 0}
+      empty={shortages.length === 0 && orphans.length === 0}
       controls={
         <label className={report.field}>
           <span>الشركة</span>
@@ -388,7 +414,29 @@ export default function Missing() {
           عشان تقفل الناقص لازم نشر النسخة الجديدة من البرنامج على السيرفر الأول.
         </p>
       ) : null}
-      {!loaded && !denied ? <p className={report.explain}>بنجيب اللي اتقفل قبل كده...</p> : null}
+      {!loaded && !denied ? (
+        <p className={`${report.notice} ${report.keep}`}>
+          لسه ما عرفناش اللي اتقفل قبل كده (محتاج نت)، فممكن يكون في ناقص هنا اتقفل خلاص.
+        </p>
+      ) : null}
+      {twice.length > 0 ? (
+        <p className={`${report.notice} ${report.keep}`}>
+          الكشف مش نهائي: إذن متسجّل أكتر من مرة، فالناقص بتاعه ممكن يكون محسوب مرتين (
+          {twice.map((d, i) => (
+            <span key={d.receipts.map((r) => r.id).join()}>
+              {i > 0 ? '، ' : ''}
+              إذن <Bdi>{d.deliveryNo}</Bdi>
+            </span>
+          ))}
+          ). الغي الزيادة من الصفحة الرئيسية قبل ما حد يوقّع.
+        </p>
+      ) : null}
+      {tooMany ? (
+        <p className={`${report.notice} ${report.keep}`}>
+          الكشف مش نهائي: في تقفيل متسجّل زيادة عن اللي حصل (غالباً من جهازين). راجع «اتقفل» وامسح
+          الزيادة.
+        </p>
+      ) : null}
       {open.length === 0 ? (
         <p className={report.empty}>مفيش ناقص مستني{key === null ? '' : ` من ${shownName}`}.</p>
       ) : (
@@ -412,13 +460,32 @@ export default function Missing() {
           <Cards label="ناقص اتقفل" rows={closed} {...cards} />
         </details>
       ) : null}
+      {orphans.length > 0 && loaded ? (
+        <section className={styles.closed}>
+          <p className={styles.note}>
+            تقفيلات مش لاقيين الإذن الناقص بتاعها (اتلغى واتغيّر رقمه، أو لسه ما وصلش من الجهاز
+            التاني). مش محسوبة في حاجة.
+          </p>
+          <ul className={styles.history} aria-label="تقفيلات من غير إذن">
+            {orphans.map((o) => (
+              <Written
+                key={o.id}
+                of={{ ...o, void: false, overdrawn: false }}
+                about={`${itemsByCode.get(o.itemCode)?.nameAr ?? o.itemCode} · إذن ${o.deliveryNo || '—'}`}
+                receipts={receipts}
+                onRemove={remove}
+              />
+            ))}
+          </ul>
+        </section>
+      ) : null}
       <BottomSheet open={target !== undefined} title="اقفل الناقص" onClose={() => setClosing(null)}>
         {target ? (
           <CloseForm
             key={target.key}
             shortage={target}
             receipts={receipts}
-            settlements={settlements}
+            shortages={shortages}
             today={today}
             onSave={(s) => {
               setClosing(null)

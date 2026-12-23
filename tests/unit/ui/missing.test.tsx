@@ -139,9 +139,44 @@ describe('following the missing pieces', () => {
     expect(mocks.remove).toHaveBeenCalledWith('s1')
   })
 
+  it('warns on the claim when the same paper was posted twice', async () => {
+    mocks.data = { ...mocks.data, receipts: [short, { ...short, id: 'r1-again' }] }
+    await mount()
+    expect(host.textContent).toContain('إذن متسجّل أكتر من مرة')
+  })
+
+  it('shows a closing whose receipt is gone, so that it can be taken back', async () => {
+    mocks.side.settlements = [
+      {
+        id: 's9',
+        receiptId: 'gone',
+        itemCode: 'SCR-01',
+        supplier: short.supplier,
+        deliveryNo: '',
+        kind: 'credit',
+        qty: 1,
+        day: '2026-10-20',
+        ref: 'CN-1',
+      } satisfies Settlement,
+    ]
+    await mount()
+    expect(list('تقفيلات من غير إذن')?.textContent).toContain('مسمار')
+  })
+
+  it('does not save pieces from a receipt cancelled while the sheet was open', async () => {
+    await mount()
+    await open()
+    click(dialog().querySelector<HTMLInputElement>('input[type="radio"]'))
+    mocks.data = { ...mocks.data, receipts: [short, { ...later, status: 'cancelled' }] }
+    await mount()
+    submit(dialog().querySelector('form'))
+    expect(mocks.add).not.toHaveBeenCalled()
+  })
+
   it('offers no closing before the settlements are known or while the server refuses them', async () => {
     mocks.side.loaded = false
     await mount()
     expect(buttonByText(host, 'اقفل الناقص ده')).toBeNull()
+    expect(host.textContent).toContain('لسه ما عرفناش اللي اتقفل')
   })
 })

@@ -459,7 +459,9 @@ export default function SupplierAccount() {
               {closedLater > 0
                 ? `اتقفل من الناقص ده ${countOf(closedLater, 'piece')} بعد كده. `
                 : ''}
-              <Link to={missingLink}>تابع الناقص ({countOf(stillOwed, 'piece')} لسه مستنية)</Link>
+              <Link to={missingLink}>
+                تابع الناقص ({countOf(stillOwed, 'piece')} لسه مستنية من الاستلامات دي)
+              </Link>
             </p>
           ) : null}
           <Notices of={listed} />

@@ -7,7 +7,7 @@
 import { z } from 'zod'
 import { isRealDay } from './dates'
 import type { ReceiptRow } from './entry'
-import { normalizeNo } from './receipt'
+import { normalizeNo, repeatedDeliveries } from './receipt'
 import { supplierKey } from './supplierStatement'
 import { DATE_PATTERN } from './types'
 
@@ -34,6 +34,8 @@ export type Settlement = z.infer<typeof settlementSchema>
 export interface AppliedSettlement extends Settlement {
   /** The receipt that brought the pieces was cancelled since: it closes nothing. */
   readonly void: boolean
+  /** came: its receipt closed more pieces than it holds, as two devices with no network can. */
+  readonly overdrawn: boolean
 }
 
 export interface Shortage {
@@ -69,6 +71,9 @@ interface Short {
   shortMinor: number
 }
 
+const piecesOn = (r: ReceiptRow, itemCode: string): number =>
+  r.lines.reduce((n, l) => n + (l.itemCode === itemCode ? l.countedQty : 0), 0)
+
 /** Every shortage of a posted receipt with what was written against it, the oldest first. */
 export function followShortages(
   receipts: readonly ReceiptRow[],
@@ -102,13 +107,32 @@ export function followShortages(
       key = paper === null ? undefined : byPaper.get(paper)
     }
     if (key === undefined || !shorts.has(key)) continue
-    const applied = { ...s, void: s.kind === 'came' && !postedIds.has(s.ref) }
+    const applied = { ...s, void: s.kind === 'came' && !postedIds.has(s.ref), overdrawn: false }
     own.set(key, [...(own.get(key) ?? []), applied])
   }
+  const taken = new Map<string, number>()
+  for (const s of [...own.values()].flat()) {
+    if (s.kind !== 'came' || s.void) continue
+    const from = keyOf(s.ref, s.itemCode)
+    taken.set(from, (taken.get(from) ?? 0) + s.qty)
+  }
+  const overdrawn = new Set(
+    posted.flatMap((r) =>
+      [...new Set(r.lines.map((l) => l.itemCode))].flatMap((code) =>
+        code !== null && (taken.get(keyOf(r.id, code)) ?? 0) > piecesOn(r, code)
+          ? [keyOf(r.id, code)]
+          : [],
+      ),
+    ),
+  )
   return [...shorts].map(([key, { receipt, itemCode, short, shortMinor }]): Shortage => {
-    const rows = (own.get(key) ?? []).sort(
-      (a, b) => a.day.localeCompare(b.day) || a.id.localeCompare(b.id),
-    )
+    const rows = (own.get(key) ?? [])
+      .map((s) =>
+        s.kind === 'came' && overdrawn.has(keyOf(s.ref, s.itemCode))
+          ? { ...s, overdrawn: true }
+          : s,
+      )
+      .sort((a, b) => a.day.localeCompare(b.day) || a.id.localeCompare(b.id))
     const settled = rows.reduce((n, s) => n + (s.void ? 0 : s.qty), 0)
     const remaining = Math.max(0, short - settled)
     return {
@@ -138,31 +162,46 @@ export interface Arrival {
   readonly free: number
 }
 
-/** The later receipts of the company that could be the ones that brought a missing item. */
+/**
+ * Settlements that no shortage holds: their receipt was cancelled and no corrected copy took them,
+ * or it has not arrived from the other device yet. They close nothing.
+ */
+export function orphanedSettlements(
+  shortages: readonly Shortage[],
+  settlements: readonly Settlement[],
+): Settlement[] {
+  const held = new Set(shortages.flatMap((s) => s.settlements.map((w) => w.id)))
+  return settlements.filter((s) => !held.has(s.id))
+}
+
+/**
+ * The later receipts of the company that could be the ones that brought a missing item. Another
+ * posting of the short paper itself is not one of them.
+ */
 export function arrivalsFor(
   shortage: Pick<Shortage, 'receiptId' | 'itemCode' | 'companyKey' | 'day'>,
   receipts: readonly ReceiptRow[],
-  settlements: readonly Settlement[],
+  shortages: readonly Shortage[],
 ): Arrival[] {
   const used = new Map<string, number>()
-  for (const s of settlements) {
+  for (const s of shortages.flatMap((x) => x.settlements)) {
     if (s.kind !== 'came' || s.itemCode !== shortage.itemCode) continue
     used.set(s.ref, (used.get(s.ref) ?? 0) + s.qty)
   }
+  const twin = repeatedDeliveries(receipts).find((d) =>
+    d.receipts.some((r) => r.id === shortage.receiptId),
+  )
+  const same = new Set([shortage.receiptId, ...(twin?.receipts.map((r) => r.id) ?? [])])
   return receipts
     .filter(
       (r) =>
         r.status === 'posted' &&
-        r.id !== shortage.receiptId &&
+        !same.has(r.id) &&
         r.businessDate >= shortage.day &&
         supplierKey(r.supplier) === shortage.companyKey,
     )
     .flatMap((r): Arrival[] => {
-      const counted = r.lines.reduce(
-        (n, l) => n + (l.itemCode === shortage.itemCode ? l.countedQty : 0),
-        0,
-      )
-      const free = counted - (used.get(r.id) ?? 0)
+      const free = piecesOn(r, shortage.itemCode) - (used.get(r.id) ?? 0)
       if (free <= 0) return []
       return [{ receiptId: r.id, day: r.businessDate, deliveryNo: r.deliveryNo.trim(), free }]
     })
