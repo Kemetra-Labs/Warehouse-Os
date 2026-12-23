@@ -21,6 +21,8 @@ export interface ParsedFieldProps<T> {
   readonly placeholder?: string
   /** A number that is typed over, not added to (a quantity, a price). */
   readonly replaces?: boolean
+  /** Leaving the field shows the value as it was understood: `032031` as `03/2031`. */
+  readonly tidies?: boolean
   /** The id of a `<datalist>` that suggests values. */
   readonly list?: string
 }
@@ -41,6 +43,7 @@ export function ParsedField<T>({
   hint,
   placeholder,
   replaces = false,
+  tidies = false,
   list,
 }: ParsedFieldProps<T>) {
   const [text, setText] = useState(() => format(value))
@@ -62,7 +65,6 @@ export function ParsedField<T>({
     }
   }
 
-  /** `032031` was taken as March 2031: leaving the field shows it as `03/2031`. */
   const showAsUnderstood = (): void => {
     const parsed = parse(text)
     if (parsed.ok) setText(format(parsed.value))
@@ -86,7 +88,7 @@ export function ParsedField<T>({
         aria-invalid={invalid}
         onFocus={replaces ? replaceOnType : undefined}
         onChange={(e) => onInput(e.target.value)}
-        onBlur={showAsUnderstood}
+        onBlur={tidies ? showAsUnderstood : undefined}
       />
       {hint ? <small className={styles.hint}>{hint}</small> : null}
     </label>

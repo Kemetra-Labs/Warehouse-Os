@@ -54,6 +54,14 @@ describe('a quantity is typed over', () => {
     click(input())
     expect(selected()).toBe('')
   })
+
+  it('keeps a part that was selected by dragging', () => {
+    render(<QtyStepper value={12} label="الكمية" onCommit={vi.fn()} />)
+    act(() => input().focus())
+    input().setSelectionRange(0, 1)
+    click(input())
+    expect(selected()).toBe('1')
+  })
 })
 
 describe('an expiry typed with no slash', () => {
@@ -72,6 +80,7 @@ describe('an expiry typed with no slash', () => {
         <ParsedField<string | null>
           label="الصلاحية"
           value={value}
+          tidies
           format={formatExpiry}
           parse={parse}
           onCommit={(next) => {
@@ -104,6 +113,13 @@ describe('SizeText', () => {
   it('reads a measure left to right', () => {
     render(<SizeText size="4.5 × 12" />)
     expect(parts()).toEqual([['ltr', '4.5 × 12']])
+  })
+
+  it('keeps the sign of a measure with it', () => {
+    render(<SizeText size="مسمار Ø4.5 يمين" />)
+    expect(parts()[1]).toEqual(['ltr', 'Ø4.5'])
+    render(<SizeText size="+10° شمال" />)
+    expect(parts()[1]).toEqual(['ltr', '+10°'])
   })
 
   it('reads a size with an Arabic word right to left, each measure kept whole', () => {

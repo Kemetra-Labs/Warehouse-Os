@@ -2,8 +2,8 @@ import { Bdi } from './Bdi'
 import styles from './Bdi.module.css'
 
 const ARABIC = /[\u0600-\u06FF]/
-/** A measure inside the text: from its first Latin letter or digit to its last, no brackets. */
-const MEASURE = /([0-9A-Za-z](?:[^\u0600-\u06FF()]*[0-9A-Za-z"'%°])?)/
+/** A measure inside the text: from its first Latin letter or digit (and its sign) to its last. */
+const MEASURE = /([Øø⌀+±]?[0-9A-Za-z](?:[^\u0600-\u06FF()]*[0-9A-Za-z"'%°])?)/
 
 /** As `Bdi`: longer text than this may have to break. */
 const SHORT = 12

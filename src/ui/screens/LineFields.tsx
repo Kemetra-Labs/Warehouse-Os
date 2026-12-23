@@ -120,6 +120,7 @@ export function LineFields({ line, businessDate, onChange, scope, scanned }: Lin
                 dir="ltr"
                 inputMode="numeric"
                 placeholder="MM/YYYY"
+                tidies
                 value={line.expiry}
                 format={(v) => formatExpiry(v)}
                 parse={parseExpiry}
@@ -178,6 +179,7 @@ export function LineFields({ line, businessDate, onChange, scope, scanned }: Lin
               dir="ltr"
               inputMode="numeric"
               placeholder="MM/YYYY"
+              tidies
               value={line.mfgDate}
               format={(v) => formatExpiry(v)}
               parse={parseExpiry}

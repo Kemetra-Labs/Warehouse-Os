@@ -99,6 +99,7 @@ export function SettingsView({ settings, items, movements, save: write }: Settin
 
       <ParsedField<number | null>
         label="مدة التغطية لحد الطلب (بالشهور)"
+        replaces
         value={draft.coverageMonths}
         format={show}
         parse={coverage}
@@ -115,6 +116,7 @@ export function SettingsView({ settings, items, movements, save: write }: Settin
       />
       <ParsedField<number | null>
         label="الحد الافتراضي للأصناف الجديدة"
+        replaces
         value={draft.defaultReorder}
         format={show}
         parse={reorder}

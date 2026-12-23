@@ -137,6 +137,7 @@ function ItemForm({ original, items }: FormProps) {
         )}
         <ParsedField<number | null>
           label="رقم الصفحة"
+          replaces
           value={draft.page}
           format={showWhole}
           parse={parseWhole}
@@ -215,6 +216,7 @@ function ItemForm({ original, items }: FormProps) {
       <div className={styles.grid}>
         <ParsedField<number | null>
           label="السعر (جنيه)"
+          replaces
           value={draft.priceMinor}
           format={showPrice}
           parse={parsePrice}
@@ -235,6 +237,7 @@ function ItemForm({ original, items }: FormProps) {
         />
         <ParsedField<number | null>
           label="حد الطلب اليدوي (اختياري)"
+          replaces
           value={draft.reorderManual}
           format={showWhole}
           parse={parseWhole}

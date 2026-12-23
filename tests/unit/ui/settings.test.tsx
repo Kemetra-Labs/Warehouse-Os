@@ -63,6 +63,16 @@ describe('SettingsView', () => {
     expect(inputByLabel(host, COVERAGE)?.value).toBe('4')
   })
 
+  it('types over a number, and leaves text that is not one in view', () => {
+    render(view({ ...DEFAULT_SETTINGS, defaultReorder: 10 }))
+    const field = inputByLabel(host, DEFAULT_REORDER)!
+    act(() => field.focus())
+    expect([field.selectionStart, field.selectionEnd]).toEqual([0, 2])
+    type(field, '3x')
+    act(() => field.blur())
+    expect(field.value).toBe('3x')
+  })
+
   it('refuses coverage of zero and a default below 1, and cannot save them', () => {
     render(view(DEFAULT_SETTINGS))
     type(inputByLabel(host, COVERAGE) ?? null, '0')
