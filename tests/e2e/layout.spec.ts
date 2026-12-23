@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import {
+  clearStore,
   EMULATORS,
   ensureOwnerAccount,
   NEEDS_EMULATORS,
@@ -204,6 +205,8 @@ test.describe('no horizontal overflow at 412 px', () => {
 
   test.beforeAll(async ({ request }) => {
     await ensureOwnerAccount(request, OWNER_UID)
+    // An earlier spec's open count would hide today's short count.
+    await clearStore(request)
     await seedItems(request, ITEMS)
     await seedStock(request, STOCK)
   })
