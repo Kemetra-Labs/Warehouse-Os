@@ -16,6 +16,7 @@ const issued = (itemCode: string) => ({
 const counted = (itemCode: string, businessDate: string, status = 'posted') => ({
   businessDate,
   status,
+  scope: 'x',
   lines: [{ itemCode, countedQty: 1, bookQty: 1 }],
 })
 const pick = (over: Partial<DailyInput> & Pick<DailyInput, 'rows'>) =>
@@ -41,9 +42,26 @@ describe('pickDaily', () => {
     expect(pick({ rows: [row('A'), row('B'), row('C')], counts, size: 2 })).toEqual(['B', 'C'])
   })
 
-  it('skips an empty shelf that nothing moved, and counts an open count as in hand', () => {
-    const counts = [counted('B', '2026-10-01', 'draft')] as never
-    expect(pick({ rows: [row('A', 0), row('B'), row('C')], counts })).toEqual(['C'])
+  it('skips an empty shelf that nothing moved, and what an open count has in hand', () => {
+    const counts = [
+      counted('B', '2026-10-01', 'draft'),
+      { businessDate: '2026-12-22', status: 'draft', scope: dailyScope(['D']), lines: [] },
+    ] as never
+    const rows = [row('A', 0), row('B', -1), row('C'), row('D')]
+    expect(pick({ rows, counts })).toEqual(['C'])
+  })
+
+  it('offers nothing beside an open count of the whole store', () => {
+    const counts = [{ businessDate: today, status: 'draft', scope: '', lines: [] }] as never
+    expect(pick({ rows: [row('A')], counts })).toEqual([])
+  })
+
+  it('takes no cancelled issue for movement', () => {
+    const movements = [
+      { ...issued('A'), id: 'i1' },
+      { itemCode: 'A', type: 'تسوية' as const, businessDate: today, id: 'r', reverses: 'i1' },
+    ]
+    expect(pick({ rows: [row('A', 0), row('B')], movements })).toEqual(['B'])
   })
 })
 
@@ -61,6 +79,8 @@ describe('a daily scope', () => {
     const c = { scope, businessDate: today, status: 'draft' }
     expect(dailyOf([c], today)).toBe(c)
     expect(dailyOf([{ ...c, status: 'cancelled' }], today)).toBeUndefined()
-    expect(dailyOf([c], '2026-12-24')).toBeUndefined()
+    // Left open, it is still the one to go on with; posted, it was that day's.
+    expect(dailyOf([c], '2026-12-24')).toBe(c)
+    expect(dailyOf([{ ...c, status: 'posted' }], '2026-12-24')).toBeUndefined()
   })
 })

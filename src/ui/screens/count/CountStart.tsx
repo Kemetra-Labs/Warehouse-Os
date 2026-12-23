@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
+import { pinDaily, pinnedDaily } from '../../../data/dailyPin'
 import { useData } from '../../../data/DataProvider'
 import { useLedger } from '../../../data/useLedger'
 import { countOf } from '../../../domain/arabicCount'
-import { countedLines, dailyScope, scopeLabel } from '../../../domain/count'
+import { countedLines, dailyCodes, dailyScope, scopeLabel } from '../../../domain/count'
 import { settledTwice } from '../../../domain/countCheck'
 import { dailyOf, pickDaily } from '../../../domain/dailyCount'
 import { cairoToday } from '../../../domain/dates'
@@ -35,10 +36,11 @@ export default function CountStart() {
   const size = scopeRows(rows, scope).length
   const today = cairoToday()
   const todays = dailyOf(counts, today)
-  const daily = useMemo(
-    () => pickDaily({ rows, movements, counts, today }),
-    [rows, movements, counts, today],
-  )
+  // Once printed or begun, today's choice stands.
+  const daily = useMemo(() => {
+    const held = dailyCodes(pinnedDaily(today) ?? '')
+    return held ?? pickDaily({ rows, movements, counts, today })
+  }, [rows, movements, counts, today])
   const start = (of: string): void =>
     void navigate(`/count/${crypto.randomUUID()}?${new URLSearchParams({ scope: of })}`)
 
@@ -72,7 +74,13 @@ export default function CountStart() {
         </p>
       ) : todays ? null : daily.length > 0 ? (
         <div className={styles.startActions}>
-          <Button size="main" onClick={() => start(dailyScope(daily))}>
+          <Button
+            size="main"
+            onClick={() => {
+              pinDaily(today, dailyScope(daily))
+              start(dailyScope(daily))
+            }}
+          >
             عدّ النهارده: {countOf(daily.length, 'item')}
           </Button>
           <p className={styles.note}>
@@ -81,6 +89,7 @@ export default function CountStart() {
           <Link
             to={`/reports/count-sheet?${new URLSearchParams({ scope: dailyScope(daily) })}`}
             className={styles.link}
+            onClick={() => pinDaily(today, dailyScope(daily))}
           >
             اطبع ورقة عدّ النهارده
           </Link>
@@ -101,7 +110,9 @@ export default function CountStart() {
         {size} صنف. اللي ما تعدّوش بيفضل رصيده زي ما هو، ومش بيتحسب صفر. تقدر تسيب الجرد وترجع
         تكمّله، والصرف والاستلام شغالين عادي.
       </p>
-      {open.some((c) => c.scope === '' || scope === '' || c.scope === scope) ? (
+      {open.some(
+        (c) => c.scope === '' || scope === '' || c.scope === scope || dailyCodes(c.scope) !== null,
+      ) ? (
         <p className={styles.notice} data-testid="overlap">
           فيه جرد مفتوح بيغطي نفس الأصناف. الأحسن تكمّله بدل ما تبدأ واحد تاني.
         </p>
