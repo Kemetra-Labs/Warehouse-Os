@@ -70,6 +70,9 @@ comes back, pending entries are checked and sent again.
   nothing left it after. A settlement never fills a shelf; the workbook's count losses are not
   issues, a count's "issued unrecorded" is. A return typed by hand names no batch, so it cannot
   undo an issue here. Stopped items are listed too.
+- **Prices** (`src/domain/prices.ts`). An item's price trail, on its card, is read from the standing
+  receipts, plus the last price written by hand (earlier ones are not kept) and what it cost before
+  its first receipt. The store-wide report compares the price before a period with the last in it.
 - **Representative statement** (`src/domain/repStatement.ts`). Posted batches of a period per
   representative, by batch and by item. A return counts against its batch whenever it came, at the
   price of issue; one in the period of an older batch is told apart, outside the figures. Pieces

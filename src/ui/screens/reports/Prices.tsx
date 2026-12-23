@@ -1,0 +1,159 @@
+import { Link, useSearchParams } from 'react-router'
+import { useData } from '../../../data/DataProvider'
+import { cairoToday } from '../../../domain/dates'
+import { formatDay } from '../../../domain/fieldInput'
+import { formatMoney } from '../../../domain/money'
+import {
+  monthsBefore,
+  priceChanges,
+  pricesBeforeReceipts,
+  type PriceChange,
+} from '../../../domain/prices'
+import { Bdi } from '../../components/Bdi'
+import { ItemName } from '../../components/ItemName'
+import { changeLabel, percentLabel } from '../priceLabels'
+import { ReportShell } from './ReportShell'
+import styles from './Reports.module.css'
+
+const SPANS: readonly number[] = [3, 6, 12, 24]
+const USUAL = 12
+const spanLabel = (n: number): string => (n <= 10 ? `${n} شهور` : `${n} شهر`)
+
+const from = (r: PriceChange): string => (r.how === 'manual' ? 'اتكتب بالإيد' : r.supplier)
+
+/** كشف تغير الأسعار: what costs something else than it did, and who sold it. */
+export default function Prices() {
+  const { stored, movements, receipts } = useData()
+  const [params, setParams] = useSearchParams()
+  const today = cairoToday()
+  const asked = Number(params.get('months'))
+  const months = SPANS.includes(asked) ? asked : USUAL
+  const since = monthsBefore(today, months)
+  const rows = priceChanges(stored.items, movements, since, pricesBeforeReceipts(receipts))
+  const dearer = rows.filter((r) => r.now > r.before).length
+
+  return (
+    <ReportShell
+      title="كشف تغير الأسعار"
+      subtitle={`من ${formatDay(since)} لحد ${formatDay(today)}`}
+      signatures={['أمين المخزن', 'المراجع']}
+      empty={rows.length === 0}
+      controls={
+        <label className={styles.field}>
+          <span>في آخر</span>
+          <select
+            value={months}
+            onChange={(e) => setParams({ months: e.target.value }, { replace: true })}
+          >
+            {SPANS.map((n) => (
+              <option key={n} value={n}>
+                {spanLabel(n)}
+              </option>
+            ))}
+          </select>
+        </label>
+      }
+    >
+      {rows.length === 0 ? (
+        <p className={styles.empty}>مفيش صنف سعره دلوقتي غير سعره قبل المدة دي.</p>
+      ) : (
+        <>
+          <dl className={styles.totals}>
+            <div>
+              <dt>سعرها زاد</dt>
+              <dd>{dearer}</dd>
+            </div>
+            <div>
+              <dt>سعرها نزل</dt>
+              <dd>{rows.length - dearer}</dd>
+            </div>
+          </dl>
+          <p className={`${styles.explain} ${styles.keep}`}>
+            السعر قبل المدة مقارنة بآخر سعر فيها، من الاستلامات المعتمدة ومن آخر سعر اتكتب بالإيد.
+            لو مفيش سعر معروف قبل المدة، المقارنة بأول سعر فيها. اللي زاد ورجع لسعره مش في الكشف،
+            واللي اتكتب بالإيد قبل آخر مرة مش متسجّل. الاستلام اللي اتلغى واتصلّح بيتحسب بيوم النسخة
+            الجديدة.
+          </p>
+          <ul className={styles.cards} aria-label="الأصناف اللي سعرها اتغير">
+            {rows.map((r) => (
+              <li key={r.item.code}>
+                <Link to={`/items/${r.item.code}`} className={styles.card}>
+                  <span className={styles.cardText}>
+                    <b>
+                      <ItemName item={r.item} />
+                    </b>
+                    <small>
+                      <Bdi>{r.item.code}</Bdi>
+                      {r.item.active ? '' : ' · موقوف'} · كان <Bdi>{formatMoney(r.before)}</Bdi> ·{' '}
+                      {changeLabel(r.before, r.now, r.percent)}
+                    </small>
+                    <small>
+                      {formatDay(r.day)}
+                      {from(r) === '' ? '' : ` · ${from(r)}`}
+                      {r.times > 1 ? ` · اتغير ${r.times} مرات` : ''}
+                    </small>
+                  </span>
+                  <span className={styles.ask}>
+                    <small>بقى</small>
+                    <strong>
+                      <Bdi>{formatMoney(r.now)}</Bdi>
+                    </strong>
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+          <table className={styles.table}>
+            <thead>
+              <tr>
+                <th scope="col">م</th>
+                <th scope="col">ص</th>
+                <th scope="col">الكود</th>
+                <th scope="col" className={styles.nameCol}>
+                  الصنف
+                </th>
+                <th scope="col">المقاس</th>
+                <th scope="col">السعر قبل</th>
+                <th scope="col">السعر دلوقتي</th>
+                <th scope="col">الفرق</th>
+                <th scope="col">النسبة</th>
+                <th scope="col">آخر تغيير</th>
+                <th scope="col">الشركة</th>
+                <th scope="col">مرات التغيير</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r, i) => (
+                <tr key={r.item.code}>
+                  <td>{i + 1}</td>
+                  <td>{r.item.page}</td>
+                  <td>
+                    <Bdi>{r.item.code}</Bdi>
+                  </td>
+                  <td className={styles.nameCol}>
+                    <Link to={`/items/${r.item.code}`}>{r.item.nameAr}</Link>
+                    {r.item.active ? '' : ' (موقوف)'}
+                  </td>
+                  <td>
+                    <Bdi>{r.item.size}</Bdi>
+                  </td>
+                  <td>
+                    <Bdi>{formatMoney(r.before)}</Bdi>
+                  </td>
+                  <td className={styles.strong}>
+                    <Bdi>{formatMoney(r.now)}</Bdi>
+                  </td>
+                  <td>{changeLabel(r.before, r.now, null)}</td>
+                  <td>{percentLabel(r.percent)}</td>
+                  <td>{formatDay(r.day)}</td>
+                  <td>{from(r)}</td>
+                  <td>{r.times}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      )}
+    </ReportShell>
+  )
+}

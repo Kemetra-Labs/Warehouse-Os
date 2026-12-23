@@ -38,6 +38,12 @@ export const REPORT_LINKS: readonly MoreLink[] = [
     icon: 'M4 8l8-4 8 4v9l-8 4-8-4zM4 8l8 4 8-4M12 12v9',
   },
   {
+    to: '/reports/prices',
+    label: 'تغير الأسعار',
+    hint: 'مين غلي ومين رخص، وبكام في المية',
+    icon: 'M4 17l5-5 4 3 7-8M15 7h5v5',
+  },
+  {
     to: '/reports/reps',
     label: 'كشف حساب المندوب',
     hint: 'خد إيه، رجّع إيه، وقيمة الصافي',

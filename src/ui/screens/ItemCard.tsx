@@ -10,11 +10,13 @@ import { formatDay, formatExpiry } from '../../domain/fieldInput'
 import { buildHistory, type HistoryEntry } from '../../domain/itemHistory'
 import { formatMoney } from '../../domain/money'
 import { onTheWay, type OnTheWay } from '../../domain/orders'
+import { pricesBeforeReceipts, priceTrail, type PricePoint } from '../../domain/prices'
 import { receivedBatches, type ReceivedBatch } from '../../domain/reports'
 import { STATUS_LABELS, UNSPECIFIED_BATCH_LABEL } from '../../domain/types'
 import { Bdi } from '../components/Bdi'
 import { ItemPhoto } from './ItemPhoto'
 import { ItemHistory } from './ItemHistory'
+import { PriceTrail } from './PriceTrail'
 import styles from './ItemCard.module.css'
 
 const NONE = '—'
@@ -119,10 +121,19 @@ export interface ItemCardViewProps {
   readonly today: string
   /** What was ordered of it and is not here yet. */
   readonly coming?: OnTheWay
+  /** Its prices, the oldest first. */
+  readonly prices?: readonly PricePoint[]
 }
 
 /** The item card: data, balance and status, batches with expiry, and the full movement history. */
-export function ItemCardView({ row, batches, history, today, coming }: ItemCardViewProps) {
+export function ItemCardView({
+  row,
+  batches,
+  history,
+  today,
+  coming,
+  prices = [],
+}: ItemCardViewProps) {
   const { item } = row
   const tone = toneOf(row)
   return (
@@ -190,6 +201,13 @@ export function ItemCardView({ row, batches, history, today, coming }: ItemCardV
           </h2>
           <Batches batches={batches} today={today} />
         </section>
+
+        <section aria-labelledby="prices-title" className={styles.section}>
+          <h2 id="prices-title" className={styles.h2}>
+            تاريخ السعر
+          </h2>
+          <PriceTrail trail={prices} />
+        </section>
       </div>
 
       <section aria-labelledby="history-title" className={styles.section}>
@@ -218,7 +236,7 @@ export function ItemCardView({ row, batches, history, today, coming }: ItemCardV
 export function ItemCard() {
   const { code = '' } = useParams()
   const ledger = useLedger()
-  const { movements } = useData()
+  const { movements, stored, receipts } = useData()
   const row = ledger.byCode.get(code)
   const found = row !== undefined
   const lastPostedAt = row?.lastPostedAt ?? null
@@ -233,6 +251,17 @@ export function ItemCard() {
     () => receivedBatches(movements).filter((b) => b.itemCode === code),
     [movements, code],
   )
+
+  const prices = useMemo(() => {
+    const own = stored.items.find((i) => i.code === code)
+    return own
+      ? priceTrail(
+          own,
+          movements.filter((m) => m.itemCode === code),
+          pricesBeforeReceipts(receipts),
+        )
+      : []
+  }, [stored.items, movements, receipts, code])
 
   const { orders } = useOrders()
   const coming = useMemo(
@@ -261,6 +290,7 @@ export function ItemCard() {
       history={history}
       today={cairoToday()}
       coming={coming}
+      prices={prices}
     />
   )
 }

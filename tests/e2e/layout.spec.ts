@@ -93,6 +93,16 @@ const STOCK: readonly SeedStock[] = [
     type: 'تسوية',
     reason: UNBREAKABLE,
   },
+  {
+    id: `e2e-${RUN}-4`,
+    itemCode: code(3),
+    qty: 1,
+    batchNo: LONG_BATCH,
+    expiry: '2029-01',
+    priceMinor: 1_289_570,
+    businessDate: '2026-10-12',
+    supplier: UNBREAKABLE,
+  },
 ]
 
 interface Offender {
@@ -222,6 +232,9 @@ test.describe('no horizontal overflow at 412 px', () => {
     await visit(page, '/reports/shortages', 'shortages')
     await visit(page, '/reports/reps', 'representatives')
     await visit(page, '/reports/stagnant', 'stagnant items')
+    await visit(page, '/reports/prices', 'price changes')
+    await expect(page.getByText(/اتغير|زاد/).first()).toBeVisible()
+    await visit(page, `/items/${code(3)}`, 'price trail')
     await visit(page, `/reports/batch?no=${LONG_BATCH}`, 'batch trace')
     await page.emulateMedia({ media: 'print' })
     await expect(page.getByText('الصرف مش بيسجّل التشغيلة')).toBeVisible()
