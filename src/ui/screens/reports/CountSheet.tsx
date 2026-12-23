@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { useSearchParams } from 'react-router'
 import { useLedger } from '../../../data/useLedger'
-import { scopeLabel } from '../../../domain/count'
+import { dailyCodes, scopeLabel } from '../../../domain/count'
 import { categoriesOf } from '../../../domain/items'
 import { Bdi } from '../../components/Bdi'
 import { scopeRows } from '../count/scope'
@@ -32,6 +32,7 @@ export default function CountSheet() {
             onChange={(e) => setParams({ scope: e.target.value }, { replace: true })}
           >
             <option value="">المخزن كله</option>
+            {dailyCodes(scope) ? <option value={scope}>{scopeLabel(scope)}</option> : null}
             {categories.map((c) => (
               <option key={c} value={c}>
                 {c}

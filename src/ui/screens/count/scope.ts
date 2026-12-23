@@ -1,10 +1,14 @@
 import type { ItemRow } from '../../../data/deriveLedger'
+import { dailyCodes } from '../../../domain/count'
 
 /** What a count covers: the active items, and a stopped one while the book still has it. */
 export function scopeRows(rows: readonly ItemRow[], scope: string): ItemRow[] {
+  const chosen = dailyCodes(scope)
   return rows
-    .filter(
-      (r) => (r.item.active || r.balance !== 0) && (scope === '' || r.item.category === scope),
+    .filter((r) =>
+      chosen
+        ? chosen.includes(r.item.code)
+        : (r.item.active || r.balance !== 0) && (scope === '' || r.item.category === scope),
     )
     .sort((a, b) => a.item.page - b.item.page || a.item.code.localeCompare(b.item.code))
 }

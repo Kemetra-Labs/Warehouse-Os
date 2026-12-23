@@ -217,6 +217,10 @@ many pieces, the day, and the receipts that were there already (`known`). It is 
 `src/domain/count.ts`. A count of the store or of one category is a draft (`kind: 'count'`) until it
 is posted as one entry.
 
+A short daily count (`src/domain/dailyCount.ts`) is the same draft over a few chosen items: those below
+zero, longest uncounted, moving most and worth most. Its `scope` holds their codes (`daily:[…]`), so
+it needs no rules change. One is offered a day.
+
 - Each line keeps what was counted, the book balance at that moment, the price and the time.
   The difference is counted minus that balance, posted as a signed `تسوية`, so what is issued or
   received after an item was counted is never undone.
