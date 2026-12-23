@@ -122,7 +122,9 @@ export function supplierStatements({ receipts, from, to }: SupplierInput): Suppl
   for (const r of receipts) {
     if (r.status !== 'posted') continue
     const key = supplierKey(r.supplier)
-    groups.set(key, [...(groups.get(key) ?? []), r])
+    const known = groups.get(key)
+    if (known) known.push(r)
+    else groups.set(key, [r])
   }
   const written = (r: ReceiptRow): string => (nameKey(r.supplier) ? r.supplier.trim() : NO_SUPPLIER)
   return [...groups]

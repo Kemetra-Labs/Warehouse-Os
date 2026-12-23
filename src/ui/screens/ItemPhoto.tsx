@@ -94,7 +94,6 @@ export function ItemPhoto({ code, name }: ItemPhotoProps) {
       setError(err instanceof PhotoError ? err.message : FAILED)
     } finally {
       setBusy(false)
-      close()
     }
   }
 
@@ -110,10 +109,12 @@ export function ItemPhoto({ code, name }: ItemPhotoProps) {
     })
   }
 
-  const remove = (): void =>
+  const remove = (): void => {
+    close()
     void run(async () =>
       (await settleQuickly(deletePhoto(code))) === 'failed' ? DELETE_FAILED : null,
     )
+  }
 
   const picks = (
     <div className={styles.picks}>
@@ -135,8 +136,12 @@ export function ItemPhoto({ code, name }: ItemPhotoProps) {
             type="button"
             className={styles.add}
             aria-haspopup="dialog"
-            disabled={busy || denied}
-            onClick={() => setOpen(true)}
+            disabled={denied}
+            // Not "disabled" while saving: the sheet hands the focus back to this tile.
+            aria-disabled={busy || undefined}
+            onClick={() => {
+              if (!busy) setOpen(true)
+            }}
           >
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
               <path d="M4 8h4l2-3h4l2 3h4v11H4zM12 10a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z" />

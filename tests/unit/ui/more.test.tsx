@@ -44,37 +44,55 @@ async function mount(el: ReactElement): Promise<void> {
   await flush()
 }
 
-const links = (): string[][] =>
-  [...host.querySelectorAll('a')].map((a) => [
-    a.getAttribute('href') ?? '',
-    a.querySelector('span span')?.textContent ?? '',
-  ])
-
 describe('More', () => {
   it('gathers every report and office job, grouped by the work it is for', async () => {
     await mount(<More />)
     expect(host.querySelector('h1')?.textContent).toBe('المزيد')
     const groups = [...host.querySelectorAll('ul')].map((ul) => [
       ul.getAttribute('aria-label'),
-      [...ul.querySelectorAll('a')].map((a) => a.getAttribute('href')),
+      [...ul.querySelectorAll('a')].map((a) => [
+        a.getAttribute('href'),
+        a.querySelector('span span')?.textContent,
+      ]),
     ])
     expect(groups).toEqual([
-      ['الشغل المتكرر', ['/reports/monthly', '/reports/reorder', '/count']],
-      ['حسابات', ['/reports/reps', '/reports/companies']],
+      [
+        'الشغل المتكرر',
+        [
+          ['/reports/day', 'ورقة آخر اليوم'],
+          ['/reports/monthly', 'كشف الحركة الشهري'],
+          ['/reports/reorder', 'كشف الطلبات'],
+          ['/count', 'الجرد'],
+        ],
+      ],
+      [
+        'حسابات',
+        [
+          ['/reports/reps', 'كشف حساب المندوب'],
+          ['/reports/companies', 'كشف حساب الشركة'],
+        ],
+      ],
       [
         'متابعة الأصناف',
         [
-          '/reports/expiry',
-          '/reports/shortages',
-          '/reports/stagnant',
-          '/reports/prices',
-          '/reports/batch',
-          '/reports/cards',
+          ['/reports/expiry', 'الصلاحيات'],
+          ['/reports/shortages', 'العجز والبدائل'],
+          ['/reports/stagnant', 'الأصناف الراكدة'],
+          ['/reports/prices', 'تغير الأسعار'],
+          ['/reports/batch', 'تتبّع تشغيلة'],
+          ['/reports/cards', 'كروت تعريف الأصناف'],
         ],
       ],
-      ['الملفات والإعدادات', ['/exports', '/import', '/unsent', '/settings']],
+      [
+        'الملفات والإعدادات',
+        [
+          ['/exports', 'التصدير والطباعة'],
+          ['/import', 'الاستيراد'],
+          ['/unsent', 'المستندات اللي ما اتبعتتش'],
+          ['/settings', 'الإعدادات'],
+        ],
+      ],
     ])
-    expect(links()[0]).toEqual(['/reports/monthly', 'كشف الحركة الشهري'])
     expect(host.querySelector('[data-testid="unsent-count"]')).toBeNull()
   })
 

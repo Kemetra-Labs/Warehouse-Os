@@ -132,6 +132,8 @@ describe('ItemsView', () => {
     expect(shown()).toEqual(['PLT-01', 'PLT-02'])
     expect(chip()?.textContent).toBe('شرائح')
     click(chip())
+    const chosen = [...host.querySelectorAll('[aria-label="الفئات"] button')]
+    expect(chosen.map((t) => t.getAttribute('aria-pressed'))).toEqual(['false', 'true'])
     click(buttonByText(host, 'كل الفئات'))
     expect(shown()).toHaveLength(4)
     expect(chip()?.textContent).toBe('الفئات')

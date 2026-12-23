@@ -24,7 +24,7 @@ vi.mock('firebase/firestore', async (original) => ({
   },
   getDocFromServer: () => {
     mocks.calls.push('settings')
-    return Promise.resolve({ data: () => undefined })
+    return Promise.resolve({ exists: () => false, data: () => undefined })
   },
   arrayUnion: (...ids: string[]) => ({ union: ids }),
   runTransaction: (_db: unknown, run: (tx: unknown) => Promise<void>) =>
@@ -59,7 +59,6 @@ it('reads what is there, for both, only after what a cut-off run left has been a
   expect(mocks.calls[0]).toBe('waited')
   expect(mocks.calls).toHaveLength(7)
   mocks.calls.length = 0
-  const store = createImportStore()
-  await store.readImportMark().catch(() => null)
+  await expect(createImportStore().readImportMark()).resolves.toBeNull()
   expect(mocks.calls).toEqual(['waited', 'settings'])
 })

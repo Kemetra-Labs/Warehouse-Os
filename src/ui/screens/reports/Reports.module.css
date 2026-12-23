@@ -528,9 +528,16 @@
     background: none;
   }
 
-  /* The title beside its buttons, and the fields the width of the screen. */
-  .head {
-    flex-wrap: nowrap;
+  /* The panel clips what sits outside a row, so the focus ring is drawn inside it. */
+  ul.cards :focus-visible {
+    outline-offset: -3px;
+  }
+
+  /* The title beside its buttons, or above them on the smallest phones; the fields the width of
+     the screen. */
+  .head > :first-child {
+    flex: 1 1 8rem;
+    min-inline-size: 0;
   }
 
   .actions {
@@ -564,7 +571,8 @@
   overflow-wrap: normal;
 }
 
-.table .nameCol {
+.table .nameCol,
+.table .breaks {
   overflow-wrap: anywhere;
 }
 

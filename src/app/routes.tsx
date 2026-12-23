@@ -28,6 +28,7 @@ const Movements = lazy(() =>
 )
 
 // Lazy: the office reports, each opened a few times a month.
+const DayEnd = lazy(() => import('../ui/screens/reports/DayEnd'))
 const Monthly = lazy(() => import('../ui/screens/reports/Monthly'))
 const Reorder = lazy(() => import('../ui/screens/reports/Reorder'))
 const Expiry = lazy(() => import('../ui/screens/reports/Expiry'))
@@ -47,6 +48,7 @@ const CountFlow = lazy(() => import('../ui/screens/count/CountFlow'))
 
 const LAZY_SCREENS = [
   { path: 'documents', Screen: Documents },
+  { path: 'reports/day', Screen: DayEnd },
   { path: 'reports/monthly', Screen: Monthly },
   { path: 'reports/reorder', Screen: Reorder },
   { path: 'reports/expiry', Screen: Expiry },

@@ -224,7 +224,11 @@ describe('the top bar on a phone', () => {
   it('says the name of the screen and the way back, once each', () => {
     render(named('/settings'))
     expect(header()?.textContent).toContain('الإعدادات')
-    expect(header()?.textContent).not.toContain('مخزن الشرائح')
+    // The store's name is there for paper only.
+    const paper = header()?.querySelector('[data-paper-only]')
+    expect(paper?.textContent).toContain('مخزن الشرائح')
+    const onScreen = header()?.textContent?.replace(paper?.textContent ?? '', '')
+    expect(onScreen).not.toContain('مخزن الشرائح')
     const back = [...host.querySelectorAll('nav[aria-label="رجوع"] a')]
     expect(back.map((a) => [a.getAttribute('aria-label'), a.getAttribute('href')])).toEqual([
       ['المزيد', '/more'],

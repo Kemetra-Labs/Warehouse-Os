@@ -246,7 +246,8 @@
     display: none;
   }
 
-  .header button {
+  .header button,
+  .bar {
     display: none;
   }
 
@@ -319,6 +320,15 @@
 }
 
 @media screen {
+  .names[data-paper-only] {
+    display: none;
+  }
+
+  /* What is scrolled to stops below the bar, not under it. */
+  html:has(.shell[data-bar]) {
+    scroll-padding-block-start: calc(var(--tap-min) + var(--space-5));
+  }
+
   .shell[data-bar] .header {
     position: sticky;
     inset-block-start: 0;

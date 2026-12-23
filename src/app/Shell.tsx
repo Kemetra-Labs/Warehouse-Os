@@ -138,12 +138,12 @@ export function Shell({ loading = false, stale = false, confirmed }: ShellProps)
               {bar.title}
             </b>
           </div>
-        ) : (
-          <div className={styles.names}>
-            <b className={styles.store}>{STORE_NAME}</b>
-            <small className={styles.hospital}>{HOSPITAL_NAME}</small>
-          </div>
-        )}
+        ) : null}
+        {/* With a bar on the screen, the names are still what a printed page is headed by. */}
+        <div className={styles.names} data-paper-only={bar ? 'true' : undefined}>
+          <b className={styles.store}>{STORE_NAME}</b>
+          <small className={styles.hospital}>{HOSPITAL_NAME}</small>
+        </div>
         <SyncPill
           state={sync}
           checking={loading || !confirmed}

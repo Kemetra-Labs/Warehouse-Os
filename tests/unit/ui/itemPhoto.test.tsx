@@ -125,6 +125,18 @@ describe('ItemPhoto', () => {
     expect(host.querySelectorAll('input:disabled')).toHaveLength(2)
   })
 
+  it('keeps the focus on the tile while a first photo is being saved', async () => {
+    mocks.shrink.mockReturnValueOnce(new Promise(() => undefined))
+    await mount()
+    const tile = host.querySelector('button')!
+    tile.focus()
+    await pick()
+    expect(document.activeElement).toBe(tile)
+    expect(tile.getAttribute('aria-disabled')).toBe('true')
+    openSheet()
+    expect(host.querySelector('[role=dialog] input[type=file]:not(:disabled)')).toBeNull()
+  })
+
   it('removes a photo only after asking', async () => {
     mocks.photos = new Map([['SCR-01', { itemCode: 'SCR-01', small: PAIR.small, version: 'v2' }]])
     await mount()

@@ -1,6 +1,7 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { flushSync } from 'react-dom'
 import { Link } from 'react-router'
-import { cairoToday } from '../../../domain/dates'
+import { cairoTime, cairoToday } from '../../../domain/dates'
 import { formatDay } from '../../../domain/fieldInput'
 import { HOSPITAL_NAME, STORE_NAME } from '../../../app/nav'
 import { Button } from '../../components/Button'
@@ -25,8 +26,27 @@ export interface ReportShellProps {
   readonly back?: { readonly to: string; readonly label: string }
   /** Portrait paper; the wide tables lie down. */
   readonly portrait?: boolean
+  /** The time of printing beside its day. */
+  readonly timed?: boolean
   /** A sheet to cut up (cards): nothing on the paper but the children. */
   readonly bare?: boolean
+}
+
+/** The day the paper is printed, and the time where one more document can still change it. */
+function Stamp({ timed }: { readonly timed: boolean }) {
+  const [now, setNow] = useState(() => new Date())
+  useEffect(() => {
+    // The screen can have been open for hours: the time is read again as the paper is made.
+    const read = (): void => flushSync(() => setNow(new Date()))
+    window.addEventListener('beforeprint', read)
+    return () => window.removeEventListener('beforeprint', read)
+  }, [])
+  return (
+    <p className={styles.stamp}>
+      طُبع بتاريخ {formatDay(cairoToday(now))}
+      {timed ? ` الساعة ${cairoTime(now)}` : ''}
+    </p>
+  )
 }
 
 /**
@@ -101,7 +121,7 @@ export function ReportShell(props: ReportShellProps) {
             ))}
           </div>
         ) : null}
-        <p className={styles.stamp}>طُبع بتاريخ {formatDay(cairoToday())}</p>
+        <Stamp timed={props.timed ?? false} />
       </footer>
     </section>
   )

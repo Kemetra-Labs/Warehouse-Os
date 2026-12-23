@@ -39,7 +39,8 @@
   font-weight: 800;
 }
 
-.add:disabled {
+.add:disabled,
+.add[aria-disabled='true'] {
   border-color: var(--hair);
   color: var(--muted);
   cursor: default;

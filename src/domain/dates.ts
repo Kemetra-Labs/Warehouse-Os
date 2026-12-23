@@ -10,6 +10,15 @@ export function cairoToday(now: Date = new Date()): string {
   return CAIRO_DAY.format(now)
 }
 
+const CAIRO_TIME = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Africa/Cairo',
+  hour: '2-digit',
+  minute: '2-digit',
+})
+
+/** The time in Cairo as `HH:MM`. */
+export const cairoTime = (now: Date = new Date()): string => CAIRO_TIME.format(now)
+
 /** True for a `YYYY-MM-DD` that is a real calendar day (`2026-02-30` is not). */
 export function isRealDay(value: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false

@@ -279,6 +279,11 @@
   .list > li > * {
     border-radius: 0;
   }
+
+  /* The panel clips what sits outside a row, so the focus ring is drawn inside it. */
+  .list :focus-visible {
+    outline-offset: -3px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

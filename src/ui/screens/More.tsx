@@ -15,6 +15,12 @@ export interface MoreLink {
 /** The office reports: what the workbook used to be opened for. */
 export const REPORT_LINKS: readonly MoreLink[] = [
   {
+    to: '/reports/day',
+    label: 'ورقة آخر اليوم',
+    hint: 'كل اللي دخل وخرج ورجع في اليوم، للتوقيع',
+    icon: 'M6 3h12v18H6zM9 8h6M9 12h6M9 17c1-2 2-2 3 0s2 0 3-1',
+  },
+  {
     to: '/reports/monthly',
     label: 'كشف الحركة الشهري',
     hint: 'أول المدة، الوارد، المنصرف، وآخر المدة',
