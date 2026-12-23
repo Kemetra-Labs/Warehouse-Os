@@ -317,7 +317,7 @@ export function LoanPaper({
 }) {
   const byCode = new Map(items.map((i) => [i.code, i]))
   const lines = permit.cancelled ? permit.lines : permit.lines.filter((l) => !l.cancelled)
-  const itself = permit.number === loan.number
+  const itself = permit === loan
   return (
     <Paper
       wide

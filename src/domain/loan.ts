@@ -10,6 +10,7 @@ import type { MovementRow } from './entry'
 import { isRealDay, toMillis } from './dates'
 import { buildReversal, itemBalances } from './ledger'
 import { lineTotalMinor } from './money'
+import { shortfalls as batchShortfalls } from './supplierReturn'
 import { MOVEMENT_TYPES, type MovementSource, type NewMovement } from './types'
 
 /** lent: we gave the pieces. borrowed: we took them. */
@@ -33,6 +34,19 @@ export const isLoan = (m: {
 
 /** The movement is a payback, not a line of the loan itself. */
 const isPayback = (m: MovementRow): boolean => m.id.startsWith(`${m.source.id}-B-`)
+
+/** What a loan's movement is called, wherever it is listed: a note alone would not say. */
+export function loanWord(m: {
+  readonly reason: string | null
+  readonly reverses: string | null
+  readonly source: { readonly id?: string | null }
+}): string {
+  const lent = loanSide(m.source.id ?? '') === 'lent'
+  const back = lent ? 'رجوع سلفة' : 'رد استلاف'
+  // A payback's reason is its word; its cancel is told by the id of what it reverses.
+  if (m.reason === back || (m.reverses ?? '').includes('-B-')) return back
+  return lent ? 'سلفة' : 'استلاف'
+}
 
 export interface LoanPick {
   readonly itemCode: string
@@ -58,7 +72,13 @@ export interface PaybackInput {
   readonly id: string
   readonly number: number
   readonly businessDate: string
-  readonly lines: readonly { readonly itemCode: string; readonly qty: number }[]
+  readonly lines: readonly {
+    readonly itemCode: string
+    readonly qty: number
+    /** The batch that came back, when it is the one that was lent. */
+    readonly batchNo?: string | null
+    readonly expiry?: string | null
+  }[]
 }
 
 export interface LoanContext {
@@ -267,7 +287,7 @@ export function loanProblems(input: LoanInput, check: LoanCheck): string[] {
   if (side === 'lent') {
     // Sent again after half of it was written: those lines are part of what is asked, not gone.
     const others = check.movements.filter((m) => m.source.id !== input.id)
-    out.push(...shortfalls(input.lines, others))
+    out.push(...batchShortfalls({ id: input.id, lines: input.lines }, others))
   }
   return out
 }
@@ -365,9 +385,10 @@ export function planPayback(
     movement: movementOf(
       written,
       {
-        ...l,
-        batchNo: null,
-        expiry: null,
+        itemCode: l.itemCode,
+        qty: l.qty,
+        batchNo: l.batchNo ?? null,
+        expiry: l.expiry ?? null,
         priceMinor: loan.owed.find((o) => o.itemCode === l.itemCode)?.priceMinor ?? 0,
       },
       ctx,
@@ -430,7 +451,7 @@ export interface BatchOut {
 }
 
 /**
- * The batches lent out and surely not back. A payback names no batch, so what came back of a loan
+ * The batches lent out and surely not back. A payback may name no batch, so what came back of a loan
  * is taken to be of the batch in hand: the shelf is never said to hold fewer than it may.
  */
 export function lentBatches(movements: readonly MovementRow[]): BatchOut[] {

@@ -152,3 +152,12 @@
   font-size: var(--text-sm);
   font-weight: 700;
 }
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-block-size: var(--tap-min);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}

@@ -96,7 +96,8 @@ function LoanRows({ label, rows }: { readonly label: string; readonly rows: read
 export default function Loans() {
   const { movements } = useData()
   const all = useMemo(() => loans(movements), [movements])
-  const open = all.filter((l) => !l.cancelled && (l.left > 0 || l.over > 0))
+  // One cancelled on a device while the other recorded what came back still has to be seen to.
+  const open = all.filter((l) => l.over > 0 || (!l.cancelled && l.left > 0))
   const done = all.filter((l) => !open.includes(l))
   usePageBar('السلف مع المستشفيات', TO_MORE)
   return (
@@ -332,6 +333,18 @@ export function NewLoan() {
   )
 }
 
+/** The one batch an item was lent from, if it was lent from one alone. */
+function lentBatchOf(
+  loan: Loan,
+  itemCode: string,
+): { readonly batchNo: string; readonly expiry: string | null } | null {
+  const lines = loan.lines.filter((l) => !l.cancelled && l.itemCode === itemCode)
+  const [first] = lines
+  if (!first || first.batchNo === null) return null
+  const one = lines.every((l) => l.batchNo === first.batchNo && l.expiry === first.expiry)
+  return one ? { batchNo: first.batchNo, expiry: first.expiry } : null
+}
+
 interface PaybackFormProps {
   readonly loan: Loan
   readonly itemsByCode: ReadonlyMap<string, Item>
@@ -347,6 +360,7 @@ function PaybackForm(props: PaybackFormProps) {
   const [id] = useState(() => crypto.randomUUID())
   const [day, setDay] = useState(today)
   const [texts, setTexts] = useState<ReadonlyMap<string, string>>(new Map())
+  const [otherBatch, setOtherBatch] = useState<ReadonlySet<string>>(new Set())
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const sent = useRef(false)
@@ -357,7 +371,9 @@ function PaybackForm(props: PaybackFormProps) {
     businessDate: day,
     lines: owed.flatMap((o) => {
       const text = texts.get(o.itemCode)?.trim() ?? ''
-      return text === '' ? [] : [{ itemCode: o.itemCode, qty: parseQtyInput(text) ?? 0 }]
+      if (text === '') return []
+      const batch = otherBatch.has(o.itemCode) ? null : lentBatchOf(loan, o.itemCode)
+      return [{ itemCode: o.itemCode, qty: parseQtyInput(text) ?? 0, ...batch }]
     }),
   }
   const problems = paybackProblems(loan, payback, { today, movements })
@@ -384,6 +400,7 @@ function PaybackForm(props: PaybackFormProps) {
       <ul className={styles.lines} aria-label="الباقي من السلف">
         {owed.map((o) => {
           const item = itemsByCode.get(o.itemCode)
+          const batch = lentBatchOf(loan, o.itemCode)
           return (
             <li key={o.itemCode} className={styles.line}>
               <p className={styles.name}>
@@ -404,6 +421,23 @@ function PaybackForm(props: PaybackFormProps) {
                   onChange={(e) => setTexts(new Map(texts).set(o.itemCode, e.target.value))}
                 />
               </label>
+              {batch ? (
+                <label className={styles.check}>
+                  <input
+                    type="checkbox"
+                    checked={!otherBatch.has(o.itemCode)}
+                    onChange={(e) => {
+                      const next = new Set(otherBatch)
+                      if (e.target.checked) next.delete(o.itemCode)
+                      else next.add(o.itemCode)
+                      setOtherBatch(next)
+                    }}
+                  />
+                  <span>
+                    رجع بنفس التشغيلة <Bdi>{batch.batchNo}</Bdi>
+                  </span>
+                </label>
+              ) : null}
             </li>
           )
         })}
@@ -449,13 +483,14 @@ export function LoanDetail(props: LoanDetailProps) {
   const { loan, items, movements, number, today, onPayback, onCancel } = props
   const byCode = useMemo(() => new Map(items.map((i) => [i.code, i])), [items])
   // The one permit that is on the page for the printer.
-  const [printing, setPrinting] = useState(loan.number)
-  const paper = loan.paybacks.find((p) => p.number === printing) ?? loan
+  // By id: two devices with no network can give two permits one number.
+  const [printing, setPrinting] = useState<string | null>(null)
+  const paper = loan.paybacks.find((p) => p.id === printing) ?? loan
   const words = SIDE[loan.side]
   const title = `${words.title} رقم ${loan.number}`
   usePageBar(title, TO_LOANS)
 
-  const print = (of: number): void => {
+  const print = (of: string | null): void => {
     flushSync(() => setPrinting(of))
     window.print()
   }
@@ -518,9 +553,14 @@ export function LoanDetail(props: LoanDetailProps) {
               {status(loan)} · قيمتها <Bdi>{formatMoney(loan.leftMinor)}</Bdi> ج
             </>
           )}
-          {loan.over > 0 ? ` · متسجّل رجوع زيادة ${loan.over}، راجع الأذون تحت` : ''}
         </p>
       )}
+      {loan.over > 0 ? (
+        <p className={styles.error} role="alert">
+          متسجّل رجوع زيادة {countOf(loan.over, 'piece')}، فالرصيد مش مظبوط. راجع الأذون تحت والغي
+          الزيادة.
+        </p>
+      ) : null}
       {!loan.cancelled && loan.left > 0 ? (
         <PaybackForm
           key={loan.paybacks.length}
@@ -533,7 +573,7 @@ export function LoanDetail(props: LoanDetailProps) {
         />
       ) : null}
       {linesOf(loan)}
-      <Button variant="secondary" onClick={() => print(loan.number)}>
+      <Button variant="secondary" onClick={() => print(null)}>
         اطبع الإذن
       </Button>
       {loan.cancelled ? null : cancel(loan)}
@@ -547,7 +587,7 @@ export function LoanDetail(props: LoanDetailProps) {
             </small>
           </p>
           {linesOf(p)}
-          <Button onClick={() => print(p.number)} aria-label={`اطبع إذن ${p.number}`}>
+          <Button onClick={() => print(p.id)} aria-label={`اطبع إذن ${p.number}`}>
             اطبع
           </Button>
           {p.cancelled ? null : cancel(p)}

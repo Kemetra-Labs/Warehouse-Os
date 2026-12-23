@@ -8,7 +8,7 @@
  */
 import { effect } from './ledger'
 import { searchHay, searchWords } from './search'
-import { isLoan, loanSide } from './loan'
+import { isLoan, loanWord } from './loan'
 import { isSupplierReturn } from './supplierReturn'
 import { MOVEMENT_TYPE_LIST, type Movement, type MovementSource } from './types'
 
@@ -156,13 +156,12 @@ function documentOf(
     return { label: parts.join(' · '), link: itemLink(m.itemCode), cancelled: false, reason: null }
   }
   if (isLoan(m)) {
-    const side = loanSide(source.id ?? '') === 'lent' ? 'سلفة' : 'استلاف'
-    const what = m.reverses === null ? m.reason : `إلغاء ${side}`
+    const word = loanWord(m)
     const parts = [
-      what,
+      m.reverses === null ? word : `إلغاء ${word}`,
       m.supplier,
       m.docNumber === null ? null : `إذن ${m.docNumber}`,
-      m.reverses === null ? null : m.reason,
+      m.reason === word ? null : m.reason,
     ]
     return {
       label: parts.filter(nonEmpty).join(' · '),

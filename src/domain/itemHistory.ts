@@ -1,5 +1,5 @@
 import { effect } from './ledger'
-import { isLoan, loanSide } from './loan'
+import { isLoan, loanWord } from './loan'
 import { isSupplierReturn } from './supplierReturn'
 import type { Movement } from './types'
 
@@ -92,13 +92,13 @@ export function describeDocument(m: Movement): DocumentInfo {
     return { label: join(['من ملف الإكسيل', docNumber, reference]), link: null }
   }
   if (isLoan(m)) {
-    const side = loanSide(source.id ?? '') === 'lent' ? 'سلفة' : 'استلاف'
+    const word = loanWord(m)
     return {
       label: join([
-        m.reverses === null ? reason : `إلغاء ${side}`,
+        m.reverses === null ? word : `إلغاء ${word}`,
         m.supplier ?? null,
         docNumber === null ? null : `إذن ${docNumber}`,
-        m.reverses === null ? null : reason,
+        reason === word ? null : reason,
       ]),
       link: `/loans/${source.id}`,
     }

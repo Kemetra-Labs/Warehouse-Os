@@ -3,6 +3,7 @@
  * issued, or since it came if it has not been issued since: restocking an empty shelf starts again,
  * adding to a full one does not.
  */
+import { isLoan, loanSide } from './loan'
 import { UNRECORDED_ISSUE } from './count'
 import { toMillis } from './dates'
 import type { MovementRow } from './entry'
@@ -53,6 +54,10 @@ export const journalStart = (movements: readonly MovementRow[]): string | null =
     null,
   )
 
+/** Borrowed boxes are new on the shelf, though they are written as a تسوية. */
+const isBorrowed = (m: MovementRow): boolean =>
+  isLoan(m) && m.reverses === null && loanSide(m.source.id ?? '') === 'borrowed'
+
 /**
  * The day the shelf was last filled from empty, and stayed so. What came back of a batch is as if
  * it had not left; a settlement corrects the book, the boxes were there all along.
@@ -72,7 +77,9 @@ function filledOn(own: readonly MovementRow[]): string | null {
       change: known.change + effect(m),
       brought:
         known.brought ||
-        (batchDay === undefined && m.type !== MOVEMENT_TYPES.ADJUST && effect(m) > 0),
+        (batchDay === undefined &&
+          (m.type !== MOVEMENT_TYPES.ADJUST || isBorrowed(m)) &&
+          effect(m) > 0),
     })
   }
   let balance = 0

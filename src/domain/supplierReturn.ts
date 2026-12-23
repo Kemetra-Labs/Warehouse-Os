@@ -56,7 +56,10 @@ export interface ReturnCheck {
 export const MAX_RETURN_LINES = 50
 
 /** More than the store holds of an item, or than ever came of a batch. */
-function shortfalls(input: ReturnInput, movements: readonly MovementRow[]): string[] {
+export function shortfalls(
+  input: Pick<ReturnInput, 'id' | 'lines'>,
+  movements: readonly MovementRow[],
+): string[] {
   // Sent again after half of it was written: those lines are part of what is asked, not gone.
   const others = movements.filter((m) => m.source.id !== input.id)
   const balances = itemBalances(others)

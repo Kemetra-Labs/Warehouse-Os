@@ -191,3 +191,35 @@ describe('a batch lent out', () => {
     expect(alert).toMatchObject({ atMost: 1 })
   })
 })
+
+describe('what the review found', () => {
+  const lentFrom = [{ ...loan().lines[0]!, batchNo: 'B-1', expiry: '2027-01' }]
+
+  it('holds a lent batch to what came of it', () => {
+    const more = [...stock, mov({ itemCode: 'SCR-01', qty: 20 })]
+    const over = loan('lent', { lines: [{ ...lentFrom[0]!, qty: 9 }] })
+    expect(loanProblems(over, check(more))).toEqual([
+      'الصنف SCR-01: التشغيلة B-1 ما فيهاش غير 5، ومكتوب 9.',
+    ])
+  })
+
+  it('calls a loan a loan whatever the note says, and each permit what it is', () => {
+    const given = written(planLoan(loan('lent', { note: 'للعمليات' }), who))
+    expect(describeDocument(given[0]!).label).toBe('سلفة · مستشفى النور · إذن 1 · للعمليات')
+    const [open] = loans(given)
+    const paid = written(planPayback(open!, back(1), who))
+    expect(describeDocument(paid[0]!).label).toBe('رجوع سلفة · مستشفى النور · إذن 2')
+  })
+
+  it('writes the batch that came back on the payback', () => {
+    const given = written(planLoan(loan('lent', { lines: lentFrom }), who))
+    const [open] = loans(given)
+    const same = back(1, {
+      lines: [{ itemCode: 'SCR-01', qty: 1, batchNo: 'B-1', expiry: '2027-01' }],
+    })
+    expect(planPayback(open!, same, who)[0]?.movement).toMatchObject({
+      batchNo: 'B-1',
+      expiry: '2027-01',
+    })
+  })
+})
