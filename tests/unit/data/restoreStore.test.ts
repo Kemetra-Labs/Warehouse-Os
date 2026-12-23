@@ -57,7 +57,7 @@ it('reads what is there, for both, only after what a cut-off run left has been a
   mocks.calls.length = 0
   await createRestoreStore().existing()
   expect(mocks.calls[0]).toBe('waited')
-  expect(mocks.calls).toHaveLength(8)
+  expect(mocks.calls).toHaveLength(9)
   mocks.calls.length = 0
   await expect(createImportStore().readImportMark()).resolves.toBeNull()
   expect(mocks.calls).toEqual(['waited', 'settings'])

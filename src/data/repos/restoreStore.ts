@@ -18,7 +18,9 @@ async function serverSettings(): Promise<ExistingSettings> {
 }
 
 /** Rules deployed before these existed refuse to read them: the rest is still restored. */
-async function idsIfTaken(name: 'photos' | 'orders' | 'kits'): Promise<ReadonlySet<string> | null> {
+async function idsIfTaken(
+  name: 'photos' | 'orders' | 'kits' | 'settlements',
+): Promise<ReadonlySet<string> | null> {
   try {
     return await serverIds(name)
   } catch (err) {
@@ -36,15 +38,17 @@ export function createRestoreStore(): RestoreStore {
     async existing() {
       // What a run that was cut off left on the device goes first: it must be there to be skipped.
       await waitForWrites()
-      const [itemCodes, entryIds, draftIds, settings, photos, orders, kits] = await Promise.all([
-        serverIds('items'),
-        serverIds('entries'),
-        serverIds('drafts'),
-        serverSettings(),
-        idsIfTaken('photos'),
-        idsIfTaken('orders'),
-        idsIfTaken('kits'),
-      ])
+      const [itemCodes, entryIds, draftIds, settings, photos, orders, kits, settlements] =
+        await Promise.all([
+          serverIds('items'),
+          serverIds('entries'),
+          serverIds('drafts'),
+          serverSettings(),
+          idsIfTaken('photos'),
+          idsIfTaken('orders'),
+          idsIfTaken('kits'),
+          idsIfTaken('settlements'),
+        ])
       return {
         itemCodes,
         entryIds,
@@ -53,6 +57,7 @@ export function createRestoreStore(): RestoreStore {
         photoCodes: photos,
         orderCodes: orders,
         kitIds: kits,
+        settlementIds: settlements,
       }
     },
     commit: commitOps,

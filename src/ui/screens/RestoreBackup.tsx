@@ -62,6 +62,7 @@ export function RestoreBackup({ makeStore = createRestoreStore }: RestoreBackupP
         photos: read.photos,
         orders: read.orders,
         kits: read.kits,
+        settlements: read.settlements,
         settings: read.settings,
         ctx: { uid },
       })
@@ -85,6 +86,7 @@ export function RestoreBackup({ makeStore = createRestoreStore }: RestoreBackupP
         photos: read.photos,
         orders: read.orders,
         kits: read.kits,
+        settlements: read.settlements,
         settings: read.settings,
         ctx: { uid },
         onProgress: (p) => setStage({ kind: 'writing', done: p.doneOps, total: p.totalOps }),
@@ -176,6 +178,11 @@ export function RestoreBackup({ makeStore = createRestoreStore }: RestoreBackupP
                 أطقم هتتضاف: <b>{ready.summary.kitsToWrite}</b>
               </li>
             ) : null}
+            {ready.summary.settlementsToWrite > 0 ? (
+              <li>
+                تسويات ناقص هتتضاف: <b>{ready.summary.settlementsToWrite}</b>
+              </li>
+            ) : null}
             {ready.summary.settings ? <li>الإعدادات وسجل اللصق في الإكسيل هيرجعوا.</li> : null}
           </ul>
           {ready.read.settings === null ? (
@@ -194,6 +201,12 @@ export function RestoreBackup({ makeStore = createRestoreStore }: RestoreBackupP
             <p className={styles.warning} role="alert">
               في النسخة {ready.summary.kitsRefused} طقم مش هيرجع دلوقتي، لأن قواعد السيرفر قديمة.
               انشر نسخة البرنامج الجديدة واعمل الاستعادة تاني، ومفيش حاجة هتتكرر.
+            </p>
+          ) : null}
+          {ready.summary.settlementsRefused > 0 ? (
+            <p className={styles.warning} role="alert">
+              في النسخة {ready.summary.settlementsRefused} تسوية ناقص مش هترجع دلوقتي، لأن قواعد
+              السيرفر قديمة. انشر نسخة البرنامج الجديدة واعمل الاستعادة تاني، ومفيش حاجة هتتكرر.
             </p>
           ) : null}
           {ready.summary.ordersRefused > 0 ? (
@@ -229,7 +242,11 @@ export function RestoreBackup({ makeStore = createRestoreStore }: RestoreBackupP
           {stage.summary.draftsToWrite > 0 ? ` و${stage.summary.draftsToWrite} مسودة` : ''}
           {stage.summary.photosToWrite > 0 ? ` و${stage.summary.photosToWrite} صورة` : ''}
           {stage.summary.ordersToWrite > 0 ? ` و${stage.summary.ordersToWrite} سجل طلب` : ''}
-          {stage.summary.kitsToWrite > 0 ? ` و${stage.summary.kitsToWrite} طقم` : ''}.
+          {stage.summary.kitsToWrite > 0 ? ` و${stage.summary.kitsToWrite} طقم` : ''}
+          {stage.summary.settlementsToWrite > 0
+            ? ` و${stage.summary.settlementsToWrite} تسوية ناقص`
+            : ''}
+          .
         </p>
       ) : null}
     </section>

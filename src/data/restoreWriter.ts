@@ -1,6 +1,7 @@
 import type { BackupDraft, BackupEntry, BackupItem, BackupSettings } from '../excel/readBackup'
 import type { Kit } from '../domain/kits'
 import type { Order } from '../domain/orders'
+import type { Settlement } from '../domain/missing'
 import type { SmallPhoto } from '../domain/photos'
 import { chunk, MAX_BATCH_OPS, type ImportProgress, type PlannedOp } from './importWriter'
 
@@ -25,6 +26,9 @@ export interface RestorePlan {
   readonly kitsToWrite: number
   /** As with the photos. */
   readonly kitsRefused: number
+  readonly settlementsToWrite: number
+  /** As with the photos. */
+  readonly settlementsRefused: number
   readonly itemsSkipped: number
   readonly movementsSkipped: number
   /** Written before the documents; null when there is nothing to add. */
@@ -58,6 +62,7 @@ export interface RestoreData {
   readonly photos?: readonly SmallPhoto[]
   readonly orders?: readonly Order[]
   readonly kits?: readonly Kit[]
+  readonly settlements?: readonly Settlement[]
   readonly settings: BackupSettings | null
 }
 
@@ -71,6 +76,8 @@ export interface Existing {
   readonly orderCodes?: ReadonlySet<string> | null
   /** The ids of the kits. Null as above. */
   readonly kitIds?: ReadonlySet<string> | null
+  /** The ids of the settlements. Null as above. */
+  readonly settlementIds?: ReadonlySet<string> | null
   readonly settings: ExistingSettings
 }
 
@@ -189,6 +196,20 @@ function kitOps(kits: readonly Kit[], input: RestoreInput): PlannedOp[] {
     .map((kit) => ({ collection: 'kits', id: kit.id, data: { ...kit }, stamp: null, movements: 0 }))
 }
 
+function settlementOps(rows: readonly Settlement[], input: RestoreInput): PlannedOp[] {
+  const { settlementIds = new Set<string>() } = input.existing
+  if (settlementIds === null) return []
+  return rows
+    .filter((s) => !settlementIds.has(s.id))
+    .map((s) => ({
+      collection: 'settlements',
+      id: s.id,
+      data: { ...s },
+      stamp: null,
+      movements: 0,
+    }))
+}
+
 /** Each draft write makes the rules look up its entry, and one batch may look up 20 at most. */
 const DRAFTS_PER_BATCH = 10
 /**
@@ -212,6 +233,7 @@ export function planRestore(input: RestoreInput): RestorePlan {
   const photos = photoOps(input.photos ?? [], input)
   const orders = orderOps(input.orders ?? [], input)
   const kits = kitOps(input.kits ?? [], input)
+  const settlements = settlementOps(input.settlements ?? [], input)
   const movementsToWrite = [...plain, ...cancels].reduce((sum, op) => sum + op.movements, 0)
   const movementsInBackup = entries.reduce((sum, e) => sum + e.movements.length, 0)
   return {
@@ -222,6 +244,7 @@ export function planRestore(input: RestoreInput): RestorePlan {
       ...chunk(draftOps, DRAFTS_PER_BATCH),
       ...chunk(orders, MAX_BATCH_OPS),
       ...chunk(kits, MAX_BATCH_OPS),
+      ...chunk(settlements, MAX_BATCH_OPS),
       ...chunk(photos, PHOTOS_PER_BATCH),
     ],
     itemsToWrite: itemOps.length,
@@ -234,6 +257,8 @@ export function planRestore(input: RestoreInput): RestorePlan {
     ordersRefused: existing.orderCodes === null ? (input.orders ?? []).length : 0,
     kitsToWrite: kits.length,
     kitsRefused: existing.kitIds === null ? (input.kits ?? []).length : 0,
+    settlementsToWrite: settlements.length,
+    settlementsRefused: existing.settlementIds === null ? (input.settlements ?? []).length : 0,
     itemsSkipped: items.length - itemOps.length,
     movementsSkipped: movementsInBackup - movementsToWrite,
     settings: planSettings(input.settings, existing.settings),

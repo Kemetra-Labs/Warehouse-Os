@@ -4,6 +4,7 @@ import { toMillis } from '../domain/dates'
 import type { CountRow, MovementRow, StoredDraft, StoredEntry } from '../domain/entry'
 import type { Kit } from '../domain/kits'
 import type { Order } from '../domain/orders'
+import type { Settlement } from '../domain/missing'
 import type { SmallPhoto } from '../domain/photos'
 import type { IssueBatch, Item, Receipt, Settings } from '../domain/types'
 import { backupFileName, workbookBytes, type XlsxFile } from './bytes'
@@ -334,6 +335,8 @@ export interface BackupData {
     readonly orders?: readonly Order[]
     /** The kits of items that go out together. */
     readonly kits?: readonly Kit[]
+    /** What closed pieces missing from deliveries. */
+    readonly settlements?: readonly Settlement[]
   }
 }
 
@@ -391,6 +394,7 @@ function storedRows(stored: BackupData['stored']): DataRow[] {
     ...(stored.photos ?? []).flatMap((p) => dataRows('photo', p.itemCode, p)),
     ...(stored.orders ?? []).flatMap((o) => dataRows('order', o.itemCode, o)),
     ...(stored.kits ?? []).flatMap((k) => dataRows('kit', k.id, k)),
+    ...(stored.settlements ?? []).flatMap((s) => dataRows('settlement', s.id, s)),
     ...dataRows('settings', 'app', settingsJson(stored.settings, ms)),
   ]
 }

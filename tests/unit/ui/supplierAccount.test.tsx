@@ -136,12 +136,11 @@ describe('the company statement', () => {
     expect(warning()?.className).toContain('keep')
   })
 
-  it('keeps the reminder to check a shortage off the paper the company signs', async () => {
+  it('links the shortage to its follow-up, off the paper the company signs', async () => {
     await mount(PERIOD)
-    const reminder = [...host.querySelectorAll('p')].find((p) =>
-      /قبل ما تطالب/.test(p.textContent ?? ''),
-    )
-    expect(reminder?.className).not.toContain('keep')
+    const link = host.querySelector<HTMLAnchorElement>('a[href^="/reports/missing"]')
+    expect(link?.textContent).toContain('تابع الناقص')
+    expect(link?.closest('p')?.className).not.toContain('keep')
   })
 })
 

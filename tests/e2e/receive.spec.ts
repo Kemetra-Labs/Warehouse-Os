@@ -19,6 +19,7 @@ import {
   field,
   fillLine,
   installFakeDetector,
+  pill,
   scan,
   startReceipt,
   toReview,
@@ -120,5 +121,28 @@ test.describe('receive an order', () => {
     await page.goto('/items/RCV-01')
     await expect(page.getByTestId('item-balance')).toHaveText('2')
     await expect(page.getByTestId('item-price')).toContainText('13.00')
+
+    // 7. The two pieces the invoice charged and nobody found are followed until they are closed.
+    await page.goto('/reports/missing')
+    const owed = page.getByRole('list', { name: 'ناقص مستني' })
+    await expect(owed).toContainText('الباقي 2 من 2')
+    const shots = process.env.MISSING_SHOTS
+    if (shots) await page.screenshot({ path: `${shots}/missing.png`, fullPage: true })
+    await owed.getByRole('button', { name: 'اقفل الناقص ده' }).click()
+    const sheet = page.getByRole('dialog', { name: 'اقفل الناقص' })
+    await sheet.getByRole('button', { name: 'اتخصم بإشعار' }).click()
+    await sheet.getByLabel('رقم إشعار الخصم').fill('CN-1')
+    await page.waitForTimeout(600)
+    if (shots) await page.screenshot({ path: `${shots}/sheet.png` })
+    await sheet.getByRole('button', { name: 'سجّل' }).click()
+    await expect(page.getByText('مفيش ناقص مستني')).toBeVisible()
+    // The server took it, under the rules: it is still closed after a reload.
+    await expect(pill(page, 'synced')).toBeVisible()
+    await page.reload()
+    await page.getByText('اتقفل (1)').click()
+    await expect(page.getByRole('list', { name: 'ناقص اتقفل' })).toContainText('إشعار خصم CN-1')
+    if (shots) await page.screenshot({ path: `${shots}/closed.png`, fullPage: true })
+    await page.emulateMedia({ media: 'print' })
+    await expect(page.getByRole('list', { name: 'ناقص اتقفل' })).toBeHidden()
   })
 })

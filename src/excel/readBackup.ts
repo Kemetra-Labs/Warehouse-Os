@@ -9,6 +9,7 @@ import {
 } from '../domain/types'
 import { kitSchema, type Kit } from '../domain/kits'
 import { orderSchema, type Order } from '../domain/orders'
+import { settlementSchema, type Settlement } from '../domain/missing'
 import { smallPhotoSchema, type SmallPhoto } from '../domain/photos'
 import { DATA_FORMAT, DATA_SHEET } from './backup'
 import { cellAt, lastRow, textOf } from './cells'
@@ -54,6 +55,8 @@ export interface BackupRead {
   readonly orders: readonly Order[]
   /** Empty for a backup made before kits were kept. */
   readonly kits: readonly Kit[]
+  /** Empty for a backup made before missing pieces were followed. */
+  readonly settlements: readonly Settlement[]
   /** Null for a backup made before settings were kept. */
   readonly settings: BackupSettings | null
   /** Everything wrong with the file, in Arabic. A backup with any error is not restored. */
@@ -114,7 +117,9 @@ const describe = (type: string, id: string): string =>
             ? `طلب الصنف ${id}`
             : type === 'kit'
               ? `الطقم ${id}`
-              : `المسودة ${id}`
+              : type === 'settlement'
+                ? `تسوية ناقص ${id}`
+                : `المسودة ${id}`
 
 /**
  * Reads the backup's data sheet. Every document is checked against the same schemas the app
@@ -128,6 +133,7 @@ export function readBackup(bytes: ArrayBuffer): BackupRead {
     photos: [],
     orders: [],
     kits: [],
+    settlements: [],
     settings: null,
   }
   let book: XLSX.WorkBook
@@ -154,6 +160,7 @@ export function readBackup(bytes: ArrayBuffer): BackupRead {
   const photos: SmallPhoto[] = []
   const orders: Order[] = []
   const kits: Kit[] = []
+  const settlements: Settlement[] = []
   let settings: BackupSettings | null = null
   const errors: string[] = []
   for (const { type, id, json } of joinParts(parts).values()) {
@@ -189,6 +196,10 @@ export function readBackup(bytes: ArrayBuffer): BackupRead {
       const parsed = kitSchema.safeParse(value)
       if (parsed.success && parsed.data.id === id) kits.push(parsed.data)
       else errors.push(`${describe(type, id)}: البيانات مش سليمة.`)
+    } else if (type === 'settlement') {
+      const parsed = settlementSchema.safeParse(value)
+      if (parsed.success && parsed.data.id === id) settlements.push(parsed.data)
+      else errors.push(`${describe(type, id)}: البيانات مش سليمة.`)
     } else if (type === 'settings') {
       const parsed = backupSettingsSchema.safeParse(value)
       if (parsed.success) settings = parsed.data
@@ -203,5 +214,5 @@ export function readBackup(bytes: ArrayBuffer): BackupRead {
       errors.push(`إلغاء ${e.id}: المستند اللي بيلغيه مش موجود في النسخة.`)
     }
   }
-  return { items, entries, drafts, photos, orders, kits, settings, errors }
+  return { items, entries, drafts, photos, orders, kits, settlements, settings, errors }
 }

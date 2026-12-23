@@ -11,6 +11,7 @@ rules_version = '2';
 //   settings/app     app settings.
 //   orders/{code}     what is on the way of an item, asked for and not here yet.
 //   kits/{id}         items that go out together, under a name. Moves no stock.
+//   settlements/{id}  what closed pieces missing from a delivery. Written once. Moves no stock.
 //   photos/{code}      an item's small photo (always on the device); photoFiles/{code} its large one.
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -235,6 +236,26 @@ service cloud.firestore {
     match /kits/{id} {
       allow read, delete: if isOwner();
       allow create, update: if isOwner() && validKit(request.resource.data, id);
+    }
+
+    // ---------- settlements/{id} ----------
+    function validSettlement(d, id) {
+      return d.keys().hasOnly(['id', 'receiptId', 'itemCode', 'supplier', 'deliveryNo', 'kind',
+          'qty', 'day', 'ref'])
+        && d.id == id
+        && d.get('receiptId', null) is string && d.receiptId.size() > 0
+        && d.get('itemCode', null) is string && d.itemCode.size() > 0
+        && d.get('supplier', null) is string
+        && d.get('deliveryNo', null) is string
+        && d.get('kind', null) in ['came', 'credit', 'dropped']
+        && d.get('qty', null) is int && d.qty >= 1
+        && d.get('day', null) is string && d.day.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && d.get('ref', null) is string && d.ref.size() >= 1 && d.ref.size() <= 100;
+    }
+
+    match /settlements/{id} {
+      allow read, delete: if isOwner();
+      allow create: if isOwner() && validSettlement(request.resource.data, id);
     }
 
     // Everything else is denied (the v1 collections movements, receipts and issueBatches too).
