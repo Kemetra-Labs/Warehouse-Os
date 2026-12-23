@@ -8,6 +8,7 @@
  */
 import { effect } from './ledger'
 import { searchHay, searchWords } from './search'
+import { isSupplierReturn } from './supplierReturn'
 import { MOVEMENT_TYPE_LIST, type Movement, type MovementSource } from './types'
 
 export type MovementType = (typeof MOVEMENT_TYPE_LIST)[number]
@@ -152,6 +153,16 @@ function documentOf(
   if (source.kind === 'import') {
     const parts = ['من ملف الإكسيل', m.docNumber, m.reference].filter(nonEmpty)
     return { label: parts.join(' · '), link: itemLink(m.itemCode), cancelled: false, reason: null }
+  }
+  if (isSupplierReturn(m)) {
+    const what = m.reverses === null ? 'مرتجع للشركة' : 'إلغاء مرتجع للشركة'
+    const parts = [what, m.docNumber === null ? null : `إذن ${m.docNumber}`, m.reason]
+    return {
+      label: parts.filter(nonEmpty).join(' · '),
+      link: `/company-return/${source.id}`,
+      cancelled: false,
+      reason: null,
+    }
   }
   return {
     label: [m.reason ?? 'حركة يدوية', source.id === null ? null : m.reference]

@@ -13,7 +13,7 @@ import {
 } from '../posting'
 import { entryDeps, mergeDraftDoc, updateCountLines } from './entries'
 
-type PostingOutbox = Pick<Outbox, 'put' | 'markAcked' | 'markFailed'>
+type PostingOutbox = Pick<Outbox, 'put' | 'putAll' | 'markAcked' | 'markFailed'>
 
 export interface CountAuthor {
   readonly uid: string

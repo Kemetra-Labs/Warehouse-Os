@@ -6,6 +6,7 @@ import { cairoToday, expiryEndDay, toMillis } from './dates'
 import { pricesInUse, type MovementRow } from './entry'
 import { effect } from './ledger'
 import { MOVEMENT_TYPES, STATUS_LABELS, type Item } from './types'
+import { returnedToCompany } from './supplierReturn'
 
 // ---------------------------------------------------------------- the month's statement
 
@@ -297,7 +298,7 @@ export interface ExpiryAlert extends ReceivedBatch {
   readonly item: Item
   readonly level: ExpiryLevel
   readonly balance: number
-  /** The most that can still be in the store: never more than was received, or than is left. */
+  /** The most still in the store: never more than was received and kept, or than is left. */
   readonly atMost: number
 }
 
@@ -316,12 +317,20 @@ export function expiryAlerts(
   const byCode = new Map(rows.map((r) => [r.item.code, r]))
   const soon = addDays(today, EXPIRY_SOON_DAYS)
   const later = addDays(today, EXPIRY_LATER_DAYS)
+  const batchId = (m: Pick<MovementRow, 'itemCode' | 'batchNo' | 'expiry'>): string =>
+    [m.itemCode, m.batchNo ?? '', m.expiry ?? ''].join('\u0000')
+  // Pieces of a batch sent back to the company are not on the shelf any more.
+  const sentBack = new Map<string, number>()
+  for (const m of returnedToCompany(movements)) {
+    sentBack.set(batchId(m), (sentBack.get(batchId(m)) ?? 0) - m.qty)
+  }
   return receivedBatches(movements).flatMap((batch): ExpiryAlert[] => {
     const row = byCode.get(batch.itemCode)
     const end = batch.expiry === null ? null : expiryEndDay(batch.expiry)
     if (!row || row.balance <= 0 || end === null || end > later) return []
     const level = end < today ? 'expired' : end <= soon ? 'soon' : 'later'
-    const atMost = Math.min(batch.received, row.balance)
+    const atMost = Math.min(batch.received - (sentBack.get(batchId(batch)) ?? 0), row.balance)
+    if (atMost <= 0) return []
     return [{ ...batch, item: row.item, level, balance: row.balance, atMost }]
   })
 }

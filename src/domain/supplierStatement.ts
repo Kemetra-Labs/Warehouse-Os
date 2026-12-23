@@ -1,11 +1,13 @@
 /**
  * كشف حساب الشركة: what a company's invoices said in a period against what was counted, and the
  * value of what was short. Read from the posted receipts: the workbook kept no invoiced quantity.
+ * What was sent back to the company is listed beside it, and netted against nothing.
  */
 import type { ReceiptRow } from './entry'
 import { lineTotalMinor } from './money'
 import { namesByUse } from './recentNames'
 import { nameKey } from './search'
+import type { SupplierReturn } from './supplierReturn'
 import type { ReceiptLine } from './types'
 
 export const NO_SUPPLIER = 'من غير شركة'
@@ -51,6 +53,10 @@ export interface SupplierStatement extends Delivered {
   /** The oldest first, as on an account. */
   readonly receipts: readonly SupplierReceipt[]
   readonly differences: readonly Difference[]
+  /** The permits of the period that still stand, the oldest first. */
+  readonly returns: readonly SupplierReturn[]
+  readonly returnedPieces: number
+  readonly returnedMinor: number
 }
 
 export const supplierKey = (name: string): string => nameKey(name) || nameKey(NO_SUPPLIER)
@@ -111,34 +117,47 @@ function differencesOf(r: ReceiptRow): Difference[] {
 
 export interface SupplierInput {
   readonly receipts: readonly ReceiptRow[]
-  /** `YYYY-MM-DD`, both included: the days of the receipts. */
+  readonly returns?: readonly SupplierReturn[]
+  /** `YYYY-MM-DD`, both included: the days of the receipts and the permits. */
   readonly from: string
   readonly to: string
 }
 
-/** One statement per company with a posted receipt in the period, by name. */
-export function supplierStatements({ receipts, from, to }: SupplierInput): SupplierStatement[] {
-  const groups = new Map<string, ReceiptRow[]>()
-  for (const r of receipts) {
-    if (r.status !== 'posted') continue
-    const key = supplierKey(r.supplier)
-    const known = groups.get(key)
-    if (known) known.push(r)
-    else groups.set(key, [r])
+/** One statement per company with a posted receipt or a return permit in the period, by name. */
+export function supplierStatements(input: SupplierInput): SupplierStatement[] {
+  const { receipts, returns = [], from, to } = input
+  const groups = new Map<string, { receipts: ReceiptRow[]; returns: SupplierReturn[] }>()
+  const groupOf = (supplier: string) => {
+    const key = supplierKey(supplier)
+    let group = groups.get(key)
+    if (!group) {
+      group = { receipts: [], returns: [] }
+      groups.set(key, group)
+    }
+    return group
   }
-  const written = (r: ReceiptRow): string => (nameKey(r.supplier) ? r.supplier.trim() : NO_SUPPLIER)
+  for (const r of receipts) if (r.status === 'posted') groupOf(r.supplier).receipts.push(r)
+  for (const p of returns) if (!p.cancelled) groupOf(p.supplier).returns.push(p)
+  const written = (r: { readonly supplier: string }): string =>
+    nameKey(r.supplier) ? r.supplier.trim() : NO_SUPPLIER
+  const inPeriod = (day: string): boolean => day >= from && day <= to
   return [...groups]
     .flatMap(([key, all]): SupplierStatement[] => {
-      const own = all
-        .filter((r) => r.businessDate >= from && r.businessDate <= to)
+      const own = all.receipts
+        .filter((r) => inPeriod(r.businessDate))
         .sort(
           (a, b) =>
             a.businessDate.localeCompare(b.businessDate) ||
             a.deliveryNo.localeCompare(b.deliveryNo) ||
             a.id.localeCompare(b.id),
         )
-      if (own.length === 0) return []
-      const [name = NO_SUPPLIER] = namesByUse(all.map(written))
+      const sentBack = all.returns
+        .filter((p) => inPeriod(p.day))
+        .sort((a, b) => a.day.localeCompare(b.day) || a.number - b.number)
+      if (own.length === 0 && sentBack.length === 0) return []
+      // A company is named as its receipts write it; one with permits only, as they do.
+      const named = all.receipts.length > 0 ? all.receipts : all.returns
+      const [name = NO_SUPPLIER] = namesByUse(named.map(written))
       const rows = own.map((r): SupplierReceipt => ({
         id: r.id,
         day: r.businessDate,
@@ -150,9 +169,12 @@ export function supplierStatements({ receipts, from, to }: SupplierInput): Suppl
         {
           key,
           name,
-          spellings: namesByUse(own.map(written)).filter((n) => n !== name),
+          spellings: namesByUse([...own, ...sentBack].map(written)).filter((n) => n !== name),
           receipts: rows,
           differences: own.flatMap(differencesOf),
+          returns: sentBack,
+          returnedPieces: sentBack.reduce((n, p) => n + p.pieces, 0),
+          returnedMinor: sentBack.reduce((n, p) => n + p.valueMinor, 0),
           ...totalDelivered(rows),
         },
       ]

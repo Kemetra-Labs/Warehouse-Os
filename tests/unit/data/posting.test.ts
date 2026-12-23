@@ -8,10 +8,14 @@ import {
   postIssueEntry,
   postManualEntry,
   postReceiptEntry,
+  postSupplierReturnCancelEntry,
+  postSupplierReturnEntry,
 } from '../../../src/data/posting'
+import { supplierReturns } from '../../../src/domain/supplierReturn'
 import { newCountDraft, setCount } from '../../../src/domain/count'
 import { addRequested } from '../../../src/domain/issueEdit'
 import { draftOf, priced, stockOf } from '../../helpers/issueFixtures'
+import { mov } from '../../helpers/exportFixtures'
 import { ITEM_A, TODAY, draftWith, goodLine } from '../../helpers/receiptFixtures'
 
 let outbox: Outbox
@@ -179,5 +183,55 @@ describe('postManualEntry', () => {
       deps,
     )
     expect(result.ok).toBe(false)
+  })
+})
+
+describe('a return to a company', () => {
+  const permit = {
+    id: 'sr-a',
+    number: 1,
+    supplier: 'شركة',
+    reason: 'تالف',
+    businessDate: TODAY,
+    lines: [
+      { itemCode: 'SCR-01', qty: 2, batchNo: null, expiry: null, priceMinor: 100 },
+      { itemCode: 'SCR-02', qty: 1, batchNo: null, expiry: null, priceMinor: 100 },
+    ],
+  }
+  const stock = ['SCR-01', 'SCR-02'].map((itemCode, i) =>
+    mov({ id: `in-${i}`, itemCode, qty: 2 - i }),
+  )
+
+  it('sends one manual entry per line, and nothing for a permit that cannot go', async () => {
+    const refused = await postSupplierReturnEntry({ ...AUTHOR, permit, movements: [] }, deps)
+    expect(refused.ok).toBe(false)
+    expect(sent).toEqual([])
+    const result = await postSupplierReturnEntry({ ...AUTHOR, permit, movements: stock }, deps)
+    if (!result.ok) throw new Error('expected ok')
+    expect(await result.committed).toBe('acked')
+    expect(sent.map((p) => [p.id, p.entry.kind, p.entry.movements.length])).toEqual([
+      ['sr-a-L1', 'manual', 1],
+      ['sr-a-L2', 'manual', 1],
+    ])
+  })
+
+  it('can be sent again after only its first line was written', async () => {
+    await postSupplierReturnEntry({ ...AUTHOR, permit, movements: stock }, deps)
+    const half = sent[0]!.entry.movements.map((m) => ({ ...m, postedAt: {} }))
+    const again = { ...AUTHOR, permit, movements: [...stock, ...half] }
+    expect((await postSupplierReturnEntry(again, deps)).ok).toBe(true)
+  })
+
+  it('cancels with a reason, one reversal per line', async () => {
+    await postSupplierReturnEntry({ ...AUTHOR, permit, movements: stock }, deps)
+    const movements = sent.flatMap((p) => p.entry.movements.map((m) => ({ ...m, postedAt: {} })))
+    const [read] = supplierReturns(movements)
+    const input = { ...AUTHOR, permit: read!, movements }
+    expect((await postSupplierReturnCancelEntry({ ...input, reason: ' ' }, deps)).ok).toBe(false)
+    sent = []
+    const result = await postSupplierReturnCancelEntry({ ...input, reason: 'غلط' }, deps)
+    expect(result.ok).toBe(true)
+    await vi.waitFor(() => expect(sent).toHaveLength(2))
+    expect(sent.map((p) => p.id)).toEqual(['rev-sr-a-L1', 'rev-sr-a-L2'])
   })
 })

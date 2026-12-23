@@ -28,6 +28,8 @@ export type ReconcileResult = 'cleared' | 'failed'
 
 export interface Outbox {
   put(entry: NewOutboxEntry): Promise<void>
+  /** All of them in one transaction: every one is held, or none. */
+  putAll(entries: readonly NewOutboxEntry[]): Promise<void>
   markAcked(id: string): Promise<void>
   markFailed(id: string, error: string): Promise<void>
   /** Failed -> reviewed: the payload stays. Any other status is left alone. */
@@ -118,6 +120,28 @@ export function createOutbox(options: OutboxOptions = {}): Outbox {
       // A second try is not a new document: it keeps the time it was first put here.
       const createdAt = (await get(entry.id))?.createdAt ?? now()
       await write({ ...entry, status: 'pending', error: null, createdAt })
+      notify()
+    },
+    async putAll(entries) {
+      const rows: OutboxEntry[] = []
+      for (const entry of entries) {
+        const createdAt = (await get(entry.id))?.createdAt ?? now()
+        rows.push({ ...entry, status: 'pending', error: null, createdAt })
+      }
+      const tx = (await db()).transaction(STORE, 'readwrite')
+      const done = new Promise<void>((resolve, reject) => {
+        tx.oncomplete = () => resolve()
+        tx.onabort = () => reject(tx.error ?? new Error('IndexedDB write failed'))
+      })
+      try {
+        for (const row of rows) tx.objectStore(STORE).put(row)
+      } catch (err) {
+        // A row that cannot be written throws here: the ones before it must not stay.
+        done.catch(() => undefined)
+        tx.abort()
+        throw err
+      }
+      await done
       notify()
     },
     markAcked,

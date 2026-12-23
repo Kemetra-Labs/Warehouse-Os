@@ -16,6 +16,15 @@ import {
 } from '../domain/cancel'
 import { countedLines, scopeLabel, type CountDraft } from '../domain/count'
 import { planReturn, type ReturnableLine } from '../domain/returns'
+import {
+  planReturnCancel,
+  planSupplierReturn,
+  returnProblems,
+  type PlannedReturn,
+  type ReturnInput,
+  type SupplierReturn,
+} from '../domain/supplierReturn'
+import type { MovementRow } from '../domain/entry'
 import { cancelEntry, countEntry, issueEntry, manualEntry, receiptEntry } from '../domain/entry'
 import {
   toPostBatch as toIssueBatch,
@@ -35,7 +44,7 @@ import {
   type ReceiptIssue,
 } from '../domain/receipt'
 import { MAX_COUNT_LINES, type Receipt } from '../domain/types'
-import { queueEntry, type PostDeps, type PostOutcome } from './post'
+import { queueEntries, queueEntry, type PostDeps, type PostOutcome } from './post'
 
 export interface Author {
   readonly uid: string
@@ -219,4 +228,48 @@ export async function postBatchReturn(input: BatchReturn, deps: PostDeps): Promi
     ok: true,
     committed: Promise.all(sent).then((all) => all.find((o) => o !== 'acked') ?? 'acked'),
   }
+}
+
+export type ReturnAttempt =
+  | { readonly ok: false; readonly problems: readonly string[] }
+  | { readonly ok: true; readonly committed: Promise<PostOutcome> }
+
+/** One manual entry per line, all held on the device before any is sent. The ids are fixed. */
+async function queueLines(
+  lines: readonly PlannedReturn[],
+  labelOf: string,
+  deps: PostDeps,
+): Promise<ReturnAttempt> {
+  const payloads = lines.map(({ id, movement }) => ({
+    id,
+    entry: manualEntry(id, movement),
+    label: `${labelOf} · ${movement.itemCode}`,
+    gtinLinks: [],
+  }))
+  const { committed } = await queueEntries(payloads, deps)
+  return { ok: true, committed }
+}
+
+/** A permit of goods going back to a company. */
+export async function postSupplierReturnEntry(
+  input: Author & { readonly permit: ReturnInput; readonly movements: readonly MovementRow[] },
+  deps: PostDeps,
+): Promise<ReturnAttempt> {
+  const problems = returnProblems(input.permit, input)
+  if (problems.length > 0) return { ok: false, problems }
+  const lines = planSupplierReturn(input.permit, input)
+  return queueLines(lines, `مرتجع للشركة إذن ${input.permit.number}`, deps)
+}
+
+export async function postSupplierReturnCancelEntry(
+  input: Author & {
+    readonly permit: Pick<SupplierReturn, 'id' | 'number' | 'lines'>
+    readonly reason: string
+    readonly movements: readonly MovementRow[]
+  },
+  deps: PostDeps,
+): Promise<ReturnAttempt> {
+  if (input.reason.trim() === '') return { ok: false, problems: ['اكتب السبب.'] }
+  const lines = planReturnCancel(input.permit, input.movements, input)
+  return queueLines(lines, `إلغاء مرتجع للشركة إذن ${input.permit.number}`, deps)
 }

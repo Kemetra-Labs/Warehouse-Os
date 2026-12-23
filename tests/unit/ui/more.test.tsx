@@ -63,6 +63,7 @@ describe('More', () => {
           ['/reports/monthly', 'كشف الحركة الشهري'],
           ['/reports/reorder', 'كشف الطلبات'],
           ['/count', 'الجرد'],
+          ['/company-return', 'مرتجع للشركة'],
         ],
       ],
       [

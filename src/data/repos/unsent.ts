@@ -10,7 +10,7 @@ export type RetryResult =
 /** Sends a stored entry again. */
 export function retryOutboxEntry(
   entry: OutboxEntry,
-  outbox: Pick<Outbox, 'put' | 'markAcked' | 'markFailed'>,
+  outbox: Pick<Outbox, 'put' | 'putAll' | 'markAcked' | 'markFailed'>,
 ): Promise<RetryResult> {
   return retryEntry(entry, entryDeps(outbox))
 }

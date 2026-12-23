@@ -133,6 +133,15 @@ movement, `ret-{issue movement}-{returned so far}-{quantity}`, whose `source.id`
 same return from two offline devices is one document; two different ones are both kept, and the
 batch says when more came back than went out. Each goes in at the issue's price. Cancelling the batch reverses its returns too. A return lowers the item's demand.
 
+## Returns to a company
+
+`src/domain/supplierReturn.ts`. What goes back to a company is one permit of up to 50 lines, each a
+manual تسوية that takes the pieces off the stock, under `sr-{uuid}-L{n}` with `source.id` the permit.
+No new kind of entry, so the rules and the backup are unchanged. Cancelling writes the reversal of
+every line. The permit prints, is listed on the company's statement (netted against nothing), and is
+numbered after the highest number seen: two devices offline can give the same number. More pieces
+than the store holds are refused on screen.
+
 ## Orders
 
 `src/domain/orders.ts`. What was asked of the suppliers is kept in `orders/{code}`, one per item: how
