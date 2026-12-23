@@ -208,6 +208,7 @@ export function MovementsView({
 
   return (
     <section
+      data-column="desk"
       className={styles.screen}
       aria-labelledby="movements-title"
       data-wide={wide || undefined}

@@ -183,7 +183,7 @@
   block-size: var(--tap-min);
   padding: var(--space-1) var(--space-3);
   border-block-end: 1px solid var(--hair);
-  overflow-wrap: anywhere;
+  overflow-wrap: normal;
 }
 
 .table tbody tr {
@@ -200,9 +200,16 @@
 
 .table .kind,
 .table .ref,
-.table .when {
+.table .when,
+.table .state {
   white-space: nowrap;
-  overflow-wrap: normal;
+}
+
+.table .long {
+  display: inline-block;
+  min-inline-size: 12ch;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .kind .icon {
@@ -228,12 +235,12 @@
   font-size: var(--text-xs);
 }
 
-.table .cancelled {
+.table .state[data-state='cancelled'] {
   color: var(--short-ink);
   font-weight: 800;
 }
 
-.table .draft {
+.table .state[data-state='draft'] {
   color: var(--attn);
   font-weight: 800;
 }

@@ -26,6 +26,10 @@ function weekdayOf(day: string): string {
   return Number.isNaN(at.getTime()) ? '' : WEEKDAY.format(at)
 }
 
+/** A company or a number is typed freely: one that runs on without a space must still break. */
+const breaking = (text: string): string | undefined =>
+  text.split(/\s+/).some((word) => word.length > 16) ? styles.long : undefined
+
 /** The documents on a laptop: one ruled line each, so a month is read down a column. */
 export function DocumentsTable({ documents }: { readonly documents: readonly StoreDocument[] }) {
   const navigate = useNavigate()
@@ -48,6 +52,8 @@ export function DocumentsTable({ documents }: { readonly documents: readonly Sto
             key={d.key}
             data-testid="document"
             onClick={(e) => {
+              // A number being selected to copy is not a wish to leave.
+              if ((window.getSelection()?.toString() ?? '') !== '') return
               if (!(e.target instanceof Element) || e.target.closest('a') === null)
                 void navigate(d.link)
             }}
@@ -60,25 +66,27 @@ export function DocumentsTable({ documents }: { readonly documents: readonly Sto
             </td>
             <td className={styles.ref}>
               {/* The number alone says little to a screen reader that lists the links. */}
-              <Link to={d.link} aria-label={d.ref === '' ? 'محضر الجرد' : d.title}>
-                {d.ref === '' ? 'المحضر' : d.ref}
+              <Link
+                to={d.link}
+                className={breaking(d.ref)}
+                aria-label={d.ref === '' ? `محضر الجرد ${formatDay(d.businessDate)}` : d.title}
+              >
+                {d.ref === '' ? 'محضر الجرد' : d.ref}
               </Link>
             </td>
             <td className={styles.when}>
               <Bdi>{formatDay(d.businessDate)}</Bdi> <small>{weekdayOf(d.businessDate)}</small>
             </td>
-            <td>{d.party}</td>
-            <td>{d.numbers.length > 0 ? <Bdi>{d.numbers.join(', ')}</Bdi> : '—'}</td>
+            <td>
+              <span className={breaking(d.party)}>{d.party}</span>
+            </td>
+            <td>
+              <span className={breaking(d.numbers.join(', '))}>
+                {d.numbers.length > 0 ? <Bdi>{d.numbers.join(', ')}</Bdi> : '—'}
+              </span>
+            </td>
             <td className={styles.when}>{countOf(d.items, 'item')}</td>
-            <td
-              className={
-                d.status === 'cancelled'
-                  ? styles.cancelled
-                  : d.status === 'draft'
-                    ? styles.draft
-                    : undefined
-              }
-            >
+            <td className={styles.state} data-state={d.status}>
               {STATUS[d.status]}
             </td>
           </tr>

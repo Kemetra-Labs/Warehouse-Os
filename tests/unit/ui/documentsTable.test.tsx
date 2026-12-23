@@ -90,7 +90,7 @@ describe('the documents on a laptop', () => {
   it('are a table with a line each, and no list beside it', () => {
     expect(host.querySelector('ul[aria-label="المستندات"]')).toBeNull()
     const [draft, received, issued] = rows()
-    expect(cells(draft!).slice(0, 2)).toEqual(['جرد', 'المحضر'])
+    expect(cells(draft!).slice(0, 2)).toEqual(['جرد', 'محضر الجرد'])
     expect(cells(draft!)[6]).toBe('مسودة')
     expect(cells(received!)).toEqual([
       'استلام',
@@ -109,11 +109,20 @@ describe('the documents on a laptop', () => {
     ])
     expect(cells(issued!)[6]).toBe('ملغي')
     const links = [...host.querySelectorAll('tbody a')].map((a) => a.getAttribute('aria-label'))
-    expect(links).toEqual(['محضر الجرد', 'استلام · إذن 512', 'صرف · دفعة 4'])
+    expect(links).toEqual(['محضر الجرد 21/12/2026', 'استلام · إذن 512', 'صرف · دفعة 4'])
   })
+
+  const where = (): string | undefined =>
+    host.querySelector('[data-testid="where"]')?.textContent ?? undefined
 
   it('open from anywhere on their line', () => {
     click(rows()[1]!.cells[3]!)
-    expect(host.querySelector('[data-testid="where"]')?.textContent).toBe('/receive/r1')
+    expect(where()).toBe('/receive/r1')
+  })
+
+  it('stay put while something on the line is being selected', () => {
+    vi.spyOn(window, 'getSelection').mockReturnValueOnce({ toString: () => '9001' } as Selection)
+    click(rows()[1]!.cells[4]!)
+    expect(where()).toBeUndefined()
   })
 })
