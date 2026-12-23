@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { HOSPITAL_NAME, STORE_NAME } from '../../../app/nav'
 import { isRealDay } from '../../../domain/dates'
 import { parseQtyInput } from '../../../domain/fieldInput'
-import { orderMessage, whatsappLink } from '../../../domain/orderMessage'
+import { MAX_LINK, orderMessage, whatsappLink } from '../../../domain/orderMessage'
 import { MAX_ORDER_QTY, type StillToCome } from '../../../domain/orders'
 import type { ReorderRow } from '../../../domain/reports'
 import type { Item } from '../../../domain/types'
@@ -102,6 +102,7 @@ export function OrderSheet({ rows, today, onSave, onClose }: OrderSheetProps) {
         qty: orderQty(l.text) ?? 0,
       })),
     })
+  const tooLong = ready && whatsappLink(message()).length > MAX_LINK
   const copy = (): void => {
     const text = message()
     Promise.resolve()
@@ -171,8 +172,13 @@ export function OrderSheet({ rows, today, onSave, onClose }: OrderSheetProps) {
         ) : (
           <>
             <p className={styles.note}>ابعت الرسالة للشركة الأول، وبعدين سجّل اللي اتطلب.</p>
+            {tooLong ? (
+              <p className={styles.note}>
+                الطلب طويل على لينك واتساب. انسخ الرسالة والزقها في المحادثة.
+              </p>
+            ) : null}
             <Button
-              disabled={!ready}
+              disabled={!ready || tooLong}
               onClick={() => window.open(whatsappLink(message()), '_blank', 'noopener')}
             >
               ابعت الطلب على واتساب
@@ -180,7 +186,7 @@ export function OrderSheet({ rows, today, onSave, onClose }: OrderSheetProps) {
             <Button disabled={!ready} onClick={copy}>
               انسخ الرسالة
             </Button>
-            {copied === null ? null : (
+            {copied === null || (copied !== '' && (!ready || copied !== message())) ? null : (
               <p className={styles.note} role="status">
                 {copied === '' ? 'ما قدرناش ننسخ. استخدم زرار واتساب.' : 'الرسالة اتنسخت.'}
               </p>

@@ -1,5 +1,6 @@
 /** The order as a message to the company: plain text, for WhatsApp or anywhere else. */
 import { formatDay } from './fieldInput'
+import { ltr } from './itemLabel'
 
 export interface MessageLine {
   readonly nameAr: string
@@ -16,8 +17,9 @@ export function orderMessage(input: {
   readonly lines: readonly MessageLine[]
 }): string {
   const lines = input.lines.map((l, i) => {
-    const size = l.size.trim() === '' ? '' : ` - مقاس ${l.size.trim()}`
-    return `${i + 1}. ${l.nameAr}${size} (كود ${l.code}): ${l.qty}`
+    // With the direction marks: "4.5 × 12" must not read "12 × 4.5" to the company.
+    const size = l.size.trim() === '' ? '' : ` - مقاس ${ltr(l.size)}`
+    return `${i + 1}. ${l.nameAr}${size} (كود ${ltr(l.code)}): ${l.qty}`
   })
   return [
     'السلام عليكم،',
@@ -28,6 +30,9 @@ export function orderMessage(input: {
     'برجاء تأكيد الاستلام وميعاد التوريد. شكراً.',
   ].join('\n')
 }
+
+/** Past this a link may be cut short on the way: such an order is copied and pasted instead. */
+export const MAX_LINK = 8_000
 
 export const whatsappLink = (text: string): string =>
   `https://wa.me/?text=${encodeURIComponent(text)}`

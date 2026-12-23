@@ -115,7 +115,7 @@ describe('the order list that remembers', () => {
     press('واتساب')
     const link = String(opened.mock.calls[0]?.[0])
     expect(link.startsWith('https://wa.me/?text=')).toBe(true)
-    expect(decodeURIComponent(link)).toContain('(كود SCR-01): 5')
+    expect(decodeURIComponent(link)).toContain('(كود \u200eSCR-01\u200e): 5')
     expect(decodeURIComponent(link)).not.toContain('SCR-02')
     expect(mocks.save).not.toHaveBeenCalled()
     opened.mockRestore()
