@@ -365,7 +365,8 @@ function PaybackForm(props: PaybackFormProps) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const sent = useRef(false)
-  const owed = loan.owed.filter((o) => o.left > 0)
+  // A line typed into stays when the other device pays it off, to be refused and not dropped.
+  const owed = loan.owed.filter((o) => o.left > 0 || (texts.get(o.itemCode)?.trim() ?? '') !== '')
   const payback: PaybackInput = {
     id,
     number,
@@ -446,7 +447,11 @@ function PaybackForm(props: PaybackFormProps) {
           )
         })}
       </ul>
-      <Button onClick={() => setTexts(new Map(owed.map((o) => [o.itemCode, String(o.left)])))}>
+      <Button
+        onClick={() =>
+          setTexts(new Map(owed.flatMap((o) => (o.left > 0 ? [[o.itemCode, String(o.left)]] : []))))
+        }
+      >
         {SIDE[loan.side].all}
       </Button>
       <label className={styles.field}>

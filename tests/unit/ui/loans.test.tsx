@@ -113,6 +113,34 @@ describe('one loan', () => {
     expect(field().value).toBe('1')
   })
 
+  it('keeps a typed line that the other device paid off, and refuses it', async () => {
+    const view = (of: ReturnType<typeof loans>[number] | undefined) => (
+      <LoanDetail
+        loan={of!}
+        items={items}
+        movements={[...stock, row]}
+        number={2}
+        today="2026-12-23"
+        onPayback={vi.fn()}
+        onCancel={vi.fn()}
+      />
+    )
+    const second = { ...row, id: 'ln-a-L2', itemCode: 'SCR-02', qty: -1 }
+    const paid = mov({
+      id: 'ln-a-B-x-1',
+      type: 'تسوية',
+      qty: 2,
+      docNumber: '2',
+      source: { kind: 'manual', id: 'ln-a' },
+    })
+    await mount(view(loans([row, second])[0]))
+    const field = () => host.querySelector<HTMLInputElement>('[aria-label="رجع منه SCR-01"]')
+    type(field()!, '1')
+    await mount(view(loans([row, second, paid])[0]))
+    expect(field()?.value).toBe('1')
+    expect(host.querySelector('[aria-label="لسه ناقص"]')?.textContent).toContain('الباقي 0')
+  })
+
   it('takes back all of it, and prints the permit', async () => {
     const onPayback = vi.fn((_p: PaybackInput) =>
       Promise.resolve({ ok: true as const, committed: Promise.resolve('acked' as const) }),
