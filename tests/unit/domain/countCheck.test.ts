@@ -217,4 +217,12 @@ describe('a return to a company since the count', () => {
     expect(c.question).toBeNull()
     expect(c.moved).toBe(true)
   })
+
+  it('cancelled after the count is asked about: never taken back, or written by mistake', () => {
+    const source = { kind: 'manual' as const, id: 'sr-a' }
+    const cancel = { ...move('rev-sr-a-L1', 'تسوية', 2, 2000, 'manual'), source }
+    const c = check([{ ...cancel, reverses: 'sr-a-L1' }])
+    expect(c.question).toMatchObject({ kind: 'manual', qty: 2 })
+    expect(c.corrected).toBe(0)
+  })
 })

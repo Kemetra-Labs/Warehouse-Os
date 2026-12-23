@@ -14,7 +14,7 @@ import { entryDeps, readDocument, saveDraftDoc } from './entries'
 
 export type ReceiptDoc = Receipt & { readonly id: string }
 
-type PostingOutbox = Pick<Outbox, 'put' | 'markAcked' | 'markFailed'>
+type PostingOutbox = Pick<Outbox, 'put' | 'putAll' | 'markAcked' | 'markFailed'>
 
 /** Writes (or overwrites) a draft. Rules refuse it once the receipt is posted. */
 export function saveDraft(id: string, draft: ReceiptDraft): Promise<void> {

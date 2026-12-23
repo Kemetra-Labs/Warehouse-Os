@@ -14,7 +14,7 @@ import { entryDeps, readDocument, saveDraftDoc } from './entries'
 
 export type IssueBatchDoc = IssueBatch & { readonly id: string }
 
-type PostingOutbox = Pick<Outbox, 'put' | 'markAcked' | 'markFailed'>
+type PostingOutbox = Pick<Outbox, 'put' | 'putAll' | 'markAcked' | 'markFailed'>
 
 /** A new, empty draft numbered after every batch the app knows (R10), dated today in Cairo. */
 export function startIssueDraft(known: readonly { readonly number: number }[]): IssueDraft {

@@ -32,7 +32,7 @@ import { PaperButton, ReturnPaper } from './PermitPaper'
 const HOME = '/company-return'
 const OTHER = '__other'
 const PRESETS = ['تالف', 'قربت صلاحيته', 'منتهي الصلاحية', 'جه غلط'] as const
-const SAVE_FAILED = 'المرتجع ما اتسجّلش كله. دوس تاني عشان يكمّل: اللي اتسجّل مش هيتكرر.'
+const SAVE_FAILED = 'المرتجع ما اتسجّلش. دوس تاني.'
 const CANCEL_NOUN = { word: 'إذن المرتجع', cancelled: 'اتلغى' }
 
 const pieces = (n: number): string => `${n} قطعة`
@@ -174,8 +174,6 @@ export function NewReturnView(props: NewReturnViewProps) {
   const [picking, setPicking] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  // After a save that broke midway, only the very same permit can be sent again.
-  const [halfway, setHalfway] = useState<ReturnInput | null>(null)
   const sent = useRef(false)
   const nextKey = useRef(0)
   const byCode = useMemo(() => new Map(items.map((i) => [i.code, i])), [items])
@@ -183,7 +181,7 @@ export function NewReturnView(props: NewReturnViewProps) {
   const batches = (code: string): readonly BatchBalance[] =>
     batchBalances(movements, code).filter((b) => b.batchNo !== null && b.balance > 0)
 
-  const permit: ReturnInput = halfway ?? {
+  const permit: ReturnInput = {
     id,
     number,
     supplier: company === OTHER ? other : company,
@@ -197,7 +195,7 @@ export function NewReturnView(props: NewReturnViewProps) {
       priceMinor: byCode.get(l.itemCode)?.priceMinor ?? 0,
     })),
   }
-  const problems = halfway ? [] : returnProblems(permit, { today, movements })
+  const problems = returnProblems(permit, { today, movements })
   const started = lines.length > 0
   const value = permit.lines.reduce((n, l) => n + lineTotalMinor(l.qty, l.priceMinor), 0)
 
@@ -220,10 +218,7 @@ export function NewReturnView(props: NewReturnViewProps) {
         if (result.ok) return onSaved(permit.id)
         setError(result.problems.join(' '))
       })
-      .catch(() => {
-        setHalfway(permit)
-        setError(SAVE_FAILED)
-      })
+      .catch(() => setError(SAVE_FAILED))
       .finally(() => {
         sent.current = false
         setBusy(false)
@@ -238,7 +233,7 @@ export function NewReturnView(props: NewReturnViewProps) {
       <h1 id="return-title" className={styles.title}>
         إذن مرتجع رقم {permit.number}
       </h1>
-      <fieldset className={styles.fields} disabled={halfway !== null || busy}>
+      <fieldset className={styles.fields} disabled={busy}>
         <label className={styles.field}>
           <span>الشركة</span>
           <select value={company} onChange={(e) => setCompany(e.target.value)}>

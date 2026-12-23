@@ -153,3 +153,17 @@ describe('batch numbers', () => {
     expect(run('LOT–7A', [{ ...came, batchNo: 'LOT-7A' }])).toHaveLength(1)
   })
 })
+
+describe('traceBatch and returns to a company', () => {
+  it('takes off a return that names the batch, even one dated before its receipt', () => {
+    const back = mov({
+      id: 'sr-a-L1',
+      type: 'تسوية',
+      qty: -4,
+      batchNo: 'lot 7a',
+      businessDate: '2026-10-09',
+      source: { kind: 'manual', id: 'sr-a' },
+    })
+    expect(run('LOT7A', [...movements, back], 9)[0]).toMatchObject({ sentBack: 4, atMost: 6 })
+  })
+})

@@ -44,7 +44,7 @@ import {
   type ReceiptIssue,
 } from '../domain/receipt'
 import { MAX_COUNT_LINES, type Receipt } from '../domain/types'
-import { queueEntry, type PostDeps, type PostOutcome } from './post'
+import { queueEntries, queueEntry, type PostDeps, type PostOutcome } from './post'
 
 export interface Author {
   readonly uid: string
@@ -234,25 +234,20 @@ export type ReturnAttempt =
   | { readonly ok: false; readonly problems: readonly string[] }
   | { readonly ok: true; readonly committed: Promise<PostOutcome> }
 
-/** One manual entry per line, queued in order. The ids are fixed, so a second try only fills gaps. */
+/** One manual entry per line, all held on the device before any is sent. The ids are fixed. */
 async function queueLines(
   lines: readonly PlannedReturn[],
   labelOf: string,
   deps: PostDeps,
 ): Promise<ReturnAttempt> {
-  const sent: Promise<PostOutcome>[] = []
-  for (const { id, movement } of lines) {
-    const label = `${labelOf} · ${movement.itemCode}`
-    const { committed } = await queueEntry(
-      { id, entry: manualEntry(id, movement), label, gtinLinks: [] },
-      deps,
-    )
-    sent.push(committed)
-  }
-  return {
-    ok: true,
-    committed: Promise.all(sent).then((all) => all.find((o) => o !== 'acked') ?? 'acked'),
-  }
+  const payloads = lines.map(({ id, movement }) => ({
+    id,
+    entry: manualEntry(id, movement),
+    label: `${labelOf} · ${movement.itemCode}`,
+    gtinLinks: [],
+  }))
+  const { committed } = await queueEntries(payloads, deps)
+  return { ok: true, committed }
 }
 
 /** A permit of goods going back to a company. */

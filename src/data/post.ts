@@ -32,7 +32,7 @@ export interface EntryPayload {
 export type EntryCheck = (payload: EntryPayload) => Promise<boolean>
 
 export interface PostDeps {
-  readonly outbox: Pick<Outbox, 'put' | 'markAcked' | 'markFailed'>
+  readonly outbox: Pick<Outbox, 'put' | 'putAll' | 'markAcked' | 'markFailed'>
   /** Sends the entry. Resolves when the server acknowledges it. */
   readonly commit: (payload: EntryPayload) => Promise<void>
   readonly check: EntryCheck
@@ -111,6 +111,23 @@ export interface Queued {
 export async function queueEntry(payload: EntryPayload, deps: PostDeps): Promise<Queued> {
   await deps.outbox.put({ id: payload.id, kind: ENTRY_KIND, payload })
   return { committed: send(payload, deps) }
+}
+
+/**
+ * Several entries that make one document: all are held before the first is sent, so the app
+ * closing or a failed write never leaves a part of it.
+ */
+export async function queueEntries(
+  payloads: readonly EntryPayload[],
+  deps: PostDeps,
+): Promise<Queued> {
+  await deps.outbox.putAll(
+    payloads.map((payload) => ({ id: payload.id, kind: ENTRY_KIND, payload })),
+  )
+  const sent = payloads.map((payload) => send(payload, deps))
+  return {
+    committed: Promise.all(sent).then((all) => all.find((o) => o !== 'acked') ?? 'acked'),
+  }
 }
 
 /** `pending`: the server could not be asked yet (offline); ask again later. */

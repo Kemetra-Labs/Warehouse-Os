@@ -159,7 +159,9 @@ export function traceBatch(input: TraceInput): BatchTrace[] {
       ]
     })
     const later = own.filter((m) => m.businessDate >= since)
-    const back = returnedToCompany(later)
+    const back = returnedToCompany(own)
+    // One that names the batch counts whatever its day: a return can be dated before the receipt
+    // was written down.
     const named = back.filter((m) => batchKey(m.batchNo ?? '') === key)
     return [
       {
@@ -195,7 +197,9 @@ export function traceBatch(input: TraceInput): BatchTrace[] {
           ),
         ),
         sentBack: total(named),
-        sentBackUnnamed: total(back.filter((m) => batchKey(m.batchNo ?? '') === '')),
+        sentBackUnnamed: total(
+          back.filter((m) => m.businessDate >= since && batchKey(m.batchNo ?? '') === ''),
+        ),
         issues: issues.sort((a, b) => b.day.localeCompare(a.day) || b.number - a.number),
       },
     ]

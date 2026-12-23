@@ -96,11 +96,14 @@ function checkLine(
   const real = since.filter(
     (m) => !undone.has(m.id) && (m.reverses === null || !ids.has(m.reverses)),
   )
+  // A return to a company is goods leaving the shelf, though it is written as a تسوية. Its cancel
+  // may be either (never taken by the company, or written by mistake), so it is asked about.
+  const returnCancel = (m: CountMovement): boolean => m.reverses !== null && isSupplierReturn(m)
   const isBook = (m: CountMovement): boolean =>
-    m.reverses !== null || (m.type === MOVEMENT_TYPES.ADJUST && m.source.kind === 'count')
-  // A return to a company is goods leaving the shelf, though it is written as a تسوية.
+    (m.reverses !== null && !returnCancel(m)) ||
+    (m.type === MOVEMENT_TYPES.ADJUST && m.source.kind === 'count')
   const isSettlement = (m: CountMovement): boolean =>
-    m.type === MOVEMENT_TYPES.ADJUST && !isSupplierReturn(m)
+    m.type === MOVEMENT_TYPES.ADJUST && (!isSupplierReturn(m) || returnCancel(m))
   const byHand = real.filter((m) => !isBook(m) && isSettlement(m))
   const goods = real.some((m) => !isBook(m) && !isSettlement(m))
   // Each has its own answer: one may put the book right and the next be goods that were damaged.

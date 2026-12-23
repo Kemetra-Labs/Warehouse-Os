@@ -25,6 +25,18 @@ describe('outbox', () => {
     })
   })
 
+  it('holds several entries at once, or none of them', async () => {
+    const second = { ...entry, id: 'issue-15' }
+    const broken = { ...entry, id: 'issue-16', payload: { run: () => 1 } }
+    await expect(outbox.putAll([second, broken])).rejects.toThrow()
+    expect(await outbox.list()).toEqual([])
+    await outbox.putAll([entry, second])
+    expect((await outbox.list()).map((r) => [r.id, r.status])).toEqual([
+      ['issue-14', 'pending'],
+      ['issue-15', 'pending'],
+    ])
+  })
+
   it('deletes the entry on ack', async () => {
     await outbox.put(entry)
     await outbox.markAcked('issue-14')
