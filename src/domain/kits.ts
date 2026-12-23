@@ -6,12 +6,12 @@ import { z } from 'zod'
 import type { IssueDraft } from './issue'
 import { addRequested, removeRequested, setRequestedQty } from './issueEdit'
 import type { StockView } from './issueStock'
-import { nameKey } from './search'
+import { normalizeDigits } from './search'
 import type { Item } from './types'
 
 export const MAX_KIT_NAME = 60
 export const MAX_KIT_LINES = 50
-export const MAX_KIT_QTY = 999
+export const MAX_KIT_QTY = 99_999
 
 export const kitSchema = z.object({
   id: z.string().min(1),
@@ -28,6 +28,17 @@ export const kitSchema = z.object({
 })
 export type Kit = z.infer<typeof kitSchema>
 
+/**
+ * Two names that are the same name. Not the search's key: that drops dots, and here "4.5" and "45"
+ * are two sizes.
+ */
+const sameName = (name: string): string =>
+  normalizeDigits(name).trim().replace(/\s+/g, ' ').toLowerCase()
+
+/** The kit that saving under this name would replace. */
+export const kitNamed = (name: string, kits: readonly Kit[]): Kit | undefined =>
+  kits.find((k) => sameName(k.name) === sameName(name))
+
 /** What the batch asks for, as a kit under this name; the one of the same name is replaced. */
 export function kitFrom(
   draft: Pick<IssueDraft, 'requested'>,
@@ -38,7 +49,7 @@ export function kitFrom(
   const trimmed = name.trim().slice(0, MAX_KIT_NAME)
   if (trimmed === '' || draft.requested.length === 0) return null
   if (draft.requested.length > MAX_KIT_LINES) return null
-  const same = kits.find((k) => nameKey(k.name) === nameKey(trimmed))
+  const same = kitNamed(trimmed, kits)
   return {
     id: same?.id ?? newId(),
     name: trimmed,

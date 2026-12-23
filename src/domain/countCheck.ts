@@ -23,7 +23,13 @@ export type CountMovement = Pick<
 
 export type CountQuestion =
   /** A تسوية by hand came after the counting: `qty` is what it did to the balance. */
-  | { readonly kind: 'manual'; readonly key: string; readonly qty: number }
+  | {
+      readonly kind: 'manual'
+      readonly key: string
+      readonly qty: number
+      /** It is the cancel of a return to a company, and is asked about in those words. */
+      readonly returnCancel: boolean
+    }
   /** What the difference is now cannot be told: the item is counted again. */
   | { readonly kind: 'unclear' }
 
@@ -120,7 +126,9 @@ function checkLine(
     line: { ...line, bookQty: line.bookQty + corrected },
     corrected,
     moved: goods || answered('stock').length > 0,
-    question: open ? { kind: 'manual', key: open.id, qty: effect(open) } : null,
+    question: open
+      ? { kind: 'manual', key: open.id, qty: effect(open), returnCancel: returnCancel(open) }
+      : null,
   }
 }
 

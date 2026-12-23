@@ -36,17 +36,22 @@ describe('kitFrom', () => {
   })
 
   it('takes the place of the kit of the same name', () => {
-    const made = kitFrom(draft, 'طقم فخذ', [kit([], { id: 'old' })], () => 'new')
+    const made = kitFrom(draft, ' طقم   فخذ', [kit([], { id: 'old' })], () => 'new')
     expect(made?.id).toBe('old')
+  })
+
+  it('keeps sizes apart: 4.5 is not 45', () => {
+    const made = kitFrom(draft, 'طقم 4.5', [kit([], { id: 'old', name: 'طقم 45' })], () => 'new')
+    expect(made?.id).toBe('new')
   })
 
   it('makes nothing without a name or items, and never a quantity the rules refuse', () => {
     expect(kitFrom(draft, '   ', [], () => 'x')).toBeNull()
     expect(kitFrom(empty(), 'فاضي', [], () => 'x')).toBeNull()
-    const big = addRequested(empty(), A, 5_000, stock)
+    const big = addRequested(empty(), A, 500_000, stock)
     const made = kitFrom(big, 'كبير', [], () => 'x')
     expect(kitSchema.safeParse(made).success).toBe(true)
-    expect(made?.lines[0]?.qty).toBe(999)
+    expect(made?.lines[0]?.qty).toBe(99_999)
   })
 })
 

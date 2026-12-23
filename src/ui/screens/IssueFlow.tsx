@@ -57,7 +57,7 @@ function IssueEditor({ id, initial, sealed, isNew }: EditorProps) {
   const { state } = useAuth()
   const { items, outbox, issueBatches, issueBatchesLoaded, movements } = useData()
   const ledger = useLedger()
-  const { kits, denied } = useKits()
+  const { kits, loaded: kitsLoaded, denied } = useKits()
   const stock = useMemo(() => cachedStock(ledger), [ledger])
   const [draft, setDraft] = useState(initial)
   const autosave = useDraftAutosave(id, isNew, ISSUE_AUTOSAVE)
@@ -124,6 +124,7 @@ function IssueEditor({ id, initial, sealed, isNew }: EditorProps) {
       movements={movements}
       kits={{
         kits,
+        loaded: kitsLoaded,
         denied,
         // Offline the write waits; a refusal shows in the sync pill.
         onSave: (kit) => void saveKit(kit).catch(() => undefined),

@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { countOf } from '../../domain/arabicCount'
-import { kitFrom, MAX_KIT_LINES, MAX_KIT_NAME, type Kit } from '../../domain/kits'
+import { kitFrom, kitNamed, MAX_KIT_LINES, MAX_KIT_NAME, type Kit } from '../../domain/kits'
 import type { IssueDraft } from '../../domain/issue'
 import { itemLabel, ltr } from '../../domain/itemLabel'
 import type { Item } from '../../domain/types'
@@ -10,6 +10,8 @@ import styles from './KitsSheet.module.css'
 
 export interface KitsControl {
   readonly kits: readonly Kit[]
+  /** False until the first answer: an empty list is not yet "no kits". */
+  readonly loaded: boolean
   /** The server's rules are older than kits: none can be kept yet. */
   readonly denied: boolean
   readonly onSave: (kit: Kit) => void
@@ -39,10 +41,11 @@ function KitsForm({ control, draft, items, onAdd }: FormProps) {
 
   const save = (e: FormEvent<HTMLFormElement>): void => {
     e.preventDefault()
+    const old = kitNamed(name, control.kits)
     const kit = kitFrom(draft, name, control.kits, () => crypto.randomUUID())
     if (!kit) return
     control.onSave(kit)
-    setSaved(kit.name)
+    setSaved(old ? `اتبدّل طقم «${old.name}» بأصناف الدفعة دي.` : `اتحفظ «${kit.name}».`)
     setName('')
   }
 
@@ -51,6 +54,7 @@ function KitsForm({ control, draft, items, onAdd }: FormProps) {
       <p className={styles.note}>الأطقم محتاجة نشر النسخة الجديدة من البرنامج على السيرفر الأول.</p>
     )
   }
+  if (!control.loaded) return <p className={styles.note}>بنجيب الأطقم...</p>
   return (
     <div className={styles.box}>
       {control.kits.length === 0 ? (
@@ -104,7 +108,7 @@ function KitsForm({ control, draft, items, onAdd }: FormProps) {
           )}
           {saved ? (
             <p className={styles.note} role="status">
-              اتحفظ «{saved}».
+              {saved}
             </p>
           ) : null}
         </form>

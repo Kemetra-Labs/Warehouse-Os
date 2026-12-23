@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { MovementRow } from '../../domain/entry'
 import { formatDay } from '../../domain/fieldInput'
 import type { BatchProblem, BatchTotals, IssueDraft } from '../../domain/issue'
@@ -180,6 +180,8 @@ export interface IssueReviewProps extends IssueRecordProps {
   readonly onBack: () => void
   /** Settles when the post has been queued or refused. */
   readonly onPost: () => Promise<void>
+  /** Said at the top: something of the batch the person should not post without having seen. */
+  readonly note?: ReactNode
 }
 
 /**
@@ -219,6 +221,7 @@ export function IssueReview(props: IssueReviewProps) {
       <h2 ref={heading} tabIndex={-1} className={styles.heading}>
         مراجعة الدفعة
       </h2>
+      {props.note}
       <IssueRecord {...props} />
 
       {problems.length > 0 ? (

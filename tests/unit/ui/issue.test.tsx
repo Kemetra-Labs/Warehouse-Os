@@ -845,6 +845,7 @@ describe('Issue: ready kits', () => {
   }
   const control = (over: Partial<KitsControl> = {}): KitsControl => ({
     kits: [thigh],
+    loaded: true,
     denied: false,
     onSave: vi.fn<KitsControl['onSave']>(),
     onDelete: vi.fn<KitsControl['onDelete']>(),
@@ -873,6 +874,37 @@ describe('Issue: ready kits', () => {
     expect(host.textContent).toContain('مبقتش موجودة')
     click(buttonByText(host.querySelector('[data-testid="undo"]')!, 'تراجع'))
     expect(asked()).toEqual([['NAL-01', 6]])
+  })
+
+  it('keeps saying what was left out, on the review too, until it is dismissed', async () => {
+    await open(control())
+    click(sheetButton('طقم فخذ'))
+    await flush()
+    const note = () => host.querySelector('[data-testid="kit-left-out"]')
+    await act(async () => vi.advanceTimersByTime(10_000))
+    expect(host.querySelector('[data-testid="undo"]')).toBeNull()
+    expect(note()?.textContent).toContain('GONE')
+    click(reviewButton())
+    await flush()
+    expect(note()?.textContent).toContain('GONE')
+    click(buttonByText(note()!, 'تمام'))
+    expect(note()).toBeNull()
+  })
+
+  it('stops offering to take the kit back once something else was changed', async () => {
+    await open(control())
+    click(sheetButton('طقم فخذ'))
+    await flush()
+    expect(host.querySelector('[data-testid="undo"]')).not.toBeNull()
+    type(qtyOf('مسمار قشري'), '9')
+    await flush()
+    expect(host.querySelector('[data-testid="undo"]')).toBeNull()
+  })
+
+  it('does not say there are no kits before the first answer', async () => {
+    await open(control({ kits: [], loaded: false }))
+    expect(dialog()!.textContent).toContain('بنجيب الأطقم')
+    expect(dialog()!.textContent).not.toContain('مفيش أطقم')
   })
 
   it('keeps the items of the batch as a kit', async () => {

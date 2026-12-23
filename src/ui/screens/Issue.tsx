@@ -136,9 +136,17 @@ interface Removed {
 interface Added {
   readonly kit: Kit
   readonly before: IssueDraft
-  readonly missing: readonly string[]
+  /** The items as the kit left them: "تراجع" is offered only while nothing else has changed. */
+  readonly after: string
   readonly key: number
 }
+
+interface LeftOut {
+  readonly kit: string
+  readonly codes: readonly string[]
+}
+
+const itemsOf = (draft: IssueDraft): string => JSON.stringify([draft.requested, draft.issued])
 
 interface SealedViewProps {
   readonly props: IssueProps
@@ -229,6 +237,8 @@ export function Issue(props: IssueProps) {
   const [removed, setRemoved] = useState<Removed | null>(null)
   /** The kit added last and the batch before it, with "تراجع" for a few seconds. */
   const [added, setAdded] = useState<Added | null>(null)
+  /** Items of a kit that could not be added: said until the person has seen it. */
+  const [leftOut, setLeftOut] = useState<LeftOut | null>(null)
   // Set once this screen cancels the batch: the editor keeps its own copy from a one-time load.
   const [cancelledNow, setCancelledNow] = useState<string | null>(null)
 
@@ -349,9 +359,20 @@ export function Issue(props: IssueProps) {
   const takeKit = (kit: Kit): void => {
     const { draft: next, missing } = addKit(draft, kit, items, stock)
     setRemoved(null)
-    setAdded((last) => ({ kit, before: draft, missing, key: (last?.key ?? 0) + 1 }))
+    setLeftOut(missing.length > 0 ? { kit: kit.name, codes: missing } : null)
+    if (next === draft) return setAdded(null)
+    setAdded((last) => ({ kit, before: draft, after: itemsOf(next), key: (last?.key ?? 0) + 1 }))
     edit(next)
   }
+
+  const leftOutNote = leftOut ? (
+    <div className={styles.warning} role="status" data-testid="kit-left-out">
+      <p>
+        من طقم «{leftOut.kit}» أصناف مبقتش موجودة وما اتضافتش: {leftOut.codes.map(ltr).join('، ')}
+      </p>
+      <Button onClick={() => setLeftOut(null)}>تمام</Button>
+    </div>
+  ) : null
 
   const post = async (): Promise<void> => {
     const batch = draft
@@ -433,12 +454,13 @@ export function Issue(props: IssueProps) {
           onClose={() => setRemoved(null)}
         />
       ) : null}
-      {added ? (
+      {added && added.after === itemsOf(draft) ? (
         <UndoBar
           key={`kit-${added.key}`}
           text={`اتضاف «${added.kit.name}»`}
           onUndo={() => {
             setAdded(null)
+            setLeftOut(null)
             edit(removeKit(draft, added.before, added.kit, stock))
           }}
           onClose={() => setAdded(null)}
@@ -522,6 +544,7 @@ export function Issue(props: IssueProps) {
             posting={phase.kind === 'posting'}
             onBack={() => setView('items')}
             onPost={post}
+            note={leftOutNote}
           />
         ) : (
           <>
@@ -550,11 +573,7 @@ export function Issue(props: IssueProps) {
                 {requested}
               </div>
             )}
-            {added && added.missing.length > 0 ? (
-              <p className={styles.warning} role="status">
-                أصناف في الطقم مبقتش موجودة وما اتضافتش: {added.missing.map(ltr).join('، ')}
-              </p>
-            ) : null}
+            {leftOutNote}
             {props.kits ? (
               <KitsButton control={props.kits} draft={draft} items={items} onAdd={takeKit} />
             ) : null}
