@@ -57,14 +57,17 @@ export const MAX_RETURN_LINES = 50
 
 /** More than the store holds of an item, or than ever came of a batch. */
 export function shortfalls(
-  input: Pick<ReturnInput, 'id' | 'lines'>,
+  input: {
+    readonly id: string
+    readonly lines: readonly Omit<ReturnPick, 'priceMinor'>[]
+  },
   movements: readonly MovementRow[],
 ): string[] {
   // Sent again after half of it was written: those lines are part of what is asked, not gone.
   const others = movements.filter((m) => m.source.id !== input.id)
   const balances = itemBalances(others)
   const items = new Map<string, number>()
-  const batches = new Map<string, ReturnPick>()
+  const batches = new Map<string, Omit<ReturnPick, 'priceMinor'>>()
   for (const l of input.lines) {
     items.set(l.itemCode, (items.get(l.itemCode) ?? 0) + l.qty)
     if (l.batchNo === null) continue

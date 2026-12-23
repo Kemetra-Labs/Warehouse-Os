@@ -8,7 +8,7 @@
  */
 import type { MovementRow } from './entry'
 import { isRealDay, toMillis } from './dates'
-import { buildReversal, itemBalances } from './ledger'
+import { buildReversal } from './ledger'
 import { lineTotalMinor } from './money'
 import { shortfalls as batchShortfalls } from './supplierReturn'
 import { MOVEMENT_TYPES, type MovementSource, type NewMovement } from './types'
@@ -255,18 +255,6 @@ const totals = (
   return out
 }
 
-/** Items of which the store does not hold as many as would leave it. */
-function shortfalls(
-  lines: readonly { readonly itemCode: string; readonly qty: number }[],
-  movements: readonly MovementRow[],
-): string[] {
-  const balances = itemBalances(movements)
-  return [...totals(lines)].flatMap(([code, qty]) => {
-    const held = Math.max(0, balances.get(code) ?? 0)
-    return qty > held ? [`الصنف ${code}: الرصيد ${held} بس، ومكتوب ${qty}.`] : []
-  })
-}
-
 function common(day: string, lines: readonly { readonly qty: number }[], today: string): string[] {
   const out: string[] = []
   if (lines.length === 0) out.push('ضيف صنف واحد على الأقل.')
@@ -306,8 +294,16 @@ export function paybackProblems(loan: Loan, input: PaybackInput, check: LoanChec
   }
   if (loan.side === 'borrowed') {
     out.push(
-      ...shortfalls(
-        input.lines,
+      // No movement has an empty source id: the lines already written are left out by their own ids.
+      ...batchShortfalls(
+        {
+          id: '',
+          lines: input.lines.map((l) => ({
+            ...l,
+            batchNo: l.batchNo ?? null,
+            expiry: l.expiry ?? null,
+          })),
+        },
         check.movements.filter((m) => !m.id.startsWith(own)),
       ),
     )
@@ -420,7 +416,7 @@ export function loanCancelProblems(
   }
   const adds = (loan.side === 'borrowed') === isLoanItself
   const standing = permit.lines.filter((l) => !l.cancelled)
-  if (adds) out.push(...shortfalls(standing, input.movements))
+  if (adds) out.push(...batchShortfalls({ id: '', lines: standing }, input.movements))
   return out
 }
 

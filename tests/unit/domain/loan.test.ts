@@ -235,3 +235,27 @@ describe('a note that looks like a payback', () => {
     }
   })
 })
+
+describe('a batch already gone', () => {
+  const lines = [
+    { itemCode: 'SCR-01', qty: 4, batchNo: 'B-9', expiry: '2027-05', priceMinor: 1_000 },
+  ]
+  const taken = written(planLoan(loan('borrowed', { lines }), who))
+  const other = mov({ itemCode: 'SCR-01', qty: -4, batchNo: 'B-9', expiry: '2027-05' })
+  const movements = [...stock, ...taken, other]
+  const open = loans(movements)[0]!
+  const refusal = 'الصنف SCR-01: التشغيلة B-9 ما فيهاش غير 0، ومكتوب 4.'
+
+  it('stops a cancel that would leave the batch below nothing', () => {
+    const input = { reason: 'غلط', movements }
+    expect(loanCancelProblems(open, open, input)).toEqual([refusal])
+  })
+
+  it('stops a payback out of that batch', () => {
+    const paid = back(4, {
+      lines: [{ itemCode: 'SCR-01', qty: 4, batchNo: 'B-9', expiry: '2027-05' }],
+    })
+    expect(paybackProblems(open, paid, check(movements))).toEqual([refusal])
+    expect(paybackProblems(open, back(4), check(movements))).toEqual([])
+  })
+})

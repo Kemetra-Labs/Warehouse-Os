@@ -151,8 +151,8 @@ than the store holds are refused on screen.
 printed permit. As a return to a company, each line is a manual تسوية tied to the others by
 `source.id`, so no rules change. What is paid back is written under the same loan, on its own permit,
 at the loan's price; what is still owed is derived from the journal. A loan with something paid back
-is cancelled only after that is. A payback names no batch, so batch trace and expiry alerts count as
-still lent only what surely is.
+is cancelled only after that is. A payback may name the batch that came back or no batch at all, so
+batch trace and expiry alerts count as still lent only what surely is.
 
 ## Ready kits
 
