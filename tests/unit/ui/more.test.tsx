@@ -64,6 +64,7 @@ describe('More', () => {
           ['/reports/reorder', 'كشف الطلبات'],
           ['/count', 'الجرد'],
           ['/company-return', 'مرتجع للشركة'],
+          ['/loans', 'السلف مع المستشفيات'],
         ],
       ],
       [

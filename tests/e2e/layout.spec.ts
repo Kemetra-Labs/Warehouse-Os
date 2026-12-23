@@ -368,6 +368,26 @@ test.describe('no horizontal overflow at 412 px', () => {
     await page.getByRole('list', { name: 'الشركات' }).getByRole('link').first().click()
     await expect(page.getByRole('list', { name: 'مرتجع للشركة' })).toBeVisible()
     await expectNoOverflow(page, 'a company with a return')
+
+    // One piece is lent to a hospital, comes back, and the permit is listed as done.
+    await visit(page, '/loans', 'loans')
+    await visit(page, '/loans/new?side=lent', 'a new loan')
+    await page.getByLabel('المستشفى').fill('مستشفى باسم طويل جدا للتأكد من عرض الشاشة')
+    await page.getByRole('button', { name: 'ضيف صنف' }).click()
+    await page
+      .getByRole('dialog')
+      .getByRole('searchbox')
+      .fill(String(PAGE_BASE + 1))
+    await page.getByRole('dialog').getByRole('button').filter({ hasText: NAME_RECEIVE }).click()
+    await page.getByLabel(/^كمية /).fill('1')
+    await expectNoOverflow(page, 'a new loan, filled')
+    await page.getByRole('button', { name: 'سجّل السلفة' }).click()
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('إذن سلفة رقم')
+    await expectNoOverflow(page, 'a loan, open')
+    await page.getByRole('button', { name: 'كله رجع' }).click()
+    await page.getByRole('button', { name: 'سجّل الرجوع' }).click()
+    await expect(page.getByRole('status').filter({ hasText: 'خلص' })).toBeVisible()
+    await expectNoOverflow(page, 'a loan paid back')
   })
 
   test('the sealed receipt page with long item names; the bottom bar still takes clicks', async ({

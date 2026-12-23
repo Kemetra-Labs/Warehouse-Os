@@ -15,6 +15,18 @@ import {
   type StoredMovement,
 } from '../domain/cancel'
 import { countedLines, scopeLabel, type CountDraft } from '../domain/count'
+import {
+  loanCancelProblems,
+  loanProblems,
+  paybackProblems,
+  planLoan,
+  planLoanCancel,
+  planPayback,
+  type Loan,
+  type LoanInput,
+  type LoanPermit,
+  type PaybackInput,
+} from '../domain/loan'
 import { planReturn, type ReturnableLine } from '../domain/returns'
 import {
   planReturnCancel,
@@ -272,4 +284,43 @@ export async function postSupplierReturnCancelEntry(
   if (input.reason.trim() === '') return { ok: false, problems: ['اكتب السبب.'] }
   const lines = planReturnCancel(input.permit, input.movements, input)
   return queueLines(lines, `إلغاء مرتجع للشركة إذن ${input.permit.number}`, deps)
+}
+
+/** A new loan, either way. */
+export async function postLoanEntry(
+  input: Author & { readonly loan: LoanInput; readonly movements: readonly MovementRow[] },
+  deps: PostDeps,
+): Promise<ReturnAttempt> {
+  const problems = loanProblems(input.loan, input)
+  if (problems.length > 0) return { ok: false, problems }
+  return queueLines(planLoan(input.loan, input), `سلف إذن ${input.loan.number}`, deps)
+}
+
+export async function postPaybackEntry(
+  input: Author & {
+    readonly loan: Loan
+    readonly payback: PaybackInput
+    readonly movements: readonly MovementRow[]
+  },
+  deps: PostDeps,
+): Promise<ReturnAttempt> {
+  const problems = paybackProblems(input.loan, input.payback, input)
+  if (problems.length > 0) return { ok: false, problems }
+  const lines = planPayback(input.loan, input.payback, input)
+  return queueLines(lines, `رد سلف إذن ${input.payback.number}`, deps)
+}
+
+export async function postLoanCancelEntry(
+  input: Author & {
+    readonly loan: Loan
+    readonly permit: LoanPermit
+    readonly reason: string
+    readonly movements: readonly MovementRow[]
+  },
+  deps: PostDeps,
+): Promise<ReturnAttempt> {
+  const problems = loanCancelProblems(input.loan, input.permit, input)
+  if (problems.length > 0) return { ok: false, problems }
+  const lines = planLoanCancel(input.permit, input)
+  return queueLines(lines, `إلغاء سلف إذن ${input.permit.number}`, deps)
 }

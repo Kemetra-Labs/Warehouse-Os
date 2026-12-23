@@ -7,6 +7,7 @@ import { postedTotals } from '../../domain/issue'
 import { itemLabel, ltr } from '../../domain/itemLabel'
 import { formatMoney } from '../../domain/money'
 import { lineValueMinor, receiptTotalMinor } from '../../domain/receipt'
+import type { Loan, LoanPermit } from '../../domain/loan'
 import type { SupplierReturn } from '../../domain/supplierReturn'
 import type { IssueBatch, Item, Receipt } from '../../domain/types'
 import {
@@ -258,6 +259,79 @@ export function ReturnPaper({
       ]}
       columns={RETURN_COLUMNS}
       signatures={RECEIPT_SIGNATURES}
+    >
+      <tbody>
+        {lines.map((line, i) => {
+          const item = byCode.get(line.itemCode)
+          return (
+            <tr key={line.id}>
+              <td>{i + 1}</td>
+              <td>{item?.page}</td>
+              <td>
+                <Bdi>{line.itemCode}</Bdi>
+              </td>
+              <td className={styles.text}>{item ? itemLabel(item) : ''}</td>
+              <td>
+                <Bdi>{line.batchNo}</Bdi>
+              </td>
+              <td>
+                <Bdi>{formatExpiry(line.expiry)}</Bdi>
+              </td>
+              <td>{line.qty}</td>
+              <td>{formatMoney(line.priceMinor)}</td>
+              <td>{formatMoney(line.qty * line.priceMinor)}</td>
+            </tr>
+          )
+        })}
+      </tbody>
+      <tbody className={styles.totals}>
+        <tr>
+          <th colSpan={6} scope="row">
+            الإجمالي
+          </th>
+          <td>{lines.reduce((n, l) => n + l.qty, 0)}</td>
+          <td />
+          <td>{formatMoney(lines.reduce((n, l) => n + l.qty * l.priceMinor, 0))}</td>
+        </tr>
+      </tbody>
+    </Paper>
+  )
+}
+
+const LOAN_TITLES = {
+  lent: { loan: 'إذن سلفة', back: 'إذن رجوع سلفة' },
+  borrowed: { loan: 'إذن استلاف', back: 'إذن رد استلاف' },
+} as const
+const LOAN_SIGNATURES = ['أمين المخزن', 'مندوب المستشفى', 'يعتمد']
+
+/** One permit of a loan on paper: the loan itself, or a payment back. */
+export function LoanPaper({
+  loan,
+  permit,
+  items,
+}: {
+  readonly loan: Loan
+  /** `loan` itself, or one of its paybacks. */
+  readonly permit: LoanPermit
+  readonly items: readonly ItemInfo[]
+}) {
+  const byCode = new Map(items.map((i) => [i.code, i]))
+  const lines = permit.cancelled ? permit.lines : permit.lines.filter((l) => !l.cancelled)
+  const itself = permit.number === loan.number
+  return (
+    <Paper
+      wide
+      title={`${LOAN_TITLES[loan.side][itself ? 'loan' : 'back']} رقم ${permit.number}`}
+      cancelled={permit.cancelled}
+      info={[
+        `المستشفى: ${loan.hospital}`,
+        `التاريخ: ${formatDay(permit.day)}`,
+        itself
+          ? `ملاحظة: ${loan.note}`
+          : `عن الإذن رقم ${loan.number} بتاريخ ${formatDay(loan.day)}`,
+      ]}
+      columns={RETURN_COLUMNS}
+      signatures={LOAN_SIGNATURES}
     >
       <tbody>
         {lines.map((line, i) => {

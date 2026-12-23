@@ -103,7 +103,7 @@ export interface NewReturnViewProps {
   readonly onSaved: (id: string) => void
 }
 
-function LineRow(props: {
+export function LineRow(props: {
   readonly line: Draft
   readonly item: Item | undefined
   readonly held: number

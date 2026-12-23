@@ -8,6 +8,7 @@
  */
 import { effect } from './ledger'
 import { searchHay, searchWords } from './search'
+import { isLoan, loanSide } from './loan'
 import { isSupplierReturn } from './supplierReturn'
 import { MOVEMENT_TYPE_LIST, type Movement, type MovementSource } from './types'
 
@@ -153,6 +154,22 @@ function documentOf(
   if (source.kind === 'import') {
     const parts = ['من ملف الإكسيل', m.docNumber, m.reference].filter(nonEmpty)
     return { label: parts.join(' · '), link: itemLink(m.itemCode), cancelled: false, reason: null }
+  }
+  if (isLoan(m)) {
+    const side = loanSide(source.id ?? '') === 'lent' ? 'سلفة' : 'استلاف'
+    const what = m.reverses === null ? m.reason : `إلغاء ${side}`
+    const parts = [
+      what,
+      m.supplier,
+      m.docNumber === null ? null : `إذن ${m.docNumber}`,
+      m.reverses === null ? null : m.reason,
+    ]
+    return {
+      label: parts.filter(nonEmpty).join(' · '),
+      link: `/loans/${source.id}`,
+      cancelled: false,
+      reason: null,
+    }
   }
   if (isSupplierReturn(m)) {
     const what = m.reverses === null ? 'مرتجع للشركة' : 'إلغاء مرتجع للشركة'
