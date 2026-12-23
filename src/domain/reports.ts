@@ -78,7 +78,8 @@ const COLUMN_OF: Readonly<Record<MovementRow['type'], Column>> = {
   [MOVEMENT_TYPES.ADJUST]: 'adjusted',
 }
 
-const isOpening = (m: MovementRow): boolean =>
+/** A balance the workbook started with, not something that happened on its day. */
+export const isOpening = (m: MovementRow): boolean =>
   m.source.kind === 'import' && (m.note ?? '').trim() === OPENING_NOTE
 
 /**

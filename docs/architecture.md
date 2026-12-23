@@ -66,6 +66,11 @@ offline and refused after the app was closed and opened again is not told.
 
 `src/domain/reports.ts`, all derived from the ledger:
 
+- **End-of-day sheet** (`src/domain/daySheet.ts`). One day's movements by the date on the documents,
+  in, out, back, settled and cancelled, with each item's balance when the day ended. A document
+  posted and cancelled on the day is named and counted nowhere. One that reached the
+  server after the day, or on it under another date, is named too, and so is an older one that came
+  later and changed a balance: a sheet already signed can lack them. The time of printing is on it.
 - **Monthly statement.** Opening is every effect before the 1st, plus the workbook's opening rows.
   A cancel takes back the column of its original when both fall in the month; the cancel of an older
   document has its own column. Prices are those of the month's end. Movements posted after the month
