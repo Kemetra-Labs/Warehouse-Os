@@ -20,7 +20,7 @@ import { isUnsent, withHeld } from '../domain/itemEdits'
 import type { Item, Settings } from '../domain/types'
 import { DEFAULT_SETTINGS } from './convert'
 import { waitForWrites } from './firebase'
-import { endClashes, getItemEdits } from './itemEdits'
+import { followServer, getItemEdits } from './itemEdits'
 import type { DataError } from './listener'
 import { createOutbox, type Outbox } from './outbox'
 import { reattachPending } from './post'
@@ -125,7 +125,7 @@ export function DataProvider({ children }: { readonly children: ReactNode }) {
         {
           onData: (rows, meta) => {
             setServerItems(rows)
-            if (!meta.fromCache) endClashes(rows)
+            if (!meta.fromCache) followServer(rows)
             syncStore.reportPending('items', meta.pendingCount)
             if (isAnswer(rows, meta.fromCache)) mark('items', meta.fromCache)
           },

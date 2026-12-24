@@ -181,7 +181,11 @@ export const needsChoice = (h: HeldEdit): boolean =>
 
 /** To be held before it is sent: from then on the server may have it, whether it answers or not. */
 export function markTried(h: HeldEdit): HeldEdit {
-  if (h.kind === 'new') return { ...h, tried: [...h.tried, h.item].slice(-5) }
+  if (h.kind === 'new') {
+    const item = JSON.stringify(h.item)
+    const known = h.tried.some((t) => JSON.stringify(t) === item)
+    return known ? h : { ...h, tried: [...h.tried, h.item] }
+  }
   const fields = entriesOf(h).map(([f, e]): [EditField, FieldEdit] => [
     f,
     e.clash ? e : { ...e, from: union(e.from, [e.to]) },
@@ -225,6 +229,10 @@ function asChange(mine: HeldNew, server: StoredItem): HeldChange {
   return { kind: 'change', at: mine.at, priced, fields, addGtins, removeGtins }
 }
 
+/** Whether the item under its code on the server can be this one, and not another device's. */
+const isSameItem = (held: HeldNew, server: StoredItem): boolean =>
+  [held.item, ...held.tried].some((i) => i.nameAr.trim() === server.nameAr.trim())
+
 /** What to write, given what the server holds right now. */
 export function decide(held: HeldEdit, server: StoredItem | null): Decision {
   if (held.kind === 'new') {
@@ -232,8 +240,7 @@ export function decide(held: HeldEdit, server: StoredItem | null): Decision {
     const none = { write: null, create: false, priced: null, gone: false }
     if (held.taken) return { ...none, left: held }
     if (server === null) return { ...none, write: item, create: true, priced, left: null }
-    const names = [item, ...held.tried].map((i) => i.nameAr.trim())
-    if (names.includes(server.nameAr.trim())) return decide(asChange(held, server), server)
+    if (isSameItem(held, server)) return decide(asChange(held, server), server)
     return { ...none, left: { ...held, taken: true } }
   }
   if (server === null) return { write: null, create: false, priced: null, left: null, gone: true }
@@ -313,10 +320,14 @@ export function resolveField(
   return { ...held, priced, fields: { ...rest, [field]: mine } }
 }
 
-/** Drops the clashes that ended by themselves: the server now holds this device's value. */
-export function withoutEnded(held: HeldEdits, items: readonly Item[]): HeldEdits {
+/**
+ * What is held, seen against the server's items: a clash ends by itself when the server comes to
+ * hold this device's value, and a new item steps aside as soon as its code shows another item, so
+ * that an edit of that one never goes into it.
+ */
+export function followItems(held: HeldEdits, items: readonly Item[]): HeldEdits {
   const byCode = new Map(items.map((i) => [i.code, i]))
-  let ended = false
+  let moved = false
   const out: Record<string, HeldEdit> = {}
   for (const [code, h] of Object.entries(held)) {
     const item = byCode.get(code)
@@ -324,13 +335,16 @@ export function withoutEnded(held: HeldEdits, items: readonly Item[]): HeldEdits
     if (item && h.kind === 'change') {
       const open = entriesOf(h).filter(([f, e]) => !(e.clash && valueOf(item, f) === e.to))
       if (open.length < entriesOf(h).length) {
-        ended = true
+        moved = true
         next = orNothing({ ...h, fields: Object.fromEntries(open) })
       }
     }
-    if (next) out[code] = next
+    if (item && h.kind === 'new' && !h.taken && !isSameItem(h, item)) {
+      moved = true
+      out[takenKey(code)] = { ...h, taken: true }
+    } else if (next) out[code] = next
   }
-  return ended ? out : held
+  return moved ? out : held
 }
 
 /** The catalogue as this device should show it: with what was typed here and is not sent yet. */

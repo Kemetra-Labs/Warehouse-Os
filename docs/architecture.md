@@ -79,7 +79,8 @@ that compares field by field:
 - It holds another one: nothing is written over. The server's value stays in use, and home, the item's
   card and the unsent screen ask which one stays (`ItemClashes`).
 - A price typed offline is stamped with the time it was typed, so a receipt posted after it still has
-  the last word, and never earlier than the receipt whose price it replaced.
+  the last word, and never earlier than the receipt whose price it replaced. Known limit: typed between two offline receipts of one item that
+  arrive after midnight, it wins over the second one too.
 - Barcodes are a set, so both devices' additions and removals go in.
 - A new item never lands on a code that is taken. With the same name it is one item, compared by
   field; with another name it is kept, to be saved under a new code or let go.

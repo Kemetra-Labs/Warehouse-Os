@@ -10,7 +10,7 @@ import {
   needsChoice,
   resolveField,
   withHeld,
-  withoutEnded,
+  followItems,
   type HeldChange,
   type HeldNew,
 } from '../../../src/domain/itemEdits'
@@ -166,9 +166,26 @@ describe('a clash', () => {
 
   it('ends with theirs, or when the server comes to hold mine', () => {
     expect(resolveField(clash, 'priceMinor', 'theirs', 130, 9)).toBeNull()
-    expect(withoutEnded({ 'SCR-01': clash }, [{ ...server, priceMinor: 120 }])).toEqual({})
+    expect(followItems({ 'SCR-01': clash }, [{ ...server, priceMinor: 120 }])).toEqual({})
     const held = { 'SCR-01': clash }
-    expect(withoutEnded(held, [server])).toBe(held)
+    expect(followItems(held, [server])).toBe(held)
+  })
+})
+
+describe('a new item under a code that shows another item', () => {
+  it('steps aside at once, and stays when the item is its own', () => {
+    const other = item('SCR-09', { nameAr: 'شريحة' })
+    const held = { 'SCR-09': made() }
+    expect(followItems(held, [other])).toEqual({ 'taken:SCR-09': { ...made(), taken: true } })
+    expect(followItems(held, [{ ...other, nameAr: made().item.nameAr }])).toBe(held)
+  })
+
+  it('knows what it sent, however often it was tried again', () => {
+    let h: HeldNew = markTried(made()) as HeldNew
+    h = mergeHeld(h, changeOf(h.item, { nameAr: 'اسم أدق' }, 6)) as HeldNew
+    for (let i = 0; i < 9; i += 1) h = markTried(h) as HeldNew
+    expect(h.tried).toHaveLength(2)
+    expect(decide(h, made().item).write).toEqual({ nameAr: 'اسم أدق' })
   })
 })
 

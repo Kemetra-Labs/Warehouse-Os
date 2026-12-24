@@ -7,7 +7,7 @@ import {
   mergeHeld,
   newItem,
   takenKey,
-  withoutEnded,
+  followItems,
   type Decision,
   type HeldChange,
   type HeldEdit,
@@ -250,6 +250,8 @@ export function createItemEditSender(deps: SenderDeps): ItemEditSender {
     }
     if (timer !== null) clearTimeout(timer)
     timer = null
+    // Another tab may have sent what this one was waiting to try again.
+    answerRest()
     if (!online() || unsent().length === 0) return
     running = true
     try {
@@ -323,6 +325,6 @@ export function getItemEdits(): ItemEditStore {
   return deviceStore
 }
 
-/** Ends the clashes that the server's own items settled. */
-export const endClashes = (items: readonly Item[], store = getItemEdits()): void =>
-  store.updateAll((held) => withoutEnded(held, items))
+/** To be called with the server's items whenever they change. */
+export const followServer = (items: readonly Item[], store = getItemEdits()): void =>
+  store.updateAll((held) => followItems(held, items))
