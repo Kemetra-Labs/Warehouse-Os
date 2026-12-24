@@ -1,27 +1,38 @@
 import { useMemo, useState } from 'react'
 import { Link, useLocation, useNavigationType, useSearchParams } from 'react-router'
 import { useData, type DataStatus } from '../../data/DataProvider'
+import { useSettlements } from '../../data/SettlementsProvider'
 import { countOf } from '../../domain/arabicCount'
 import {
   allDocuments,
   filterDocuments,
+  filterRecords,
+  foundNotes,
   type DocumentKind,
   type StoreDocument,
 } from '../../domain/documents'
 import { formatDay } from '../../domain/fieldInput'
+import { ledgerRecords } from '../../domain/ledgerRecords'
+import { loans } from '../../domain/loan'
 import { supplierReturns } from '../../domain/supplierReturn'
 import { Bdi } from '../components/Bdi'
 import { Button } from '../components/Button'
 import styles from './Documents.module.css'
 import { DOCUMENT_ICONS } from './documentIcons'
 import { DocumentsTable } from './DocumentsTable'
+import { FoundNotes } from './FoundNotes'
 import { DocumentTabs, type DocumentSearch } from './DocumentTabs'
 import { useWide } from './movements/useWide'
 import { usePageBar } from '../components/PageBar'
 
 const PAGE = 40
 
-function Row({ doc }: { readonly doc: StoreDocument }) {
+const NUMBERS: Partial<Readonly<Record<StoreDocument['kind'], string>>> = {
+  issue: 'أذون',
+  receipt: 'فاتورة',
+}
+
+function Row({ doc, text }: { readonly doc: StoreDocument; readonly text: string }) {
   return (
     <li>
       <Link to={doc.link} className={styles.row} data-testid="document">
@@ -31,13 +42,16 @@ function Row({ doc }: { readonly doc: StoreDocument }) {
         <span className={styles.text}>
           <b>{doc.title}</b>
           <span className={styles.party}>
-            {doc.party} · {countOf(doc.items, 'item')}
+            {[doc.party, doc.item ?? countOf(doc.items, 'item')]
+              .filter((t) => t !== '')
+              .join(' · ')}
           </span>
           {doc.numbers.length > 0 ? (
             <span className={styles.numbers}>
-              {doc.kind === 'issue' ? 'أذون' : 'فاتورة'} <Bdi>{doc.numbers.join(', ')}</Bdi>
+              {NUMBERS[doc.kind] ?? 'رقم'} <Bdi>{doc.numbers.join(', ')}</Bdi>
             </span>
           ) : null}
+          <FoundNotes notes={foundNotes(doc, text)} />
         </span>
         <span className={styles.end}>
           <Bdi>{formatDay(doc.businessDate)}</Bdi>
@@ -52,16 +66,33 @@ function Row({ doc }: { readonly doc: StoreDocument }) {
 export interface DocumentsViewProps {
   readonly status: DataStatus
   readonly documents: readonly StoreDocument[]
+  /** Lines of the ledger with no document of their own: only a search brings them. */
+  readonly records?: readonly StoreDocument[]
   readonly kind: DocumentKind | null
   readonly text: string
   readonly onText: (text: string) => void
 }
 
-/** Every receipt, issue batch, count and company return, found by what is written on it. */
-export function DocumentsView({ status, documents, kind, text, onText }: DocumentsViewProps) {
+const NO_RECORDS: readonly StoreDocument[] = []
+
+/** Every document of the store, found by what is written on it. */
+export function DocumentsView({
+  status,
+  documents,
+  records = NO_RECORDS,
+  kind,
+  text,
+  onText,
+}: DocumentsViewProps) {
   usePageBar('المستندات')
   const wide = useWide()
-  const shown = useMemo(() => filterDocuments(documents, kind, text), [documents, kind, text])
+  const shown = useMemo(
+    () => [
+      ...filterDocuments(documents, kind, text),
+      ...(kind === null ? filterRecords(records, text) : []),
+    ],
+    [documents, records, kind, text],
+  )
   // How far down "شوف أكتر" went; another search starts again from the top.
   const list = `${kind ?? ''}|${text}`
   const [more, setMore] = useState({ list, count: PAGE })
@@ -70,17 +101,23 @@ export function DocumentsView({ status, documents, kind, text, onText }: Documen
   let body
   if (status === 'loading') {
     body = <p className={styles.empty}>جاري التحميل...</p>
-  } else if (documents.length === 0) {
+  } else if (documents.length === 0 && records.length === 0) {
     body = (
       <p className={styles.empty}>
         لسه مفيش مستندات. أول ما <Link to="/receive">تستلم طلبية</Link> أو{' '}
         <Link to="/issue">تصرف لمندوب</Link> هتلاقيها هنا.
       </p>
     )
+  } else if (documents.length === 0 && text.trim() === '') {
+    body = (
+      <p className={styles.empty}>
+        لسه مفيش مستندات على البرنامج. اكتب رقم أو اسم فوق تدوّر في حركات ملف الإكسيل القديم.
+      </p>
+    )
   } else if (shown.length === 0) {
     body = (
       <p className={styles.empty} data-testid="documents-none">
-        مفيش مستند بالرقم أو الاسم أو التاريخ ده. لو بتدوّر على صنف، شوف{' '}
+        مفيش مستند بالرقم أو الاسم أو الكلمة أو التاريخ ده. لو بتدوّر على صنف، شوف{' '}
         <Link to="/movements">حركات الأصناف</Link>.
       </p>
     )
@@ -88,11 +125,11 @@ export function DocumentsView({ status, documents, kind, text, onText }: Documen
     body = (
       <>
         {wide ? (
-          <DocumentsTable documents={shown.slice(0, count)} />
+          <DocumentsTable documents={shown.slice(0, count)} text={text} />
         ) : (
           <ul className={styles.rows} aria-label="المستندات">
             {shown.slice(0, count).map((d) => (
-              <Row key={d.key} doc={d} />
+              <Row key={d.key} doc={d} text={text} />
             ))}
           </ul>
         )}
@@ -111,7 +148,7 @@ export function DocumentsView({ status, documents, kind, text, onText }: Documen
         <h1 data-page-title id="documents-title" className={styles.title}>
           المستندات
         </h1>
-        {documents.length > 0 ? (
+        {shown.length > 0 || documents.length > 0 ? (
           <p className={styles.count} aria-live="polite">
             <Bdi>{shown.length}</Bdi> مستند
           </p>
@@ -121,11 +158,12 @@ export function DocumentsView({ status, documents, kind, text, onText }: Documen
       <input
         type="search"
         className={styles.search}
-        dir="auto"
+        // Empty, "auto" would put the Arabic hint at the left.
+        dir={text === '' ? 'rtl' : 'auto'}
         autoComplete="off"
         enterKeyHint="search"
         aria-label="دوّر في المستندات"
-        placeholder="رقم، مندوب، شركة، أو شهر 12/2026"
+        placeholder="رقم، اسم، كلمة من ملاحظة، أو 12/2026"
         value={text}
         onChange={(e) => onText(e.target.value)}
       />
@@ -134,7 +172,13 @@ export function DocumentsView({ status, documents, kind, text, onText }: Documen
   )
 }
 
-const KINDS: ReadonlySet<string> = new Set<DocumentKind>(['receipt', 'issue', 'count', 'return'])
+const KINDS: ReadonlySet<string> = new Set<DocumentKind>([
+  'receipt',
+  'issue',
+  'count',
+  'return',
+  'loan',
+])
 
 /**
  * The screen (`/documents`). The kind lives in the address and the search in the history entry, so
@@ -142,15 +186,25 @@ const KINDS: ReadonlySet<string> = new Set<DocumentKind>(['receipt', 'issue', 'c
  * router applies an entry late, and a field drawn from it would drop fast typing.
  */
 export default function Documents() {
-  const { status, receipts, issueBatches, counts, movements } = useData()
+  const { status, items, receipts, issueBatches, counts, movements } = useData()
+  const { settlements } = useSettlements()
   const [params, setParams] = useSearchParams()
   const { key, state } = useLocation()
   const search = state as DocumentSearch | null
   const arrivedBy = useNavigationType()
   const documents = useMemo(
-    () => allDocuments(receipts, issueBatches, counts, supplierReturns(movements)),
-    [receipts, issueBatches, counts, movements],
+    () =>
+      allDocuments(
+        receipts,
+        issueBatches,
+        counts,
+        supplierReturns(movements),
+        loans(movements),
+        settlements,
+      ),
+    [receipts, issueBatches, counts, movements, settlements],
   )
+  const records = useMemo(() => ledgerRecords(movements, items), [movements, items])
   const kind = params.get('kind') ?? ''
   const q = search?.q ?? ''
   const [text, setText] = useState(q)
@@ -165,6 +219,7 @@ export default function Documents() {
     <DocumentsView
       status={status}
       documents={documents}
+      records={records}
       kind={KINDS.has(kind) ? (kind as DocumentKind) : null}
       text={text}
       onText={(typed) => {

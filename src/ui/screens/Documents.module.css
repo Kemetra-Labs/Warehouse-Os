@@ -35,7 +35,7 @@
   scrollbar-width: none;
 }
 
-/* Six kinds are wider than a phone: the last goes to a second line rather than out of sight. */
+/* Seven kinds are wider than a phone: the last go to a second line rather than out of sight. */
 @media screen and (max-width: 899.98px) {
   .tabs {
     flex-wrap: wrap;
@@ -134,6 +134,17 @@
 .numbers {
   color: var(--muted);
   font-size: var(--text-read);
+}
+
+/* The words a search found the paper by. A note can be long: two lines of it are enough. */
+.found {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--bone);
+  font-size: var(--text-read);
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 .end {
@@ -281,8 +292,9 @@
     padding-inline: var(--space-2);
   }
 
+  /* Beside seven kinds the search would be too narrow to read what is typed in it. */
   .screen > .search {
-    padding-inline: var(--space-2);
+    grid-column: 1 / -1;
   }
 }
 

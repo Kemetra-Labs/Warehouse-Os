@@ -133,6 +133,8 @@ export interface Owed {
 export interface Loan extends LoanPermit {
   readonly id: string
   readonly side: LoanSide
+  /** As its first line holds it: nothing until the server stamps it. */
+  readonly postedAt: unknown
   readonly hospital: string
   readonly note: string
   readonly paybacks: readonly Payback[]
@@ -231,6 +233,7 @@ export function loans(movements: readonly MovementRow[]): Loan[] {
           ...permit,
           id,
           side,
+          postedAt: first[0]?.postedAt,
           hospital: first[0]?.supplier?.trim() ?? '',
           note: first[0]?.reason ?? '',
           paybacks,
