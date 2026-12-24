@@ -5,6 +5,7 @@ import { useAuth } from '../../app/AuthProvider'
 import { useData } from '../../data/DataProvider'
 import { getDeviceId } from '../../data/deviceId'
 import { deleteDraftDoc } from '../../data/repos/entries'
+import { copyInvoicePages, deleteDraftPages } from '../../data/repos/invoicePages'
 import { cancelReceiptDoc, postReceipt, saveDraft } from '../../data/repos/receipts'
 import type { CancelAttempt } from '../../data/posting'
 import type { PostResult } from '../../data/posting'
@@ -118,17 +119,24 @@ function ReceiptEditor({ id, initial, sealed, isNew, onNew }: EditorProps) {
     })
   }
 
+  const posted = receipts.find((r) => r.id === id && r.status !== 'draft')
+  /** A posting the server refused can be sent again from the unsent list: it keeps its photos. */
+  const dropPages = async (): Promise<void> => {
+    const waiting = (await outbox.list()).some((e) => e.id === id)
+    if (!waiting) await deleteDraftPages(id)
+  }
+
   const remove = (): void => {
     autosave.pause()
     // Offline the delete waits in the queue like any write; a refusal shows in the sync pill.
     deleteDraftDoc(id).catch(() => undefined)
+    if (!posted) void dropPages().catch(() => undefined)
     void navigate('/', { replace: true })
   }
 
   const held = receipts.some((r) => r.id === id)
   const gone = useDeletedElsewhere(held, autosave)
 
-  const posted = receipts.find((r) => r.id === id && r.status !== 'draft')
   /** A new draft with what this cancelled receipt had, opened to be corrected. It copies the record, not
       what this screen loaded: another device may have posted other lines under the same draft. */
   const correct = (): void => {
@@ -137,6 +145,7 @@ function ReceiptEditor({ id, initial, sealed, isNew, onNew }: EditorProps) {
     const copy = correctedReceipt(draftOf(posted), cairoToday(), items)
     // Queued locally at once, so the page it opens finds it even offline.
     saveDraft(copyId, copy).catch(() => undefined)
+    copyInvoicePages(id, copyId).catch(() => undefined)
     void navigate(`/receive/${copyId}`)
   }
 

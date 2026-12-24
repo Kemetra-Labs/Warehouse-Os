@@ -49,6 +49,8 @@ const PATHS = [
   'settings/app',
   'photos/SCR-01',
   'photoFiles/SCR-01',
+  'invoicePages/p1',
+  'invoiceFiles/p1',
   'orders/SCR-01',
   'kits/k1',
   'settlements/s1',

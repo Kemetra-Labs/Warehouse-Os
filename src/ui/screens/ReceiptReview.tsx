@@ -35,6 +35,7 @@ import { ReasonSheet } from '../components/ReasonSheet'
 import { Seal, type SealVariant } from '../components/Seal'
 import { TaskBar } from '../components/TaskBar'
 import { postedHaptic } from '../haptics'
+import { InvoicePhotos } from './receive/InvoicePhotos'
 import { ReceiveConfirmSheet } from './receive/ReceiveConfirmSheet'
 import { PaperButton } from './PermitPaper'
 import { RECEIVE_STEPS, receiveTitle } from './receive/steps'
@@ -274,6 +275,12 @@ export function ReceiptReview(props: ReceiptReviewProps) {
         rows={rows}
       />
       <Summary draft={draft} />
+      <InvoicePhotos
+        receiptId={selfId}
+        invoiceNo={draft.invoiceNo}
+        differs={counts(draft).differing > 0}
+        cancelled={sealInfo?.variant === 'cancelled'}
+      />
 
       {readOnly ? null : (
         <>

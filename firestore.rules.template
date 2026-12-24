@@ -12,6 +12,7 @@ rules_version = '2';
 //   orders/{code}     what is on the way of an item, asked for and not here yet.
 //   kits/{id}         items that go out together, under a name. Moves no stock.
 //   settlements/{id}  what closed pieces missing from a delivery. Written once. Moves no stock.
+//   invoicePages/{id}  a photo of a receipt's invoice; invoiceFiles/{id} its picture.
 //   photos/{code}      an item's small photo (always on the device); photoFiles/{code} its large one.
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -256,6 +257,47 @@ service cloud.firestore {
     match /settlements/{id} {
       allow read, delete: if isOwner();
       allow create: if isOwner() && validSettlement(request.resource.data, id);
+    }
+
+    // ---------- invoicePages/{id} and invoiceFiles/{id} ----------
+    // Photos of a company's invoice, beside the receipt it came with. Written once, never changed.
+    function validInvoicePage(d, id) {
+      return d.keys().hasOnly(['id', 'receiptId', 'fileId', 'at'])
+        && d.id == id && id.size() <= 40
+        && d.get('receiptId', null) is string && d.receiptId.size() > 0 && d.receiptId.size() <= 100
+        && d.get('fileId', null) is string && d.fileId.size() > 0 && d.fileId.size() <= 40
+        && d.get('at', null) is int
+        && existsAfter(/databases/$(database)/documents/invoiceFiles/$(d.fileId));
+    }
+
+    // The photos of a cancelled receipt stay: its corrected copy shows the same pictures. The rules
+    // hold this, since a device that has not heard of the cancel could still send a delete.
+    // Deleting what is gone already is no refusal: both devices may delete the same page.
+    function invoiceOpen(receiptId) {
+      return !exists(entryPath('cancel-' + receiptId));
+    }
+
+    match /invoicePages/{id} {
+      allow read: if isOwner();
+      allow delete: if isOwner()
+        && (resource == null || invoiceOpen(resource.data.receiptId));
+      allow create: if isOwner() && validInvoicePage(request.resource.data, id);
+    }
+
+    match /invoiceFiles/{id} {
+      allow read: if isOwner();
+      allow delete: if isOwner()
+        && (resource == null || invoiceOpen(resource.data.receiptId));
+      allow create: if isOwner()
+        && request.resource.data.keys().hasOnly(['id', 'receiptId', 'image', 'updatedAt'])
+        && request.resource.data.id == id
+        && request.resource.data.get('receiptId', null) is string
+        && request.resource.data.receiptId.size() > 0
+        && request.resource.data.receiptId.size() <= 100
+        && request.resource.data.get('image', null) is string
+        && request.resource.data.image.size() <= 600000
+        && request.resource.data.image[0:23] == 'data:image/jpeg;base64,'
+        && request.resource.data.updatedAt == request.time;
     }
 
     // Everything else is denied (the v1 collections movements, receipts and issueBatches too).

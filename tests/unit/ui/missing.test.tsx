@@ -2,6 +2,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { pagesByReceipt, type InvoicePage } from '../../../src/domain/invoicePages'
 import type { Settlement } from '../../../src/domain/missing'
 import Missing from '../../../src/ui/screens/reports/Missing'
 import { buttonByText, click, flush, inputByLabel, submit, type } from '../../helpers/dom'
@@ -14,10 +15,17 @@ const mocks = vi.hoisted(() => ({
   side: { settlements: [] as unknown[], loaded: true, confirmed: true, denied: false },
   add: vi.fn((_s: unknown) => Promise.resolve()),
   remove: vi.fn((_id: string) => Promise.resolve()),
+  pages: [] as InvoicePage[],
 }))
 
 vi.mock('../../../src/data/DataProvider', () => ({ useData: () => mocks.data }))
 vi.mock('../../../src/data/SettlementsProvider', () => ({ useSettlements: () => mocks.side }))
+vi.mock('../../../src/data/InvoicePagesProvider', () => ({
+  useInvoicePages: () => ({ byReceipt: pagesByReceipt(mocks.pages) }),
+}))
+vi.mock('../../../src/data/repos/invoicePages', () => ({
+  readInvoiceFile: (id: string) => Promise.resolve({ url: `data:image/jpeg;base64,${id}` }),
+}))
 vi.mock('../../../src/data/repos/settlements', () => ({
   addSettlement: mocks.add,
   removeSettlement: mocks.remove,
@@ -43,6 +51,7 @@ let root: Root
 beforeEach(() => {
   mocks.data = { receipts: [short, later], items: [item('SCR-01', { nameAr: 'مسمار' })] }
   mocks.side = { settlements: [], loaded: true, confirmed: true, denied: false }
+  mocks.pages = []
   mocks.add.mockClear()
   mocks.remove.mockClear()
   host = document.createElement('div')
@@ -80,6 +89,19 @@ describe('following the missing pieces', () => {
     await mount()
     expect(list('ناقص مستني')?.textContent).toContain('الباقي 3 من 3')
     expect(host.querySelector('table[aria-label="الناقص المطلوب"]')?.textContent).toContain('مسمار')
+  })
+
+  it('shows the photographed invoice of a shortage that has one', async () => {
+    await mount()
+    expect(buttonByText(host, 'صورة الفاتورة')).toBeNull()
+    act(() => root.unmount())
+    root = createRoot(host)
+    mocks.pages = ['a', 'b'].map((id, at) => ({ id, receiptId: 'r1', fileId: id, at }))
+    await mount()
+    click(buttonByText(host, 'صورة الفاتورة'))
+    await flush()
+    const shown = [...dialog().querySelectorAll('img')].map((i) => i.getAttribute('src'))
+    expect(shown).toEqual(['data:image/jpeg;base64,a', 'data:image/jpeg;base64,b'])
   })
 
   it('closes pieces with the later receipt that brought them', async () => {

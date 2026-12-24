@@ -13,6 +13,8 @@
 | `settlements/{id}` | How a missing piece was closed | Owner creates and deletes, never edits |
 | `photos/{code}` | An item's small photo (320 px) | Owner only, JPEG, size-limited |
 | `photoFiles/{code}` | Its large photo (1200 px) | The same |
+| `invoicePages/{id}` | A photographed page of a receipt's invoice, without the picture | Owner creates and deletes, never edits |
+| `invoiceFiles/{id}` | The picture of a page (1800 px) | The same, JPEG, size-limited |
 
 Entry kinds: `receipt`, `issue`, `manual` (return or adjustment), `cancel`, `import`.
 
@@ -216,7 +218,7 @@ many pieces, the day, and the receipts that were there already (`known`). It is 
 The order sheet can open WhatsApp with the order as a message (`src/domain/orderMessage.ts`), when
 all its items are of one company. No number is stored: the person picks the contact, and sends it.
 
-## Item photos and categories
+## Item photos
 
 - **Photos live in Firestore**, as JPEG data URLs, because Firebase Storage needs a paid plan. They
   are shrunk on the device (`src/data/shrinkPhoto.ts`), which also drops the camera's location data.
@@ -228,6 +230,25 @@ all its items are of one company. No number is stored: the person picks the cont
 - Writes are sent in order, so documents posted after many offline photos reach the server after them
   (they stay in the outbox until then).
 - A backup holds the small photos only. An app older than photos refuses a backup that has them.
+
+## Photos of the company's invoice
+
+- They hang on the receipt's id (`invoicePages.receiptId`), not in its entry, which is create-only. So
+  they can be added on the review, or after posting, and a receipt posts the same without them.
+- Every device listens to the small `invoicePages`; a picture is read when a receipt or متابعة الناقص
+  shows it. One never opened on a device does not show there offline.
+- The corrected copy of a cancelled receipt gets pages of its own on the same pictures (`fileId`). So a
+  cancelled receipt keeps its pages and pictures: the rules refuse to delete them, also for a device
+  that has not heard of the cancel. Deleting a copied page leaves the picture.
+- Deleting a draft deletes its pages in a transaction that first asks the server whether it was posted:
+  they are then the receipt's. A posting of it that waits in this device's outbox, also a refused one,
+  keeps them too. Offline they are left behind, where nothing shows them. A posting that
+  still waits on the other, offline device cannot be known: its receipt loses the photos.
+- They are not in the backup file: a page is some 400 KB. The backup card says so.
+- Deploy the rules before adding the first one.
+
+## Categories
+
 - **A category is only the name its items share** (`items.category`). `/items/categories` moves items
   between names, which also makes, renames and merges categories. A category under an open stock
   count this device knows of is left alone, since the count finds its items by that name.

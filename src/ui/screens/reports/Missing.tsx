@@ -1,11 +1,13 @@
 import { useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { useData } from '../../../data/DataProvider'
+import { useInvoicePages } from '../../../data/InvoicePagesProvider'
 import { addSettlement, removeSettlement } from '../../../data/repos/settlements'
 import { useSettlements } from '../../../data/SettlementsProvider'
 import { countOf } from '../../../domain/arabicCount'
 import type { ReceiptRow } from '../../../domain/entry'
 import { formatDay } from '../../../domain/fieldInput'
+import { pageName } from '../../../domain/invoicePages'
 import {
   arrivalsFor,
   followShortages,
@@ -26,6 +28,7 @@ import { parseQtyInput } from '../../../domain/fieldInput'
 import { Bdi } from '../../components/Bdi'
 import { BottomSheet } from '../../components/BottomSheet'
 import { Button } from '../../components/Button'
+import { InvoicePageView } from '../../components/InvoicePageView'
 import { SizeText } from '../../components/SizeText'
 import { replaceOnType } from '../../components/replaceOnType'
 import { useCairoToday } from '../../useCairoToday'
@@ -233,6 +236,36 @@ interface CardsProps {
   readonly onRemove: (id: string) => void
 }
 
+/** The photographed invoice of a shortage, to show the company. Nothing when there is none. */
+function InvoiceButton({ of }: { readonly of: Shortage }) {
+  const pages = useInvoicePages().byReceipt.get(of.receiptId) ?? []
+  const [open, setOpen] = useState(false)
+  if (pages.length === 0) return null
+  return (
+    <>
+      <Button aria-haspopup="dialog" onClick={() => setOpen(true)}>
+        صورة الفاتورة
+      </Button>
+      <BottomSheet
+        open={open}
+        title={of.invoiceNo === '' ? 'صورة الفاتورة' : `فاتورة ${of.invoiceNo}`}
+        onClose={() => setOpen(false)}
+      >
+        <div className={styles.form}>
+          {pages.map((p, i) => (
+            <InvoicePageView
+              key={p.id}
+              fileId={p.fileId}
+              label={`ورقة ${i + 1}`}
+              fileName={pageName(of.invoiceNo, i + 1)}
+            />
+          ))}
+        </div>
+      </BottomSheet>
+    </>
+  )
+}
+
 function Cards(props: CardsProps) {
   const { label, rows, receipts, itemsByCode, today, onClose, onRemove } = props
   return (
@@ -272,6 +305,7 @@ function Cards(props: CardsProps) {
                 ))}
               </ul>
             ) : null}
+            <InvoiceButton of={s} />
             {s.remaining > 0 && onClose ? (
               <Button onClick={() => onClose(s)}>اقفل الناقص ده</Button>
             ) : null}

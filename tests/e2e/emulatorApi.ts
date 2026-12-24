@@ -331,3 +331,12 @@ export async function signInAsOwner(page: Page, uid: string): Promise<void> {
     timeout: 20_000,
   })
 }
+
+/** Every document of a small collection. */
+export async function listDocs(
+  request: APIRequestContext,
+  collection: string,
+): Promise<readonly FirestoreDoc[]> {
+  const res = await request.get(`${docsUrl()}/${collection}`, { headers: ADMIN })
+  return ((await res.json()) as { documents?: FirestoreDoc[] }).documents ?? []
+}
