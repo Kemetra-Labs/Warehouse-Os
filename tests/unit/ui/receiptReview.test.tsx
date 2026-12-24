@@ -334,7 +334,8 @@ describe('ReceiptReview: a receipt that is already posted', () => {
     expect(host.querySelector('svg[aria-label*="معتمد 11/10/2026"]')).not.toBeNull()
     expect(post()).toBeNull()
     expect(buttonByText(host, 'ارجع للعدّ')).toBeNull()
-    expect(host.querySelectorAll('input')).toHaveLength(0)
+    // Only a photo of the invoice can still be added.
+    expect(host.querySelectorAll('input:not([type=file])')).toHaveLength(0)
   })
 
   it('shows the cancelled seal for a cancelled receipt', async () => {

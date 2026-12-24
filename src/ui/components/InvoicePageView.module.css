@@ -1,0 +1,44 @@
+.view {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+}
+
+/* Zoomed, the page is wider than its frame and is moved about inside it. */
+.frame {
+  max-block-size: 60dvh;
+  overflow: auto;
+  border-radius: var(--radius-md);
+  background: #ffffff;
+}
+
+.frame:focus-visible {
+  outline: 3px solid var(--count);
+  outline-offset: 2px;
+}
+
+.frame img {
+  display: block;
+  inline-size: 100%;
+}
+
+.frame[data-zoomed] img {
+  inline-size: 260%;
+  max-inline-size: none;
+}
+
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.tools > * {
+  flex: 1 1 120px;
+}
+
+.note {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}

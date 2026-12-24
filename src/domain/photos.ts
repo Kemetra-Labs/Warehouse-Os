@@ -1,7 +1,7 @@
 import { z } from 'zod'
 
 /** An item's photos are JPEGs kept as data URLs: Firestore holds them, so no paid storage is needed. */
-const JPEG = 'data:image/jpeg;base64,'
+export const JPEG = 'data:image/jpeg;base64,'
 
 /** Limits in characters, as the rules have them. */
 export const SMALL_LIMIT = 40_000

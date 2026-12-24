@@ -45,14 +45,19 @@ export async function saveXlsxTo(
   return true
 }
 
-/** Hands an `.xlsx` to the browser as a download (no network, works offline). */
-export function saveXlsx(file: XlsxFile): void {
-  const url = URL.createObjectURL(new Blob([file.bytes.slice()], { type: XLSX_TYPE }))
+/** Hands what an address holds (a `data:` or `blob:` one) to the browser as a download. */
+export function saveDataUrl(url: string, fileName: string): void {
   const link = document.createElement('a')
   link.href = url
-  link.download = file.fileName
+  link.download = fileName.replace(/[\\/:*?"<>|]/g, '-')
   document.body.append(link)
   link.click()
   link.remove()
+}
+
+/** Hands an `.xlsx` to the browser as a download (no network, works offline). */
+export function saveXlsx(file: XlsxFile): void {
+  const url = URL.createObjectURL(new Blob([file.bytes.slice()], { type: XLSX_TYPE }))
+  saveDataUrl(url, file.fileName)
   setTimeout(() => URL.revokeObjectURL(url), 10_000)
 }

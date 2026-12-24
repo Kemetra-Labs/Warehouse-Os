@@ -1,6 +1,7 @@
 import { BrowserRouter } from 'react-router'
 import { isOwner } from '../data/auth'
 import { DataProvider, useData } from '../data/DataProvider'
+import { InvoicePagesProvider } from '../data/InvoicePagesProvider'
 import { KitsProvider } from '../data/KitsProvider'
 import { SettlementsProvider } from '../data/SettlementsProvider'
 import { OrdersProvider } from '../data/OrdersProvider'
@@ -37,7 +38,9 @@ function AuthGate() {
         <OrdersProvider>
           <KitsProvider>
             <SettlementsProvider>
-              <DataGate />
+              <InvoicePagesProvider>
+                <DataGate />
+              </InvoicePagesProvider>
             </SettlementsProvider>
           </KitsProvider>
         </OrdersProvider>

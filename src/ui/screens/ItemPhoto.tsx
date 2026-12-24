@@ -1,4 +1,4 @@
-import { useEffect, useState, type ChangeEvent } from 'react'
+import { useEffect, useState } from 'react'
 import { usePhotos } from '../../data/PhotosProvider'
 import { deletePhoto, readLargePhoto, savePhoto } from '../../data/repos/photos'
 import type { SmallPhoto } from '../../domain/photos'
@@ -6,6 +6,7 @@ import { settleQuickly } from '../../data/settle'
 import { PhotoError, shrinkPhoto } from '../../data/shrinkPhoto'
 import { BottomSheet } from '../components/BottomSheet'
 import { Button } from '../components/Button'
+import { PhotoPick, PhotoPicks } from '../components/PhotoPick'
 import { useWide } from './movements/useWide'
 import styles from './ItemPhoto.module.css'
 
@@ -32,34 +33,6 @@ function useLarge(photo: SmallPhoto | undefined): string | undefined {
     }
   }, [code, version])
   return large !== null && large.version === version ? large.url : photo?.small
-}
-
-interface PickProps {
-  readonly label: string
-  readonly camera?: boolean
-  readonly disabled: boolean
-  readonly onPick: (file: File) => void
-}
-
-function Pick({ label, camera = false, disabled, onPick }: PickProps) {
-  const onChange = (e: ChangeEvent<HTMLInputElement>): void => {
-    const file = e.target.files?.[0]
-    // Cleared, so the same file can be picked again after a failure.
-    e.target.value = ''
-    if (file) onPick(file)
-  }
-  return (
-    <label className={styles.pick} data-disabled={disabled || undefined}>
-      {label}
-      <input
-        type="file"
-        accept="image/*"
-        capture={camera ? 'environment' : undefined}
-        disabled={disabled}
-        onChange={onChange}
-      />
-    </label>
-  )
 }
 
 export interface ItemPhotoProps {
@@ -97,7 +70,8 @@ export function ItemPhoto({ code, name }: ItemPhotoProps) {
     }
   }
 
-  const save = (file: File): void => {
+  const save = ([file]: readonly File[]): void => {
+    if (!file) return
     // The file is in hand: the sheet goes, and the card says it is being saved.
     close()
     void run(async () => {
@@ -117,15 +91,17 @@ export function ItemPhoto({ code, name }: ItemPhotoProps) {
   }
 
   const picks = (
-    <div className={styles.picks}>
+    <PhotoPicks>
       {/* A laptop has no camera to point at a shelf. */}
-      {wide ? null : <Pick label="صوّر بالكاميرا" camera disabled={busy || denied} onPick={save} />}
-      <Pick
+      {wide ? null : (
+        <PhotoPick label="صوّر بالكاميرا" camera disabled={busy || denied} onPick={save} />
+      )}
+      <PhotoPick
         label={wide ? 'اختار صورة من الجهاز' : 'اختار من الصور'}
         disabled={busy || denied}
         onPick={save}
       />
-    </div>
+    </PhotoPicks>
   )
 
   return (

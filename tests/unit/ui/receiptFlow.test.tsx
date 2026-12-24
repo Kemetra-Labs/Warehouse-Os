@@ -2,6 +2,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { pagesByReceipt, type InvoicePage } from '../../../src/domain/invoicePages'
 import type { ReceiptDraft } from '../../../src/domain/receipt'
 import { buttonByText, click, flush, inputByLabel, submit, type } from '../../helpers/dom'
 import { draftWith, goodLine, ITEM_A, ITEMS, TODAY } from '../../helpers/receiptFixtures'
@@ -14,6 +15,22 @@ const h = vi.hoisted(() => ({
   getReceipt: vi.fn(),
   deleteDraftDoc: vi.fn(() => Promise.resolve()),
   receipts: [] as unknown[],
+  pages: [] as InvoicePage[],
+  copyPages: vi.fn((_pages: readonly InvoicePage[], _to: string) => Promise.resolve()),
+  deletePages: vi.fn(() => Promise.resolve()),
+}))
+vi.mock('../../../src/data/InvoicePagesProvider', () => ({
+  useInvoicePages: () => ({
+    pages: h.pages,
+    byReceipt: pagesByReceipt(h.pages),
+    loaded: true,
+    denied: false,
+  }),
+}))
+vi.mock('../../../src/data/repos/invoicePages', () => ({
+  copyInvoicePages: h.copyPages,
+  deleteInvoicePages: h.deletePages,
+  readInvoiceFile: () => Promise.resolve(null),
 }))
 vi.mock('../../../src/data/repos/receipts', () => ({
   saveDraft: h.saveDraft,
@@ -48,6 +65,9 @@ beforeEach(() => {
   h.getReceipt.mockReset()
   h.deleteDraftDoc.mockClear()
   h.receipts = []
+  h.pages = []
+  h.copyPages.mockClear()
+  h.deletePages.mockClear()
 })
 
 afterEach(() => {
@@ -276,6 +296,34 @@ describe('ReceiptFlow', () => {
     expect(h.deleteDraftDoc).toHaveBeenCalledWith(id)
     expect(router.state.location.pathname).toBe('/')
     expect(savedCalls()).toHaveLength(saves) // the ready open line did not bring it back
+  })
+
+  it('takes the photos of its invoice along: away with a draft, and to a corrected copy', async () => {
+    const page = { id: 'p', receiptId: 'D', fileId: 'p', at: 1 }
+    h.pages = [page, { ...page, id: 'q', receiptId: 'other' }]
+    const draft = { id: 'D', status: 'draft', ...draftWith([goodLine(1, ITEM_A)]) }
+    h.getReceipt.mockResolvedValue(draft)
+    mountAt('/receive/D')
+    await flush()
+    await flush()
+    click(buttonByText(host, 'امسح المسودة دي'))
+    click(buttonByText(host, 'أيوه، امسحها'))
+    await flush()
+    expect(h.deletePages).toHaveBeenCalledExactlyOnceWith([page], h.pages)
+
+    act(() => root.unmount())
+    root = createRoot(host)
+    const cancelled = { ...draft, status: 'cancelled', cancelReason: 'غلط' }
+    h.receipts = [cancelled]
+    h.getReceipt.mockResolvedValue(cancelled)
+    const router = mountAt('/receive/D')
+    await flush()
+    await flush()
+    click(buttonByText(host, 'اعمل نسخة مصححة'))
+    await flush()
+    const copyId = router.state.location.pathname.split('/').at(-1)
+    expect(copyId).not.toBe('D')
+    expect(h.copyPages).toHaveBeenCalledExactlyOnceWith([page], copyId)
   })
 
   it('a reason picked for a difference that is gone is not posted', async () => {
