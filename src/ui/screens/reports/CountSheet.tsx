@@ -1,46 +1,53 @@
 import { useMemo } from 'react'
-import { useSearchParams } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import { useLedger } from '../../../data/useLedger'
 import { dailyCodes, scopeLabel } from '../../../domain/count'
-import { categoriesOf } from '../../../domain/items'
+import { categoriesOf, locationsOf } from '../../../domain/items'
 import { Bdi } from '../../components/Bdi'
+import { ItemPlace } from '../../components/ItemPlace'
 import { SizeText } from '../../components/SizeText'
 import { scopeRows } from '../count/scope'
 import { ReportShell } from './ReportShell'
 import styles from './Reports.module.css'
 
-/** ورقة العدّ: the items by page with an empty column to write in. The book balance is left out. */
+/** ورقة العدّ: the items shelf by shelf with an empty column to write in. The book balance is left out. */
 export default function CountSheet() {
   const { rows: stock } = useLedger()
   const [params, setParams] = useSearchParams()
   const scope = params.get('scope') ?? ''
   const categories = useMemo(() => categoriesOf(stock.map((r) => r.item)), [stock])
   const rows = useMemo(() => scopeRows(stock, scope), [stock, scope])
+  const placed = locationsOf(rows.map((r) => r.item)).length > 0
 
   return (
     <ReportShell
       title="ورقة عدّ"
-      subtitle={`${scopeLabel(scope)} · ${rows.length} صنف`}
+      subtitle={`${scopeLabel(scope)} · ${rows.length} صنف${placed ? ' · مترتبة بالمكان' : ''}`}
       signatures={['اللي عدّ', 'اللي راجع']}
       back={{ to: '/count', label: 'الجرد' }}
       empty={rows.length === 0}
       portrait
       controls={
-        <label className={styles.field}>
-          <span>الفئة</span>
-          <select
-            value={scope}
-            onChange={(e) => setParams({ scope: e.target.value }, { replace: true })}
-          >
-            <option value="">المخزن كله</option>
-            {dailyCodes(scope) ? <option value={scope}>{scopeLabel(scope)}</option> : null}
-            {categories.map((c) => (
-              <option key={c} value={c}>
-                {c}
-              </option>
-            ))}
-          </select>
-        </label>
+        <>
+          <label className={styles.field}>
+            <span>الفئة</span>
+            <select
+              value={scope}
+              onChange={(e) => setParams({ scope: e.target.value }, { replace: true })}
+            >
+              <option value="">المخزن كله</option>
+              {dailyCodes(scope) ? <option value={scope}>{scopeLabel(scope)}</option> : null}
+              {categories.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </select>
+          </label>
+          {placed ? null : (
+            <Link to="/items/locations">سجّل أماكن الأصناف عشان الورقة تترتب بيها</Link>
+          )}
+        </>
       }
     >
       <ul className={styles.cards} aria-label="أصناف ورقة العدّ">
@@ -50,6 +57,7 @@ export default function CountSheet() {
               <b>{item.nameAr}</b>
               <small>
                 ص {item.page} · <Bdi>{item.code}</Bdi>
+                <ItemPlace item={item} />
               </small>
             </span>
           </li>
@@ -58,6 +66,7 @@ export default function CountSheet() {
       <table className={styles.table}>
         <thead>
           <tr>
+            {placed ? <th scope="col">المكان</th> : null}
             <th scope="col">ص</th>
             <th scope="col">الكود</th>
             <th scope="col" className={styles.nameCol}>
@@ -75,6 +84,11 @@ export default function CountSheet() {
         <tbody>
           {rows.map(({ item }) => (
             <tr key={item.code}>
+              {placed ? (
+                <td>
+                  <bdi>{item.location}</bdi>
+                </td>
+              ) : null}
               <td>{item.page}</td>
               <td>
                 <Bdi>{item.code}</Bdi>

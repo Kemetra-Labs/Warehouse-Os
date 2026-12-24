@@ -8,6 +8,7 @@ import {
   FIELD_LABELS,
   needsChoice,
   resolveField,
+  valueOf,
   type EditField,
   type FieldValue,
   type HeldChange,
@@ -33,7 +34,7 @@ function shownValue(field: EditField, value: FieldValue): ReactNode {
 function Changed({ held, item }: { readonly held: HeldChange; readonly item: Item }) {
   const store = getItemEdits()
   const pick = (field: EditField, who: 'mine' | 'theirs'): void => {
-    store.update(item.code, (now) => now && resolveField(now, field, who, item[field] ?? null))
+    store.update(item.code, (now) => now && resolveField(now, field, who, valueOf(item, field)))
     itemEditSender.flush()
   }
   const open = (Object.keys(FIELD_LABELS) as EditField[]).filter((f) => held.fields[f]?.clash)
@@ -41,7 +42,7 @@ function Changed({ held, item }: { readonly held: HeldChange; readonly item: Ite
     <div key={f} className={styles.field} role="group" aria-label={FIELD_LABELS[f]}>
       <p className={styles.text}>
         {FIELD_LABELS[f]}: إنت كتبت <b>{shownValue(f, held.fields[f]?.to ?? null)}</b>، والجهاز
-        التاني كتب <b>{shownValue(f, item[f] ?? null)}</b>.
+        التاني كتب <b>{shownValue(f, valueOf(item, f))}</b>.
       </p>
       <div className={styles.choices}>
         <Button onClick={() => pick(f, 'mine')}>خلّي اللي كتبته</Button>

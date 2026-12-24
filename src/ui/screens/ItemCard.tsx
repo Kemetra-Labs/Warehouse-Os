@@ -78,6 +78,9 @@ function MasterData({ row }: { readonly row: ItemRow }) {
   return (
     <dl className={styles.data} aria-label="بيانات الصنف">
       <Datum label="الفئة">{item.category}</Datum>
+      <Datum label="المكان">
+        <bdi>{orNone(item.location ?? '')}</bdi>
+      </Datum>
       <Datum label="الخامة">{orNone(item.material)}</Datum>
       <Datum label="المقاس">{item.size.trim() === '' ? NONE : <SizeText size={item.size} />}</Datum>
       <Datum label="الوحدة">{item.unit}</Datum>

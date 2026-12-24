@@ -13,6 +13,7 @@ import { BottomSheet } from '../components/BottomSheet'
 import { Button } from '../components/Button'
 import { itemLabel } from '../../domain/itemLabel'
 import { ItemName } from '../components/ItemName'
+import { ItemPlace } from '../components/ItemPlace'
 import styles from './SubstituteSheet.module.css'
 
 export interface SubstituteSheetProps {
@@ -70,6 +71,7 @@ function Options({ candidates, chosenCode, onChoose, size }: ListProps) {
                 <span className={styles.meta}>
                   ص {c.item.page} · <Bdi>{c.item.code}</Bdi> · الرصيد {c.balance} ·{' '}
                   {formatMoney(c.item.priceMinor)} ج
+                  <ItemPlace item={c.item} />
                 </span>
               </span>
               <span className={`${styles.diff} ${tone}`}>

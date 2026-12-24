@@ -8,6 +8,7 @@ import { Scanner } from '../../../scan/Scanner'
 import type { ScanCode, ScanFeedback, ScanSource } from '../../../scan/types'
 import { Bdi } from '../../components/Bdi'
 import { Button } from '../../components/Button'
+import { ItemPlace } from '../../components/ItemPlace'
 import { SizeText } from '../../components/SizeText'
 import styles from './Count.module.css'
 import { CountField } from './CountField'
@@ -24,7 +25,7 @@ export interface CountEntryProps {
   readonly onDelete: () => void
 }
 
-/** What the shelf label says: the page, the name, the code and the size. */
+/** What the shelf label says: the page, the name, the code, the size and the place. */
 function ItemText({ item }: { readonly item: Item }) {
   return (
     <>
@@ -42,6 +43,7 @@ function ItemText({ item }: { readonly item: Item }) {
               · <SizeText size={item.size} />
             </>
           )}
+          <ItemPlace item={item} />
         </small>
       </span>
     </>

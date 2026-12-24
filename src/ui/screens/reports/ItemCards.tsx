@@ -39,6 +39,7 @@ function IdCard({ item }: { readonly item: Item }) {
     ['الخامة', item.material],
     ['الوحدة', item.unit],
     ['كود الهيئة', item.authorityCode ?? ''],
+    ['المكان', item.location ?? ''],
   ]
   return (
     <li className={styles.idCard}>
@@ -61,9 +62,7 @@ function IdCard({ item }: { readonly item: Item }) {
           .map(([label, value]) => (
             <div key={label}>
               <dt>{label}</dt>
-              <dd>
-                <Bdi>{value}</Bdi>
-              </dd>
+              <dd>{label === 'المكان' ? <bdi>{value}</bdi> : <Bdi>{value}</Bdi>}</dd>
             </div>
           ))}
       </dl>

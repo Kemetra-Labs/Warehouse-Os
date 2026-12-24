@@ -52,6 +52,11 @@ describe('decide', () => {
     expect(d).toMatchObject({ write: { gtins: [G3, G2] }, left: null })
   })
 
+  it('takes no place and an emptied place for the same', () => {
+    const d = decide(change({ location: 'رف 3' }), { ...base, location: '' })
+    expect(d).toMatchObject({ write: { location: 'رف 3' }, left: null })
+  })
+
   it('says when the item is gone', () => {
     expect(decide(change({ size: '12' }), null).gone).toBe(true)
   })

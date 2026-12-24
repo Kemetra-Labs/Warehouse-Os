@@ -21,6 +21,7 @@ export const FIELD_LABELS: Readonly<Record<EditField, string>> = {
   authorityCode: 'كود الهيئة',
   priceMinor: 'السعر',
   reorderManual: 'حد الطلب اليدوي',
+  location: 'المكان',
   active: 'حالة الصنف',
 }
 const FIELDS = Object.keys(FIELD_LABELS) as EditField[]
@@ -63,7 +64,9 @@ const without = <T>(list: readonly T[], gone: readonly T[]): T[] =>
   list.filter((v) => !gone.includes(v))
 const entriesOf = (h: HeldChange): [EditField, FieldEdit][] =>
   Object.entries(h.fields) as [EditField, FieldEdit][]
-const valueOf = (item: Partial<StoredItem>, field: EditField): FieldValue => item[field] ?? null
+/** An item that never had a place and one taken off its place are the same: neither has one. */
+export const valueOf = (item: Partial<StoredItem>, field: EditField): FieldValue =>
+  item[field] ?? (field === 'location' ? '' : null)
 
 function orNothing(h: HeldChange): HeldChange | null {
   const some = entriesOf(h).length + h.addGtins.length + h.removeGtins.length > 0

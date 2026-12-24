@@ -58,6 +58,7 @@ export const ITEM_COLUMNS: readonly Column<Item>[] = [
   col('priceMinor', 'السعر (ج)', 12, (i) => i.priceMinor / 100),
   col('priceSetAt', 'وقت تعديل السعر يدويًا', 24, (i) => iso(i.priceSetAt)),
   col('reorderManual', 'حد الطلب اليدوي', 12, (i) => i.reorderManual),
+  col('location', 'المكان', 16, (i) => i.location ?? ''),
   col('active', 'نشط', 8, (i) => i.active),
   col('updatedAt', 'آخر تعديل', 24, (i) => iso(i.updatedAt)),
 ]

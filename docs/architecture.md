@@ -82,7 +82,7 @@ that compares field by field:
 - A new item never lands on a code that is taken. With the same name it is one item, compared by
   field; with another name it is kept, to be saved under a new code or let go.
 
-A category move goes the same way. The authority code import, the workbook import and a restore do
+Moving items to a category or a place goes the same way. The authority code import, the workbook import and a restore do
 not: they write straight over. Only a device with this version compares, so both must be updated.
 
 ## Store rules (decided 2026-12-21)
@@ -269,6 +269,14 @@ all its items are of one company. No number is stored: the person picks the cont
 - **A category is only the name its items share** (`items.category`). `/items/categories` moves items
   between names, which also makes, renames and merges categories. A category under an open stock
   count this device knows of is left alone, since the count finds its items by that name.
+
+## Places
+
+- **Where an item is kept** is free text on the item (`items.location`: "رف 3"), absent until it is
+  set. `/items/locations` sets it on many items at once. It shows while issuing and on the item card,
+  and orders the count and its paper sheet, items with no place last (`compareByLocation`).
+- Deploy the rules before the first one: older rules refuse the field. An item without a place is
+  written without the field, so older rules still take it.
 
 ## Stock count
 

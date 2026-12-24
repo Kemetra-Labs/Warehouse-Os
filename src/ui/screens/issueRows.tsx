@@ -4,6 +4,7 @@ import { Bdi } from '../components/Bdi'
 import type { CountRow } from '../components/CountTable'
 import { itemLabel } from '../../domain/itemLabel'
 import { ItemName } from '../components/ItemName'
+import { ItemPlace } from '../components/ItemPlace'
 import type { DotState } from '../components/StatusDot'
 import styles from './IssueRows.module.css'
 
@@ -73,6 +74,7 @@ function requestRow(row: CoverageRow, input: IssueRowsInput): CountRow {
         <span className={styles.sub}>
           {item ? <>ص {item.page} · </> : null}
           <Bdi>{row.itemCode}</Bdi>
+          {item ? <ItemPlace item={item} /> : null}
         </span>
         {row.shortQty > 0 ? <span className={styles.short}>ناقص {row.shortQty}</span> : null}
         <ReasonNote lines={direct} overdrawn={overdrawn.has(row.itemCode)} />
@@ -96,6 +98,7 @@ function substituteRows(row: CoverageRow, input: IssueRowsInput): CountRow[] {
         <>
           <span className={`${styles.sub} ${styles.marker}`}>
             بديل عن {sumQty(lines)} {target ? itemLabel(target) : row.itemCode}
+            {item ? <ItemPlace item={item} /> : null}
           </span>
           <ReasonNote lines={lines} overdrawn={overdrawn.has(itemCode)} />
         </>

@@ -25,6 +25,8 @@ export interface ItemDraft {
   readonly authorityCode: string
   readonly priceMinor: number | null
   readonly reorderManual: number | null
+  /** Empty means none. */
+  readonly location: string
   readonly active: boolean
 }
 
@@ -37,6 +39,7 @@ export type ItemField =
   | 'authorityCode'
   | 'priceMinor'
   | 'reorderManual'
+  | 'location'
 
 export interface ItemIssues {
   /** Block saving. One Arabic message per field. */
@@ -106,6 +109,7 @@ export function emptyDraft(items: readonly Item[], category = ''): ItemDraft {
     authorityCode: '',
     priceMinor: 0,
     reorderManual: null,
+    location: '',
     active: true,
   }
 }
@@ -125,6 +129,7 @@ export function draftFromItem(item: Item): ItemDraft {
     authorityCode: item.authorityCode ?? '',
     priceMinor: item.priceMinor,
     reorderManual: item.reorderManual,
+    location: item.location ?? '',
     active: item.active,
   }
 }
@@ -216,6 +221,7 @@ export function validateItemDraft(
         ? null
         : 'حد الطلب لازم يكون رقم صحيح أو سيبه فاضي',
     ],
+    ['location', isLongLocation(draft.location) ? LONG_LOCATION : null],
   ]
   const errors: Partial<Record<ItemField, string>> = {}
   for (const [field, message] of found) if (message !== null) errors[field] = message
@@ -228,6 +234,7 @@ export function buildItem(draft: ItemDraft): StoredItem {
     throw new Error('buildItem needs a valid page and price')
   }
   const authority = draft.authorityCode.trim()
+  const location = cleanLocation(draft.location)
   return {
     code: draft.code.trim().toUpperCase(),
     page: draft.page,
@@ -242,13 +249,17 @@ export function buildItem(draft: ItemDraft): StoredItem {
     authorityCode: authority === '' ? null : authority,
     priceMinor: draft.priceMinor,
     reorderManual: draft.reorderManual,
+    ...(location === '' ? {} : { location }),
     active: draft.active,
   }
 }
 
 /** An edit changes the item document only, and never its code (the code is the id). */
 export function applyItemEdit(original: Item, draft: ItemDraft): StoredItem {
-  return { ...buildItem(draft), code: original.code }
+  // An item that has a place loses it only by an empty one: a field left out would stay as it was.
+  const location =
+    original.location === undefined ? {} : { location: cleanLocation(draft.location) }
+  return { ...buildItem(draft), ...location, code: original.code }
 }
 
 const sameValue = (a: unknown, b: unknown): boolean =>
@@ -267,6 +278,34 @@ export function itemEditPatch(original: Item, draft: ItemDraft): Partial<StoredI
     (key) => key !== 'code' && !sameValue(next[key], original[key]),
   )
   return Object.fromEntries(changed.map((key) => [key, next[key]])) as Partial<StoredItem>
+}
+
+// ---------- where an item is kept ----------
+
+const LOCATION_MAX = 40
+export const LONG_LOCATION = `المكان طويل. اكتبه في ${LOCATION_MAX} حرف بالكتير`
+
+/** A typed place as stored, so "رف  ٣" and "رف 3" are one place. */
+export const cleanLocation = (text: string): string =>
+  normalizeDigits(text)
+    .replace(/\p{Cf}/gu, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+
+export const isLongLocation = (text: string): boolean => cleanLocation(text).length > LOCATION_MAX
+
+const compareLocations = (a: string, b: string): number =>
+  a.localeCompare(b, 'ar', { numeric: true })
+
+/** The places in use, in the order they are walked: "رف 2" before "رف 10". */
+export const locationsOf = (items: readonly Pick<Item, 'location'>[]): string[] =>
+  [...new Set(items.flatMap((i) => i.location || []))].sort(compareLocations)
+
+/** By place, then by page. Items with no place come last; with no places at all it is page order. */
+export function compareByLocation(a: Item, b: Item): number {
+  const [x, y] = [a.location ?? '', b.location ?? '']
+  const placed = Number(x === '') - Number(y === '')
+  return placed || compareLocations(x, y) || a.page - b.page || a.code.localeCompare(b.code)
 }
 
 /** A typed or scanned GTIN as stored: Western digits, 12 or 14 digits folded to 13. */

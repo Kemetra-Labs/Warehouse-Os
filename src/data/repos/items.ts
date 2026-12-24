@@ -136,11 +136,21 @@ export function updateItem(base: Item, patch: Partial<StoredItem>): Promise<void
   return itemEditSender.hold(new Map([[base.code, changeOf(base, patch, Date.now())]]))
 }
 
-/** Puts items in a category, nothing else about them. */
-export function setCategory(items: readonly Item[], category: string): Promise<void> {
+/** Writes one field of many items, nothing else about them. */
+function setOnItems(
+  items: readonly Item[],
+  field: Partial<Pick<Item, 'category' | 'location'>>,
+): Promise<void> {
   const at = Date.now()
-  return itemEditSender.hold(new Map(items.map((i) => [i.code, changeOf(i, { category }, at)])))
+  return itemEditSender.hold(new Map(items.map((i) => [i.code, changeOf(i, field, at)])))
 }
+
+export const setCategory = (items: readonly Item[], category: string): Promise<void> =>
+  setOnItems(items, { category })
+
+/** An empty place takes the items off the one they had. */
+export const setLocation = (items: readonly Item[], location: string): Promise<void> =>
+  setOnItems(items, { location })
 
 /**
  * Barcodes a receipt taught. An item that is itself still waiting on this device takes them

@@ -5,6 +5,7 @@ import { Bdi } from '../components/Bdi'
 import { Button } from '../components/Button'
 import { itemLabel } from '../../domain/itemLabel'
 import { ItemName, SizeBadge } from '../components/ItemName'
+import { ItemPlace } from '../components/ItemPlace'
 import { ItemThumb } from '../components/ItemThumb'
 import { QtyStepper } from '../components/QtyStepper'
 import styles from './IssueItemCard.module.css'
@@ -102,6 +103,7 @@ function Substitutes({ code, name, draft, items, overdrawn, actions }: Substitut
               <span className={styles.meta}>
                 {' '}
                 · <Bdi>{s.itemCode}</Bdi>
+                {sub ? <ItemPlace item={sub} /> : null}
               </span>
             </p>
             {beyond || reason !== '' ? (
@@ -140,7 +142,7 @@ export function IssueTableHead() {
 }
 
 /**
- * One requested item as one line: name, size, page and balance, with −/+ beside them. Only an item
+ * One requested item as one line: name, size, page, balance and place, with −/+ beside them. Only an item
  * that needs a decision grows: short (with a substitute action), or beyond the balance (with a
  * reason action). Tapping the name shows the button that takes the item off the batch.
  */
@@ -193,6 +195,7 @@ export function IssueItemCard(props: IssueItemCardProps) {
             </span>
           </>
         )}
+        {item ? <ItemPlace item={item} /> : null}
       </span>
     </button>
   )
