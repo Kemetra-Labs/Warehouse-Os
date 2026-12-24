@@ -3,7 +3,7 @@
  * the network or refused by the server. Pure.
  */
 import type { EntryKind } from '../domain/types'
-import type { OutboxEntry } from './outbox'
+import { isOpenEntry, type OutboxEntry } from './outbox'
 import { CONFLICT_MESSAGE, payloadOf } from './post'
 
 export type UnsentKind = 'receipt' | 'issue' | 'cancel' | 'adjust' | 'count' | 'unknown'
@@ -92,8 +92,13 @@ export function describeUnsent(row: OutboxEntry, nameOf: NameOf = (c) => c): Uns
   }
 }
 
-/** Failed entries first (they need a person), then the ones still waiting, then the reviewed. */
-const RANK: Readonly<Record<UnsentView['status'], number>> = { failed: 0, pending: 1, reviewed: 2 }
+/** Failed entries first (they need a person), then the ones still waiting, then the closed. */
+const RANK: Readonly<Record<UnsentView['status'], number>> = {
+  failed: 0,
+  pending: 1,
+  reviewed: 2,
+  dropped: 2,
+}
 
 export function sortUnsent(views: readonly UnsentView[]): UnsentView[] {
   return [...views].sort((a, b) => RANK[a.status] - RANK[b.status] || a.createdAt - b.createdAt)
@@ -106,7 +111,7 @@ export function stuckDocuments(
   entries: readonly Pick<OutboxEntry, 'status' | 'createdAt'>[],
   now: number,
 ): { readonly count: number; readonly days: number } {
-  const old = entries.filter((e) => e.status !== 'reviewed' && now - e.createdAt >= DAY_MS)
+  const old = entries.filter((e) => isOpenEntry(e) && now - e.createdAt >= DAY_MS)
   const oldest = Math.min(now, ...old.map((e) => e.createdAt))
   return { count: old.length, days: Math.floor((now - oldest) / DAY_MS) }
 }

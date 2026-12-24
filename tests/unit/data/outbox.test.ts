@@ -91,31 +91,27 @@ describe('outbox', () => {
     o.close()
   })
 
-  it('clears a rejected resend whose document is already posted on the server', async () => {
+  it('keeps an unanswered entry pending, with the reason', async () => {
     await outbox.put(entry)
-    const check = vi.fn().mockResolvedValue(true)
-    expect(await outbox.reconcile('issue-14', check, 'already-exists')).toBe('cleared')
-    expect(check).toHaveBeenCalledWith('issue-14')
-    expect(await outbox.list()).toEqual([])
+    await outbox.markUnanswered('issue-14', 'unavailable: gone')
+    expect(await outbox.list()).toEqual([
+      expect.objectContaining({ status: 'pending', error: 'unavailable: gone' }),
+    ])
   })
 
-  it('marks failed when the server does not hold the document', async () => {
+  it('drops refused entries together, keeps what they hold, and restores one', async () => {
     await outbox.put(entry)
-    expect(await outbox.reconcile('issue-14', async () => false, 'permission-denied')).toBe(
-      'failed',
-    )
-    const [row] = await outbox.list()
-    expect(row).toMatchObject({ status: 'failed', error: 'permission-denied' })
-  })
-
-  it('marks failed when the server check itself throws', async () => {
-    await outbox.put(entry)
-    const check = async (): Promise<boolean> => {
-      throw new Error('offline')
-    }
-    expect(await outbox.reconcile('issue-14', check, 'rejected')).toBe('failed')
-    const [row] = await outbox.list()
-    expect(row?.error).toContain('offline')
+    await outbox.put({ ...entry, id: 'issue-15' })
+    await outbox.put({ ...entry, id: 'issue-16' })
+    await outbox.markFailed('issue-14', 'denied')
+    await outbox.markFailed('issue-15', 'denied')
+    await outbox.markDropped(['issue-14', 'issue-15', 'issue-16'])
+    const statuses = async () => (await outbox.list()).map((e) => e.status)
+    expect(await statuses()).toEqual(['dropped', 'dropped', 'pending'])
+    expect((await outbox.list())[0]).toMatchObject({ payload: entry.payload, error: 'denied' })
+    await outbox.restore('issue-14')
+    await outbox.restore('issue-16')
+    expect(await statuses()).toEqual(['failed', 'dropped', 'pending'])
   })
 
   it('notifies subscribers after changes', async () => {

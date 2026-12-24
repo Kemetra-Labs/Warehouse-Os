@@ -7,6 +7,7 @@ import {
   queueEntry,
   reattachPending,
   retryEntry,
+  wasUnanswered,
   type EntryPayload,
   type PostDeps,
 } from '../../../src/data/post'
@@ -98,6 +99,23 @@ describe('queueEntry', () => {
     expect(await committed).toBe('failed')
     expect((await outbox.list())[0]?.error).toContain('جهاز تاني')
   })
+
+  it('stays pending when the network goes before the server says what it holds', async () => {
+    const { committed } = await queueEntry(
+      payload,
+      deps({
+        commit: () => Promise.reject(denied()),
+        check: () => Promise.reject(offline()),
+      }),
+    )
+    expect(await committed).toBe('pending')
+    const [row] = await outbox.list()
+    expect(row?.status).toBe('pending')
+    expect(wasUnanswered(row?.error ?? null)).toBe(true)
+    // Asked again, the server has it after all.
+    await reattachPending({ ...deps({ check: () => Promise.resolve(true) }), outbox })
+    expect(await outbox.list()).toEqual([])
+  })
 })
 
 describe('reattachPending', () => {
@@ -135,12 +153,48 @@ describe('reattachPending', () => {
   })
 })
 
+describe('an answer that comes late', () => {
+  it('neither revives a dropped entry nor touches the one that took its place', async () => {
+    const first = await outbox.put({ id: 'm1', kind: ENTRY_KIND, payload })
+    await outbox.markFailed('m1', 'denied', first)
+    await outbox.markDropped(['m1'])
+    await outbox.markUnanswered('m1', 'unavailable: x', first)
+    expect(await statuses()).toEqual([['m1', 'dropped']])
+    await outbox.put({ id: 'm1', kind: ENTRY_KIND, payload })
+    await outbox.markFailed('m1', 'denied', first)
+    await outbox.markAcked('m1', first)
+    expect(await statuses()).toEqual([['m1', 'pending']])
+  })
+
+  it('an entry closed while the server was asked about it is not sent', async () => {
+    await outbox.put({ id: 'm1', kind: ENTRY_KIND, payload })
+    const commit = vi.fn(() => Promise.resolve())
+    const check = async () => {
+      await outbox.markFailed('m1', 'denied')
+      await outbox.markDropped(['m1'])
+      return false
+    }
+    await reattachPending({ ...deps({ commit, check }), outbox })
+    expect(commit).not.toHaveBeenCalled()
+  })
+
+  it('a second tap on retry sends nothing', async () => {
+    await outbox.put({ id: 'm1', kind: ENTRY_KIND, payload })
+    await outbox.markFailed('m1', 'denied')
+    const row = (await outbox.list())[0]!
+    const commit = vi.fn(() => new Promise<void>(() => undefined))
+    await retryEntry(row, { ...deps({ commit }), outbox })
+    await retryEntry(row, { ...deps({ commit }), outbox })
+    expect(commit).toHaveBeenCalledTimes(1)
+  })
+})
+
 describe('retryEntry', () => {
   it('sends a failed entry again and clears it on ack', async () => {
     await outbox.put({ id: 'm1', kind: ENTRY_KIND, payload })
     await outbox.markFailed('m1', 'denied')
     const row = (await outbox.list())[0]!
-    const result = await retryEntry(row, deps())
+    const result = await retryEntry(row, { ...deps(), outbox })
     expect(result.ok).toBe(true)
     if (result.ok) expect(await result.outcome).toBe('acked')
     expect(await outbox.list()).toEqual([])
@@ -149,7 +203,7 @@ describe('retryEntry', () => {
   it('refuses an unreadable payload without touching the outbox', async () => {
     const result = await retryEntry(
       { id: 'x', kind: 'other', payload: null, status: 'failed', error: 'e', createdAt: 1 },
-      deps(),
+      { ...deps(), outbox },
     )
     expect(result).toEqual({ ok: false })
   })

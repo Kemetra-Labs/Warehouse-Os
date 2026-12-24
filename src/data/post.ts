@@ -9,7 +9,7 @@
  */
 import type { GtinLink } from '../domain/receipt'
 import type { NewEntry } from '../domain/types'
-import type { Outbox, OutboxEntry, ReconcileResult } from './outbox'
+import type { Outbox, OutboxEntry } from './outbox'
 
 /** The outbox `kind` of every entry. */
 export const ENTRY_KIND = 'entry'
@@ -31,15 +31,24 @@ export interface EntryPayload {
  */
 export type EntryCheck = (payload: EntryPayload) => Promise<boolean>
 
+/** What posting needs of the outbox. */
+export type PostOutbox = Pick<
+  Outbox,
+  'put' | 'putAll' | 'markAcked' | 'markFailed' | 'markUnanswered'
+>
+
 export interface PostDeps {
-  readonly outbox: Pick<Outbox, 'put' | 'putAll' | 'markAcked' | 'markFailed'>
+  readonly outbox: PostOutbox
   /** Sends the entry. Resolves when the server acknowledges it. */
   readonly commit: (payload: EntryPayload) => Promise<void>
   readonly check: EntryCheck
 }
 
-/** `acked`: the server confirmed. `cleared`: it already held it. `failed`: kept in the outbox. */
-export type PostOutcome = 'acked' | ReconcileResult
+/**
+ * `acked`: the server confirmed. `cleared`: it already held it. `failed`: refused, and kept in the
+ * outbox. `pending`: the server could not be reached to know; ask again later.
+ */
+export type PostOutcome = 'acked' | 'cleared' | 'failed' | 'pending'
 
 /** Shown to the user, and kept in the outbox row's error: it is how the unsent screen knows. */
 export const CONFLICT_MESSAGE = 'المستند ده اتعتمد من جهاز تاني بمحتوى مختلف'
@@ -64,34 +73,58 @@ export function isTransientError(err: unknown): boolean {
   return typeof code === 'string' && TRANSIENT_CODES.has(code.replace(/^firestore\//, ''))
 }
 
+/** The error codes a stored reason holds (see `messageOf`). */
+export function codesIn(error: string | null): readonly string[] {
+  return [...(error ?? '').matchAll(/(?:^|[\s/])([a-z]+(?:-[a-z]+)*):/g)].map((m) => m[1] ?? '')
+}
+
+/** A stored reason that says the server was never heard: the document may have landed. */
+export const wasUnanswered = (error: string | null): boolean =>
+  codesIn(error).some((code) => TRANSIENT_CODES.has(code))
+
 export function messageOf(err: unknown): string {
   const code = typeof err === 'object' && err !== null ? (err as { code?: unknown }).code : null
   const text = err instanceof Error ? err.message : String(err)
   return typeof code === 'string' ? `${code}: ${text}` : text
 }
 
-async function decide(payload: EntryPayload, deps: PostDeps, error: string): Promise<PostOutcome> {
+async function decide(
+  payload: EntryPayload,
+  deps: PostDeps,
+  error: string,
+  attempt?: string,
+): Promise<PostOutcome> {
   try {
     if (await deps.check(payload)) {
-      await deps.outbox.markAcked(payload.id)
+      await deps.outbox.markAcked(payload.id, attempt)
       return 'cleared'
     }
-    await deps.outbox.markFailed(payload.id, error)
+    await deps.outbox.markFailed(payload.id, error, attempt)
   } catch (err) {
-    await deps.outbox.markFailed(payload.id, `${error}: ${messageOf(err)}`)
+    const reason = `${error}: ${messageOf(err)}`
+    // The network went before the answer: not a refusal, so it is asked again, not given up.
+    if (isTransientError(err)) {
+      await deps.outbox.markUnanswered(payload.id, reason, attempt)
+      return 'pending'
+    }
+    await deps.outbox.markFailed(payload.id, reason, attempt)
   }
   return 'failed'
 }
 
 /** Sends a queued entry; never rejects. Settles when the server answers (never while offline). */
-export async function send(payload: EntryPayload, deps: PostDeps): Promise<PostOutcome> {
+export async function send(
+  payload: EntryPayload,
+  deps: PostDeps,
+  attempt?: string,
+): Promise<PostOutcome> {
   try {
     await deps.commit(payload)
   } catch (err) {
-    return decide(payload, deps, messageOf(err))
+    return decide(payload, deps, messageOf(err), attempt)
   }
   try {
-    await deps.outbox.markAcked(payload.id)
+    await deps.outbox.markAcked(payload.id, attempt)
   } catch {
     // The server has it. A stale entry is cleared by the check on the next app start.
   }
@@ -109,8 +142,8 @@ export interface Queued {
  * server's answer is wrapped in an object: an async function would otherwise wait for it.)
  */
 export async function queueEntry(payload: EntryPayload, deps: PostDeps): Promise<Queued> {
-  await deps.outbox.put({ id: payload.id, kind: ENTRY_KIND, payload })
-  return { committed: send(payload, deps) }
+  const attempt = await deps.outbox.put({ id: payload.id, kind: ENTRY_KIND, payload })
+  return { committed: send(payload, deps, attempt) }
 }
 
 /**
@@ -121,17 +154,16 @@ export async function queueEntries(
   payloads: readonly EntryPayload[],
   deps: PostDeps,
 ): Promise<Queued> {
-  await deps.outbox.putAll(
+  const attempts = await deps.outbox.putAll(
     payloads.map((payload) => ({ id: payload.id, kind: ENTRY_KIND, payload })),
   )
-  const sent = payloads.map((payload) => send(payload, deps))
+  const sent = payloads.map((payload, i) => send(payload, deps, attempts[i]))
   return {
     committed: Promise.all(sent).then((all) => all.find((o) => o !== 'acked') ?? 'acked'),
   }
 }
 
-/** `pending`: the server could not be asked yet (offline); ask again later. */
-export type ReattachResult = ReconcileResult | 'pending'
+export type ReattachResult = Exclude<PostOutcome, 'acked'>
 
 /** Reads a stored payload back; null when it is not an entry payload. */
 export function payloadOf(row: Pick<OutboxEntry, 'kind' | 'payload'>): EntryPayload | null {
@@ -161,7 +193,7 @@ export async function reattachPending(
     }
     try {
       if (await deps.check(payload)) {
-        await deps.outbox.markAcked(payload.id)
+        await deps.outbox.markAcked(payload.id, row.attempt)
         results.push('cleared')
         continue
       }
@@ -170,23 +202,27 @@ export async function reattachPending(
         results.push('pending')
         continue
       }
-      await deps.outbox.markFailed(payload.id, messageOf(err))
+      await deps.outbox.markFailed(payload.id, messageOf(err), row.attempt)
       results.push('failed')
       continue
     }
-    const outcome = await send(payload, deps)
+    // The check can have waited long: by now a person may have closed it, or posted it corrected.
+    const now = (await deps.outbox.list()).find((r) => r.id === row.id)
+    if (now?.status !== 'pending' || now.attempt !== row.attempt) continue
+    const outcome = await send(payload, deps, row.attempt)
     results.push(outcome === 'acked' ? 'cleared' : outcome)
   }
   return results
 }
 
-/** Sends a failed entry again from the unsent screen. */
+/** Sends a failed entry again from the unsent screen, once: a second tap finds it on its way. */
 export async function retryEntry(
   row: OutboxEntry,
-  deps: PostDeps,
+  deps: PostDeps & { readonly outbox: Pick<Outbox, 'reopen'> },
 ): Promise<{ readonly ok: false } | { readonly ok: true; readonly outcome: Promise<PostOutcome> }> {
   const payload = payloadOf(row)
   if (!payload) return { ok: false }
-  const { committed } = await queueEntry(payload, deps)
-  return { ok: true, outcome: committed }
+  const attempt = await deps.outbox.reopen(row)
+  if (attempt === null) return { ok: true, outcome: Promise.resolve('pending') }
+  return { ok: true, outcome: send(payload, deps, attempt) }
 }

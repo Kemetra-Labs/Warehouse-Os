@@ -1,6 +1,6 @@
 import type { ManualInput } from '../../domain/adjust'
 import { cairoToday } from '../../domain/dates'
-import type { Outbox } from '../outbox'
+import type { PostOutbox } from '../post'
 import {
   postBatchReturn,
   postLoanCancelEntry,
@@ -29,7 +29,7 @@ export interface PostManualInput {
  */
 export function postManualMovement(
   input: PostManualInput,
-  outbox: Pick<Outbox, 'put' | 'putAll' | 'markAcked' | 'markFailed'>,
+  outbox: PostOutbox,
 ): Promise<ManualAttempt> {
   return postManualEntry({ ...input, today: cairoToday() }, entryDeps(outbox))
 }
@@ -37,7 +37,7 @@ export function postManualMovement(
 /** Posts what came back of an issue batch; works offline, like every post. */
 export function returnFromBatch(
   input: Omit<BatchReturn, 'today'>,
-  outbox: Pick<Outbox, 'put' | 'putAll' | 'markAcked' | 'markFailed'>,
+  outbox: PostOutbox,
 ): Promise<ManualAttempt> {
   return postBatchReturn({ ...input, today: cairoToday() }, entryDeps(outbox))
 }
@@ -48,7 +48,7 @@ type SupplierReturnUndo = Omit<Parameters<typeof postSupplierReturnCancelEntry>[
 /** A permit of goods going back to a company; works offline. */
 export function postSupplierReturn(
   input: SupplierReturnPost,
-  outbox: Pick<Outbox, 'put' | 'putAll' | 'markAcked' | 'markFailed'>,
+  outbox: PostOutbox,
 ): Promise<ReturnAttempt> {
   return postSupplierReturnEntry({ ...input, today: cairoToday() }, entryDeps(outbox))
 }
@@ -56,17 +56,15 @@ export function postSupplierReturn(
 /** Puts back on the stock what a permit took off. */
 export function cancelSupplierReturn(
   input: SupplierReturnUndo,
-  outbox: Pick<Outbox, 'put' | 'putAll' | 'markAcked' | 'markFailed'>,
+  outbox: PostOutbox,
 ): Promise<ReturnAttempt> {
   return postSupplierReturnCancelEntry({ ...input, today: cairoToday() }, entryDeps(outbox))
 }
 
-type Box = Pick<Outbox, 'put' | 'putAll' | 'markAcked' | 'markFailed'>
-
 /** A new loan to or from a hospital; works offline. */
 export function postLoan(
   input: Omit<Parameters<typeof postLoanEntry>[0], 'today'>,
-  outbox: Box,
+  outbox: PostOutbox,
 ): Promise<ReturnAttempt> {
   return postLoanEntry({ ...input, today: cairoToday() }, entryDeps(outbox))
 }
@@ -74,7 +72,7 @@ export function postLoan(
 /** What came back, or was given back, of a loan. */
 export function postPayback(
   input: Omit<Parameters<typeof postPaybackEntry>[0], 'today'>,
-  outbox: Box,
+  outbox: PostOutbox,
 ): Promise<ReturnAttempt> {
   return postPaybackEntry({ ...input, today: cairoToday() }, entryDeps(outbox))
 }
@@ -82,7 +80,7 @@ export function postPayback(
 /** Undoes one permit of a loan. */
 export function cancelLoanPermit(
   input: Omit<Parameters<typeof postLoanCancelEntry>[0], 'today'>,
-  outbox: Box,
+  outbox: PostOutbox,
 ): Promise<ReturnAttempt> {
   return postLoanCancelEntry({ ...input, today: cairoToday() }, entryDeps(outbox))
 }

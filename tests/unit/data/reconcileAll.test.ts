@@ -102,10 +102,37 @@ describe('startReconciling', () => {
     expect(report).toHaveBeenLastCalledWith(1)
   })
 
+  it('asks later about something noted after everything was settled', async () => {
+    const report = vi.fn()
+    const a = scripted([], ['cleared'])
+    const { note } = startReconciling([a.run], { target, report, retryMs: 1000 })
+    await flush()
+    note()
+    note()
+    expect(report).toHaveBeenLastCalledWith(1)
+    expect(a.calls()).toBe(1)
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(a.calls()).toBe(2)
+    expect(report).toHaveBeenLastCalledWith(0)
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(a.calls()).toBe(2)
+  })
+
+  it('does not lose something noted during a pass', async () => {
+    const report = vi.fn()
+    const a = scripted([], ['cleared'])
+    const { note } = startReconciling([a.run], { target, report, retryMs: 1000 })
+    note() // the first pass has not answered yet
+    await flush()
+    expect(report).toHaveBeenLastCalledWith(1)
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(a.calls()).toBe(2)
+  })
+
   it('stops for good when asked: no timer, no online handler, no report', async () => {
     const report = vi.fn()
     const a = scripted(['pending'])
-    const stop = startReconciling([a.run], { target, report, retryMs: 1000 })
+    const { stop } = startReconciling([a.run], { target, report, retryMs: 1000 })
     await flush()
     stop()
     report.mockClear()

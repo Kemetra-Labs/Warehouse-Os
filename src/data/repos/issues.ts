@@ -2,7 +2,7 @@ import type { StoredMovement } from '../../domain/cancel'
 import { cairoToday } from '../../domain/dates'
 import { newIssueDraft, nextBatchNumber, toDraftDoc, type IssueDraft } from '../../domain/issue'
 import type { IssueBatch } from '../../domain/types'
-import type { Outbox } from '../outbox'
+import type { PostOutbox } from '../post'
 import {
   postCancelEntry,
   postIssueEntry,
@@ -13,8 +13,6 @@ import {
 import { entryDeps, readDocument, saveDraftDoc } from './entries'
 
 export type IssueBatchDoc = IssueBatch & { readonly id: string }
-
-type PostingOutbox = Pick<Outbox, 'put' | 'putAll' | 'markAcked' | 'markFailed'>
 
 /** A new, empty draft numbered after every batch the app knows (R10), dated today in Cairo. */
 export function startIssueDraft(known: readonly { readonly number: number }[]): IssueDraft {
@@ -32,7 +30,7 @@ export function saveIssueDraft(id: string, draft: IssueDraft): Promise<void> {
  */
 export function postIssueBatch(
   input: Omit<IssuePostInput, 'today'>,
-  outbox: PostingOutbox,
+  outbox: PostOutbox,
 ): Promise<IssuePostResult> {
   return postIssueEntry({ ...input, today: cairoToday() }, entryDeps(outbox))
 }
@@ -54,7 +52,7 @@ export interface CancelIssueDocInput {
 export function cancelIssueDoc(
   batch: IssueBatchDoc,
   input: CancelIssueDocInput,
-  outbox: PostingOutbox,
+  outbox: PostOutbox,
 ): Promise<CancelAttempt> {
   return postCancelEntry(
     {

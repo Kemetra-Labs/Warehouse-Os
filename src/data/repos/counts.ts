@@ -4,7 +4,7 @@ import { cairoToday } from '../../domain/dates'
 import type { CountRow } from '../../domain/entry'
 import { getDeviceId } from '../deviceId'
 import { getHeldCounts } from '../heldCounts'
-import type { Outbox } from '../outbox'
+import type { PostOutbox } from '../post'
 import {
   postCancelEntry,
   postCountEntry,
@@ -12,8 +12,6 @@ import {
   type CountPostResult,
 } from '../posting'
 import { entryDeps, mergeDraftDoc, updateCountLines } from './entries'
-
-type PostingOutbox = Pick<Outbox, 'put' | 'putAll' | 'markAcked' | 'markFailed'>
 
 export interface CountAuthor {
   readonly uid: string
@@ -49,7 +47,7 @@ export function saveHeldCount(id: string, draft: CountDraft): void {
 /** Posts a count (اعتماد) as one entry; works offline, like every post. */
 export function postCount(
   input: CountAuthor & { readonly id: string; readonly draft: CountDraft },
-  outbox: PostingOutbox,
+  outbox: PostOutbox,
 ): Promise<CountPostResult> {
   return postCountEntry({ ...input, today: cairoToday() }, entryDeps(outbox))
 }
@@ -58,7 +56,7 @@ export function postCount(
 export function cancelCount(
   count: CountRow,
   input: CountAuthor & { readonly reason: string; readonly movements: readonly StoredMovement[] },
-  outbox: PostingOutbox,
+  outbox: PostOutbox,
 ): Promise<CancelAttempt> {
   return postCancelEntry(
     {

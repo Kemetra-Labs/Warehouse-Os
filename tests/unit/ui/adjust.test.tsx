@@ -1,17 +1,31 @@
 import { act, type ReactElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { MemoryRouter } from 'react-router'
+import { MemoryRouter, Route, Routes } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ManualAttempt } from '../../../src/data/posting'
 import type { ItemRow } from '../../../src/data/deriveLedger'
 import type { ManualInput } from '../../../src/domain/adjust'
 import type { NegativeTrail } from '../../../src/domain/negative'
-import { AdjustView } from '../../../src/ui/screens/Adjust'
+import { Adjust, AdjustView } from '../../../src/ui/screens/Adjust'
 import { initialForm, toManualInput } from '../../../src/ui/screens/adjustForm'
 import { buttonByText, click, flush, inputByLabel, type } from '../../helpers/dom'
 import { item } from '../../helpers/receiptFixtures'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
+const mocks = vi.hoisted(() => ({ rows: [] as unknown[], post: vi.fn() }))
+vi.mock('../../../src/data/repos/movements', () => ({ postManualMovement: mocks.post }))
+vi.mock('../../../src/app/AuthProvider', () => ({
+  useAuth: () => ({ state: { status: 'signedIn', user: { uid: 'owner' } } }),
+}))
+vi.mock('../../../src/data/useLedger', () => ({
+  useLedger: () => ({ byCode: new Map([['SCR-01', rowOf(9)]]) }),
+}))
+vi.mock('../../../src/data/DataProvider', () => {
+  const outbox = { list: () => Promise.resolve(mocks.rows), subscribe: () => () => undefined }
+  const none = { movements: [], receipts: [], issueBatches: [] }
+  return { useData: () => ({ outbox, ...none, issueBatchesLoaded: true, stale: false }) }
+})
 
 let host: HTMLDivElement
 let root: Root
@@ -299,5 +313,54 @@ describe('AdjustView', () => {
     await mount(view(5, () => Promise.resolve(ok)))
     click(buttonByText(host, 'رجع من المندوب'))
     expect(field('السبب')?.value).toBe('رجع من المندوب')
+  })
+})
+
+describe('correcting a refused movement', () => {
+  const movement = {
+    type: 'تسوية',
+    itemCode: 'SCR-01',
+    qty: -2,
+    businessDate: '2026-10-09',
+    reason: 'تالف',
+  }
+  const open = (status: string) => {
+    const entry = { kind: 'manual', movements: [movement] }
+    mocks.rows = [{ id: 'm1', kind: 'entry', status, error: 'x', payload: { id: 'm1', entry } }]
+    return act(async () =>
+      root.render(
+        <MemoryRouter initialEntries={['/items/SCR-01/adjust?fix=m1']}>
+          <Routes>
+            <Route path="/items/:code/adjust" element={<Adjust />} />
+          </Routes>
+        </MemoryRouter>,
+      ),
+    )
+  }
+
+  it('opens the form with it, and saves it under its own id', async () => {
+    mocks.post.mockResolvedValue(ok)
+    await open('failed')
+    await flush()
+    expect(field('الكمية')?.value).toBe('2')
+    expect(field('السبب')?.value).toBe('تالف')
+    type(field('الكمية'), '3')
+    click(save('سجّل التسوية'))
+    await flush()
+    expect(mocks.post).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: 'm1',
+        form: expect.objectContaining({ qty: -3, businessDate: '2026-10-09' }),
+      }),
+      expect.anything(),
+    )
+    expect(host.querySelector('[data-testid="adjust-done"]')).not.toBeNull()
+  })
+
+  it('offers no form for one that is no longer refused', async () => {
+    await open('pending')
+    await flush()
+    expect(field('الكمية')).toBeNull()
+    expect(host.textContent).toContain('مش محتاجة تصليح')
   })
 })
