@@ -11,6 +11,9 @@ import { Locations } from '../ui/screens/Locations'
 import { Items } from '../ui/screens/Items'
 import { More } from '../ui/screens/More'
 import { Settings } from '../ui/screens/Settings'
+import { isTraining } from '../training/mode'
+import { NotInTraining } from '../training/NotInTraining'
+import { TrainingScreen } from '../training/TrainingScreen'
 
 // Lazy: keeps SheetJS (xlsx) out of the main bundle until the import screen is opened.
 const ImportParity = lazy(() => import('../ui/screens/ImportParity'))
@@ -117,6 +120,7 @@ export function AppRoutes({ loading = false, stale = false, confirmed }: AppRout
         <Route path="items/:code/adjust" element={<Adjust />} />
         <Route path="settings" element={<Settings />} />
         <Route path="more" element={<More />} />
+        <Route path="training" element={<TrainingScreen />} />
         <Route
           path="movements"
           element={
@@ -149,9 +153,13 @@ export function AppRoutes({ loading = false, stale = false, confirmed }: AppRout
         <Route
           path="import"
           element={
-            <Loading>
-              <ImportParity />
-            </Loading>
+            isTraining() ? (
+              <NotInTraining title="الاستيراد" />
+            ) : (
+              <Loading>
+                <ImportParity />
+              </Loading>
+            )
           }
         />
         <Route

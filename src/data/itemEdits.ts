@@ -16,6 +16,7 @@ import {
 import type { StoredItem } from '../domain/items'
 import { itemSchema, type Item } from '../domain/types'
 import { syncStore, type SyncStore } from './sync'
+import { deviceStorage } from '../training/mode'
 
 /**
  * Item edits wait here, not in the database's own queue: that queue writes over whatever the
@@ -306,14 +307,6 @@ export function createItemEditSender(deps: SenderDeps): ItemEditSender {
         timer = null
       }
     },
-  }
-}
-
-function deviceStorage(): Storage | null {
-  try {
-    return localStorage
-  } catch {
-    return null
   }
 }
 

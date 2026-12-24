@@ -1,4 +1,5 @@
 /** Device-local "seen at" per item (research R4, FR-072). Never throws if storage is blocked. */
+import { deviceStorage } from '../training/mode'
 
 export interface SeenState {
   /** Changes older than this are considered seen (the device's first-run time). */
@@ -18,7 +19,7 @@ function isSeenState(v: unknown): v is SeenState {
   return typeof o.baseline === 'number' && typeof o.byItem === 'object' && o.byItem !== null
 }
 
-export function saveSeen(state: SeenState, storage: Storage = localStorage): void {
+export function saveSeen(state: SeenState, storage: Storage): void {
   try {
     storage.setItem(KEY, JSON.stringify(state))
   } catch {
@@ -26,7 +27,7 @@ export function saveSeen(state: SeenState, storage: Storage = localStorage): voi
   }
 }
 
-export function loadSeen(storage: Storage = localStorage, now: () => number = Date.now): SeenState {
+export function loadSeen(storage: Storage, now: () => number = Date.now): SeenState {
   try {
     const raw = storage.getItem(KEY)
     if (raw !== null) {
@@ -45,7 +46,7 @@ export function markSeen(
   state: SeenState,
   itemCode: string,
   at: number,
-  storage: Storage = localStorage,
+  storage: Storage,
 ): SeenState {
   const next: SeenState = { ...state, byItem: { ...state.byItem, [itemCode]: at } }
   saveSeen(next, storage)
@@ -66,7 +67,7 @@ export function createSeenStore(
   storage: Storage | null = null,
   now: () => number = Date.now,
 ): SeenStore {
-  const backing = storage ?? defaultStorage()
+  const backing = storage ?? deviceStorage()
   let state = backing ? loadSeen(backing, now) : emptySeen(now())
   const listeners = new Set<() => void>()
   return {
@@ -81,14 +82,6 @@ export function createSeenStore(
       listeners.add(listener)
       return () => void listeners.delete(listener)
     },
-  }
-}
-
-function defaultStorage(): Storage | null {
-  try {
-    return localStorage
-  } catch {
-    return null
   }
 }
 

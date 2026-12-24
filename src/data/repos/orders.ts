@@ -1,4 +1,4 @@
-import { collection, deleteDoc, doc, writeBatch } from 'firebase/firestore'
+import { collection, deleteDoc, doc, writeBatch } from '../firestore'
 import { orderSchema, type Order } from '../../domain/orders'
 import { getFirebase } from '../firebase'
 import type { Listener, Unsubscribe } from '../listener'

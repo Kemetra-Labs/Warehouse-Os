@@ -7,6 +7,8 @@ import { ExportPrints } from './ExportPrints'
 import { RestoreBackup } from './RestoreBackup'
 import styles from './Exports.module.css'
 import { usePageBar } from '../components/PageBar'
+import { isTraining } from '../../training/mode'
+import { NotInTraining } from '../../training/NotInTraining'
 
 /** Printable documents, ledger rows for the workbook, and the backup (US6). */
 export default function Exports() {
@@ -21,10 +23,17 @@ export default function Exports() {
       </h1>
       {status === 'ready' ? (
         <>
-          <ExportBackup primary={backupDue} />
-          <ExportLedger primary={!backupDue} />
+          {/* A file of made-up documents must never reach the workbook or a restore. */}
+          {isTraining() ? (
+            <NotInTraining what="النسخة الاحتياطية وسطور الإكسيل والاسترجاع" />
+          ) : (
+            <>
+              <ExportBackup primary={backupDue} />
+              <ExportLedger primary={!backupDue} />
+            </>
+          )}
           <ExportPrints />
-          <RestoreBackup />
+          {isTraining() ? null : <RestoreBackup />}
         </>
       ) : (
         <p className={styles.note}>جاري التحميل...</p>

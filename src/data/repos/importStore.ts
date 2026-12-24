@@ -9,7 +9,7 @@ import {
   setDoc,
   where,
   writeBatch,
-} from 'firebase/firestore'
+} from '../firestore'
 import { toMillis, stripUndefined } from '../convert'
 import { getFirebase, waitForWrites } from '../firebase'
 import type { ImportMark, ImportStore, PlannedOp } from '../importWriter'

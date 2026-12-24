@@ -1,0 +1,32 @@
+/* A page in training is never taken for the real one: an amber frame around the whole window, over
+   the sheets too, and a word across every sheet of paper. */
+@media screen {
+  :root[data-training] body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    border: 4px solid var(--attn);
+    pointer-events: none;
+  }
+}
+
+@media print {
+  /* Fixed, so the browser repeats it on each page. */
+  :root[data-training] body::after {
+    content: 'تدريب - مش مستند رسمي';
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    display: grid;
+    place-items: center;
+    color: rgba(0, 0, 0, 0.16);
+    font-size: 52px;
+    font-weight: 800;
+    white-space: nowrap;
+    transform: rotate(-28deg);
+    pointer-events: none;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}

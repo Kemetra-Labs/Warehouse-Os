@@ -1,4 +1,4 @@
-import { arrayUnion, doc, onSnapshot, serverTimestamp, setDoc } from 'firebase/firestore'
+import { arrayUnion, doc, onSnapshot, serverTimestamp, setDoc } from '../firestore'
 import type { Settings } from '../../domain/types'
 import { parseSettings, stripUndefined } from '../convert'
 import { getFirebase } from '../firebase'

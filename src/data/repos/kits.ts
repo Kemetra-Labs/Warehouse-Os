@@ -1,4 +1,4 @@
-import { collection, deleteDoc, doc, setDoc } from 'firebase/firestore'
+import { collection, deleteDoc, doc, setDoc } from '../firestore'
 import { kitSchema, type Kit } from '../../domain/kits'
 import { getFirebase } from '../firebase'
 import type { Listener, Unsubscribe } from '../listener'

@@ -6,6 +6,7 @@ import { MAX_LINK, orderMessage, whatsappLink } from '../../../domain/orderMessa
 import { MAX_ORDER_QTY, type StillToCome } from '../../../domain/orders'
 import type { ReorderRow } from '../../../domain/reports'
 import type { Item } from '../../../domain/types'
+import { markMessage } from '../../../training/mode'
 import { BottomSheet } from '../../components/BottomSheet'
 import { Button } from '../../components/Button'
 import { ItemName } from '../../components/ItemName'
@@ -94,16 +95,18 @@ export function OrderSheet({ rows, today, onSave, onClose }: OrderSheetProps) {
   // A message goes to one company: another's items are not for its eyes.
   const companies = new Set(picked.map((l) => l.row.item.supplier.trim()))
   const message = (): string =>
-    orderMessage({
-      from: `${STORE_NAME} - ${HOSPITAL_NAME}`,
-      day,
-      lines: picked.map((l) => ({
-        nameAr: l.row.item.nameAr,
-        size: l.row.item.size,
-        code: l.row.item.code,
-        qty: orderQty(l.text) ?? 0,
-      })),
-    })
+    markMessage(
+      orderMessage({
+        from: `${STORE_NAME} - ${HOSPITAL_NAME}`,
+        day,
+        lines: picked.map((l) => ({
+          nameAr: l.row.item.nameAr,
+          size: l.row.item.size,
+          code: l.row.item.code,
+          qty: orderQty(l.text) ?? 0,
+        })),
+      }),
+    )
   const tooLong = ready && whatsappLink(message()).length > MAX_LINK
   const copy = (): void => {
     const text = message()

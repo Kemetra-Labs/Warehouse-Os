@@ -129,6 +129,12 @@ export const MORE_LINKS: readonly MoreLink[] = [
     icon: 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1',
   },
   {
+    to: '/training',
+    label: 'وضع التدريب',
+    hint: 'جرّب الاستلام والصرف والطباعة ببيانات وهمية',
+    icon: 'M3 9l9-5 9 5-9 5zM7 11.5V16c3 2.5 7 2.5 10 0v-4.5M21 9v6',
+  },
+  {
     to: '/unsent',
     label: 'المستندات اللي ما اتبعتتش',
     hint: 'اللي مستني النت أو السيرفر رفضه',
@@ -149,7 +155,10 @@ const GROUPED = [
       '/reports/cards',
     ],
   },
-  { name: 'الملفات والإعدادات', paths: ['/exports', '/import', '/unsent', '/settings'] },
+  {
+    name: 'الملفات والإعدادات',
+    paths: ['/exports', '/import', '/unsent', '/settings', '/training'],
+  },
 ]
 
 /** The places grouped by the work they are for. One that no group names is regular work. */

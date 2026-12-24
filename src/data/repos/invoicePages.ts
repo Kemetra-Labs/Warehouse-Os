@@ -12,7 +12,7 @@ import {
   writeBatch,
   type Query,
   type QuerySnapshot,
-} from 'firebase/firestore'
+} from '../firestore'
 import {
   invoiceFileSchema,
   invoicePageSchema,

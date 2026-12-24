@@ -1,4 +1,4 @@
-import { onSnapshot, type DocumentData, type Query, type QuerySnapshot } from 'firebase/firestore'
+import { onSnapshot, type DocumentData, type Query, type QuerySnapshot } from '../firestore'
 import { parseDocs } from '../convert'
 import { toDataError, type Listener, type Unsubscribe } from '../listener'
 import type { z } from 'zod'

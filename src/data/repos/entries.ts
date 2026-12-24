@@ -9,7 +9,7 @@ import {
   setDoc,
   updateDoc,
   writeBatch,
-} from 'firebase/firestore'
+} from '../firestore'
 import { cancelEntryId } from '../../domain/cancel'
 import { project, type Projection, type StoredDraft, type StoredEntry } from '../../domain/entry'
 import { draftSchema, entrySchema, type CountLine, type DraftDoc } from '../../domain/types'
