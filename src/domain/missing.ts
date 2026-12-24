@@ -154,6 +154,22 @@ export function followShortages(
   })
 }
 
+/**
+ * The settlements by the receipt they are read on: the one they were written against, and the
+ * corrected copy that took them when it was cancelled.
+ */
+export const settlementsOnReceipts = (
+  receipts: readonly ReceiptRow[],
+  settlements: readonly Settlement[],
+): Settlement[] => [
+  ...settlements,
+  ...followShortages(receipts, settlements).flatMap((s) =>
+    s.settlements
+      .filter((w) => w.receiptId !== s.receiptId)
+      .map((w) => ({ ...w, receiptId: s.receiptId })),
+  ),
+]
+
 export interface Arrival {
   readonly receiptId: string
   readonly day: string
