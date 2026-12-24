@@ -151,6 +151,13 @@ export function orderFor(
   return { itemCode, qty: Math.min(MAX_ORDER_QTY, left + pieces(arrivals)), orderedOn, known }
 }
 
+/** An order with nothing promised about its day is late after this long. */
+export const LATE_ORDER_DAYS = 14
+
+/** Those still on the way that were asked for too long ago, the oldest first. */
+export const lateOrders = (coming: readonly OnTheWay[], today: string): readonly OnTheWay[] =>
+  coming.filter((o) => daysBetween(o.orderedOn, today) >= LATE_ORDER_DAYS)
+
 /** Whole days between two `YYYY-MM-DD` days. */
 export const daysBetween = (from: string, to: string): number =>
   Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000)

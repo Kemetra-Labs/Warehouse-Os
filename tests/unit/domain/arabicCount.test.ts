@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { countOf } from '../../../src/domain/arabicCount'
+import { countOf, daysAgo } from '../../../src/domain/arabicCount'
 
 describe('countOf', () => {
   it.each([
@@ -13,5 +13,18 @@ describe('countOf', () => {
     [103, '103 سطور'],
   ])('%i', (n, text) => {
     expect(countOf(n, 'line')).toBe(text)
+  })
+})
+
+describe('daysAgo', () => {
+  it.each([
+    [-1, 'النهارده'],
+    [0, 'النهارده'],
+    [1, 'من يوم'],
+    [2, 'من يومين'],
+    [5, 'من 5 أيام'],
+    [20, 'من 20 يوم'],
+  ])('%i', (n, text) => {
+    expect(daysAgo(n)).toBe(text)
   })
 })

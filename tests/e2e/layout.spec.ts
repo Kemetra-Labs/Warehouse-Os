@@ -354,6 +354,10 @@ test.describe('no horizontal overflow at 412 px', () => {
     await visit(page, '/reports/missing', 'missing pieces, with one')
     await page.getByRole('button', { name: 'اقفل الناقص ده' }).first().click()
     await expectNoOverflow(page, 'closing a missing piece')
+    await visit(page, '/', 'home, with a missing piece')
+    await page.locator('summary', { hasText: 'ناقص من الشركات' }).click()
+    await expect(page.getByRole('list', { name: 'ناقص من الشركات' })).toContainText(NAME_RECEIVE)
+    await expectNoOverflow(page, 'home, what is waiting')
 
     // One piece goes back to the company, on a permit that its statement lists.
     await visit(page, '/company-return', 'returns to a company')

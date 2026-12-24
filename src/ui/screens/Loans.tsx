@@ -18,6 +18,7 @@ import {
   loanSide,
   newLoanId,
   nextLoanNumber,
+  openLoans,
   paybackProblems,
   type Loan,
   type LoanInput,
@@ -97,8 +98,7 @@ function LoanRows({ label, rows }: { readonly label: string; readonly rows: read
 export default function Loans() {
   const { movements } = useData()
   const all = useMemo(() => loans(movements), [movements])
-  // One cancelled on a device while the other recorded what came back still has to be seen to.
-  const open = all.filter((l) => l.over > 0 || (!l.cancelled && l.left > 0))
+  const open = openLoans(all)
   const done = all.filter((l) => !open.includes(l))
   usePageBar('السلف مع المستشفيات', TO_MORE)
   return (
