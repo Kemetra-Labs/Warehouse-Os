@@ -1,4 +1,12 @@
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from 'react'
 import {
   project,
   type CountRow,
@@ -8,18 +16,21 @@ import {
   type StoredDraft,
   type StoredEntry,
 } from '../domain/entry'
+import { isUnsent, withHeld } from '../domain/itemEdits'
 import type { Item, Settings } from '../domain/types'
 import { DEFAULT_SETTINGS } from './convert'
 import { waitForWrites } from './firebase'
+import { endClashes, getItemEdits } from './itemEdits'
 import type { DataError } from './listener'
 import { createOutbox, type Outbox } from './outbox'
 import { reattachPending } from './post'
 import { startReconciling } from './reconcileAll'
 import { entryDeps, subscribeDrafts, subscribeEntries } from './repos/entries'
-import { subscribeItems } from './repos/items'
+import { itemEditSender, subscribeItems } from './repos/items'
 import type { InvalidDoc } from './repos/shared'
 import { subscribeSettings } from './repos/settings'
 import { syncStore, watchEarlierWrites } from './sync'
+import { useItemClashCount } from './useItemClashCount'
 
 export type DataStatus = 'loading' | 'ready' | 'denied' | 'error'
 
@@ -86,7 +97,9 @@ type InvalidBy = Readonly<Record<string, readonly InvalidDoc[]>>
  */
 export function DataProvider({ children }: { readonly children: ReactNode }) {
   const outbox = useMemo(() => createOutbox(), [])
-  const [rawItems, setRawItems] = useState<readonly Item[]>([])
+  const [serverItems, setServerItems] = useState<readonly Item[]>([])
+  const edits = getItemEdits()
+  const held = useSyncExternalStore(edits.subscribe, edits.getState)
   const [entries, setEntries] = useState<readonly StoredEntry[]>([])
   const [drafts, setDrafts] = useState<readonly StoredDraft[]>([])
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS)
@@ -111,7 +124,8 @@ export function DataProvider({ children }: { readonly children: ReactNode }) {
       subscribeItems(
         {
           onData: (rows, meta) => {
-            setRawItems(rows)
+            setServerItems(rows)
+            if (!meta.fromCache) endClashes(rows)
             syncStore.reportPending('items', meta.pendingCount)
             if (isAnswer(rows, meta.fromCache)) mark('items', meta.fromCache)
           },
@@ -162,7 +176,13 @@ export function DataProvider({ children }: { readonly children: ReactNode }) {
   useEffect(() => watchEarlierWrites(waitForWrites), [])
 
   const invalidDocs = useMemo(() => Object.values(invalidBy).flat(), [invalidBy])
-  useEffect(() => syncStore.reportInvalid(invalidDocs.length), [invalidDocs])
+  const toDecide = useItemClashCount()
+  useEffect(() => syncStore.reportInvalid(invalidDocs.length + toDecide), [invalidDocs, toDecide])
+
+  useEffect(() => itemEditSender.start(window), [])
+  useEffect(() => {
+    syncStore.reportPending('itemEdits', Object.values(held).filter(isUnsent).length)
+  }, [held])
 
   useEffect(() => {
     // Entries that were waiting when the app closed: ask the server, send again if it does not
@@ -206,6 +226,7 @@ export function DataProvider({ children }: { readonly children: ReactNode }) {
     }
   }, [outbox])
 
+  const rawItems = useMemo(() => withHeld(serverItems, held), [serverItems, held])
   const projection = useMemo(
     () => project({ items: rawItems, entries, drafts }),
     [rawItems, entries, drafts],

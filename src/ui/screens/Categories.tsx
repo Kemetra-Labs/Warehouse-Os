@@ -171,7 +171,7 @@ export function CategoriesView({
 
 /** The route `/items/categories`. */
 export function Categories() {
-  const { counts, issueBatchesLoaded } = useData()
+  const { counts, issueBatchesLoaded, stored } = useData()
   const { rows } = useLedger()
   const items = useMemo(() => rows.map((r) => r.item), [rows])
   const counting = useMemo(
@@ -183,9 +183,10 @@ export function Categories() {
       items={items}
       counting={counting}
       countsKnown={issueBatchesLoaded}
-      onMove={async (codes, category) =>
-        (await settleQuickly(setCategory(codes, category))) !== 'failed'
-      }
+      onMove={async (codes, category) => {
+        const moved = stored.items.filter((i) => codes.includes(i.code))
+        return (await settleQuickly(setCategory(moved, category))) !== 'failed'
+      }}
     />
   )
 }

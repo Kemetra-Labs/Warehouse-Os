@@ -1,0 +1,36 @@
+.item {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.item + .item {
+  padding-block-start: var(--space-3);
+  border-block-start: 1px solid var(--hair);
+}
+
+.name {
+  margin: 0;
+  font-weight: 800;
+}
+
+.name a {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--tap-min);
+  color: var(--attn);
+}
+
+.field {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.text {
+  margin: 0;
+}
+
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}

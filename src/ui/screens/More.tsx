@@ -1,6 +1,7 @@
 import { Link } from 'react-router'
 import { useData } from '../../data/DataProvider'
 import { isOpenEntry } from '../../data/outbox'
+import { useItemClashCount } from '../../data/useItemClashCount'
 import { useOutboxEntries } from '../../data/useOutboxEntries'
 import styles from './More.module.css'
 import { usePageBar } from '../components/PageBar'
@@ -162,11 +163,11 @@ export function moreGroups(): readonly { name: string; links: readonly MoreLink[
   return [{ name: 'الشغل المتكرر', links: all.filter((l) => !named.has(l.to)) }, ...groups]
 }
 
-/** What the unsent screen holds: outbox entries (waiting or refused) and unreadable documents. */
+/** What the unsent screen holds: outbox entries, unreadable documents and items to decide on. */
 function useUnsentCount(): number {
   const { outbox, invalidDocs } = useData()
   const open = useOutboxEntries(outbox).entries.filter(isOpenEntry)
-  return open.length + invalidDocs.length
+  return open.length + invalidDocs.length + useItemClashCount()
 }
 
 function Links({

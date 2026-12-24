@@ -6,6 +6,7 @@ import styles from './Home.module.css'
 import { DuplicateNumbers } from './DuplicateNumbers'
 import { RepeatedDeliveries } from './RepeatedDeliveries'
 import { Tile } from './HomeTile'
+import { ItemClashes } from './ItemClashes'
 import { LatestDocuments } from './LatestDocuments'
 import { useWide } from './movements/useWide'
 import { NeedsAttention } from './NeedsAttention'
@@ -67,6 +68,7 @@ function Jobs() {
 function Open() {
   return (
     <>
+      <ItemClashes />
       <RepeatedDeliveries />
       <DuplicateNumbers />
       <OpenWork />

@@ -1,7 +1,19 @@
-import { collection, doc, serverTimestamp, setDoc, updateDoc, writeBatch } from 'firebase/firestore'
+import {
+  arrayUnion,
+  collection,
+  doc,
+  runTransaction,
+  serverTimestamp,
+  updateDoc,
+  writeBatch,
+  type DocumentData,
+} from 'firebase/firestore'
+import { changeOf } from '../../domain/itemEdits'
+import type { StoredItem } from '../../domain/items'
 import { itemSchema, type Item } from '../../domain/types'
 import { stripUndefined } from '../convert'
-import { getFirebase } from '../firebase'
+import { getFirebase, waitForWrites } from '../firebase'
+import { createItemEditSender, getItemEdits, RefusedError, type Decide } from '../itemEdits'
 import type { Listener, Unsubscribe } from '../listener'
 import { listenCollection, type InvalidDoc } from './shared'
 import { watchWrite } from '../sync'
@@ -15,51 +27,138 @@ export function subscribeItems(
     collection(db, 'items'),
     itemSchema,
     {
-      onData: (rows, meta) =>
-        listener.onData(
-          rows.map((r) => r.value),
-          meta,
-        ),
+      onData: (rows, meta) => {
+        latest = rows.map((r) => r.value)
+        listener.onData(latest, meta)
+        for (const look of [...watchers]) look(latest)
+      },
       onError: listener.onError,
     },
     onInvalid,
   )
 }
 
-/** Creates a new item. `updatedAt` is stamped by the server. */
-export function saveItem(item: Omit<Item, 'updatedAt'>): Promise<void> {
+type Written = ReadonlyMap<string, Partial<StoredItem>>
+/** The items as of the latest snapshot. */
+let latest: readonly Item[] = []
+/** Told of every snapshot of the items. */
+const watchers = new Set<(rows: readonly Item[]) => void>()
+const SHOWN_WITHIN_MS = 3_000
+
+const holds = (item: Item | undefined, written: Partial<StoredItem>): boolean =>
+  item !== undefined &&
+  Object.entries(written).every(
+    ([k, v]) => JSON.stringify(item[k as keyof StoredItem] ?? null) === JSON.stringify(v ?? null),
+  )
+
+/** Waits for a snapshot that holds what was written; not for long, another edit may be over it. */
+function shown(written: Written): Promise<void> {
+  if (written.size === 0) return Promise.resolve()
+  return new Promise((resolve) => {
+    const done = (): void => {
+      clearTimeout(timer)
+      watchers.delete(look)
+      resolve()
+    }
+    const look = (rows: readonly Item[]): void => {
+      const byCode = new Map(rows.map((r) => [r.code, r]))
+      if ([...written].every(([code, w]) => holds(byCode.get(code), w))) done()
+    }
+    const timer = setTimeout(done, SHOWN_WITHIN_MS)
+    watchers.add(look)
+    look(latest)
+  })
+}
+
+const REFUSALS: ReadonlySet<unknown> = new Set(['permission-denied', 'invalid-argument'])
+
+/**
+ * Compares and writes in one transaction. A read that fails says nothing about the edit (no
+ * network, or not the owner's account), so only a refused write is a `RefusedError`.
+ */
+async function transact(codes: readonly string[], decide: Decide): Promise<void> {
   const { db } = getFirebase()
-  const data = stripUndefined({ ...item, updatedAt: serverTimestamp() })
-  return watchWrite(setDoc(doc(db, 'items', item.code), data))
+  let reading = true
+  try {
+    await runTransaction(db, async (tx) => {
+      reading = true
+      const refs = codes.map((code) => doc(db, 'items', code))
+      const snaps = await Promise.all(refs.map((ref) => tx.get(ref)))
+      reading = false
+      snaps.forEach((snap, i) => {
+        const ref = refs[i]
+        const code = codes[i]
+        if (!ref || code === undefined) return
+        const { write, create } = decide(code, snap.exists() ? readItem(snap.data()) : null)
+        if (write === null) return
+        const priced = !create && write.priceMinor !== undefined
+        const stamp = priced ? { priceSetAt: serverTimestamp() } : {}
+        const data = stripUndefined({ ...write, ...stamp, updatedAt: serverTimestamp() })
+        if (create) tx.set(ref, data)
+        else tx.update(ref, data)
+      })
+    })
+  } catch (err) {
+    if (!reading && REFUSALS.has((err as { readonly code?: unknown }).code)) {
+      throw new RefusedError()
+    }
+    throw err
+  }
+}
+
+/** Absent optional fields read as the app shows them. What cannot be parsed is compared as it is. */
+function readItem(data: DocumentData): StoredItem {
+  const parsed = itemSchema.safeParse(data)
+  return parsed.success
+    ? parsed.data
+    : ({ gtins: [], nameAr: '', ...data } as unknown as StoredItem)
+}
+
+/** Every item edit of this device goes through here (see `src/domain/itemEdits.ts`). */
+export const itemEditSender = createItemEditSender({
+  store: getItemEdits(),
+  earlierWrites: () => waitForWrites(),
+  transact,
+  shown,
+})
+
+/** Creates a new item. A code that another device used meanwhile is told, never overwritten. */
+export function saveItem(item: StoredItem): Promise<void> {
+  return itemEditSender.hold(new Map([[item.code, item]]))
 }
 
 /**
- * Edits an existing item with only the changed fields (see `itemEditPatch`), so a GTIN a receipt
- * linked meanwhile on another device is not overwritten with the form's old copy. A price set by
- * hand is stamped: it is in use until a later purchase (see `pricesInUse`).
+ * Edits an existing item with only the changed fields (see `itemEditPatch`). `base` is the stored
+ * item as the form opened on it: a field that another device changed since is asked about. A
+ * price set by hand is stamped: it is in use until a later purchase (see `pricesInUse`).
  */
-export function updateItem(
-  code: string,
-  patch: Partial<Omit<Item, 'updatedAt' | 'code' | 'priceSetAt'>>,
-): Promise<void> {
-  const { db } = getFirebase()
-  const stamp = patch.priceMinor === undefined ? {} : { priceSetAt: serverTimestamp() }
-  return watchWrite(
-    updateDoc(
-      doc(db, 'items', code),
-      stripUndefined({ ...patch, ...stamp, updatedAt: serverTimestamp() }),
-    ),
-  )
+export function updateItem(base: Item, patch: Partial<StoredItem>): Promise<void> {
+  return itemEditSender.hold(new Map([[base.code, changeOf(base, patch, Date.now())]]))
 }
 
-/** Puts items in a category, nothing else about them. All of them or, if refused, none. */
-export function setCategory(codes: readonly string[], category: string): Promise<void> {
-  const { db } = getFirebase()
-  const batch = writeBatch(db)
-  for (const code of codes) {
-    batch.update(doc(db, 'items', code), { category, updatedAt: serverTimestamp() })
+/** Puts items in a category, nothing else about them. */
+export function setCategory(items: readonly Item[], category: string): Promise<void> {
+  const at = Date.now()
+  return itemEditSender.hold(new Map(items.map((i) => [i.code, changeOf(i, { category }, at)])))
+}
+
+/**
+ * Barcodes a receipt taught. An item that is itself still waiting on this device takes them
+ * along; the server does not know it yet and would refuse them.
+ */
+export function linkGtins(code: string, gtins: readonly string[]): Promise<void> {
+  const held = getItemEdits().getState()[code]
+  if (held?.kind === 'new' && !held.taken) {
+    const all = [...new Set([...held.item.gtins, ...gtins])]
+    return updateItem({ ...held.item, updatedAt: new Date() }, { gtins: all })
   }
-  return watchWrite(batch.commit())
+  const { db } = getFirebase()
+  return watchWrite(
+    updateDoc(doc(db, 'items', code), {
+      gtins: arrayUnion(...gtins),
+      updatedAt: serverTimestamp(),
+    }),
+  )
 }
 
 /** Firestore allows 500 writes per batch; the import writer stays under it the same way. */

@@ -1,0 +1,274 @@
+/**
+ * An item edit, from the moment it is typed until the server holds it. It keeps the value each
+ * field had when it was changed, so that a field another device changed meanwhile is seen, and
+ * asked about, instead of being written over.
+ */
+import type { StoredItem } from './items'
+import type { Item } from './types'
+
+export type EditField = Exclude<keyof StoredItem, 'code' | 'gtins' | 'priceSetAt'>
+
+/** What a person calls each field. A new item field must be named here: it can clash too. */
+export const FIELD_LABELS: Readonly<Record<EditField, string>> = {
+  page: 'رقم الصفحة',
+  category: 'الفئة',
+  nameAr: 'الاسم بالعربي',
+  nameEn: 'الاسم بالإنجليزي',
+  material: 'الخامة',
+  size: 'المقاس',
+  unit: 'الوحدة',
+  supplier: 'الشركة الموردة',
+  authorityCode: 'كود الهيئة',
+  priceMinor: 'السعر',
+  reorderManual: 'حد الطلب اليدوي',
+  active: 'حالة الصنف',
+}
+const FIELDS = Object.keys(FIELD_LABELS) as EditField[]
+
+export type FieldValue = string | number | boolean | null
+
+export interface FieldEdit {
+  /** Every value this device saw before writing `to`: the server holding one of them is no clash. */
+  readonly from: readonly FieldValue[]
+  readonly to: FieldValue
+  /** The server holds a value this device never saw. Not sent until a person picks one. */
+  readonly clash: boolean
+}
+
+/** Changes to an item that exists. */
+export interface HeldChange {
+  readonly kind: 'change'
+  readonly at: number
+  readonly fields: Readonly<Partial<Record<EditField, FieldEdit>>>
+  /** Barcodes are a set: both devices' additions and removals go in, so they never clash. */
+  readonly addGtins: readonly string[]
+  readonly removeGtins: readonly string[]
+}
+
+/** An item made on this device. */
+export interface HeldNew {
+  readonly kind: 'new'
+  readonly at: number
+  readonly item: StoredItem
+  /** Another device gave the code to another item first. Not sent until a person decides. */
+  readonly taken: boolean
+}
+
+export type HeldEdit = HeldChange | HeldNew
+/** By item code. */
+export type HeldEdits = Readonly<Record<string, HeldEdit>>
+
+const union = <T>(...lists: readonly (readonly T[])[]): T[] => [...new Set(lists.flat())]
+const without = <T>(list: readonly T[], gone: readonly T[]): T[] =>
+  list.filter((v) => !gone.includes(v))
+const entriesOf = (h: HeldChange): [EditField, FieldEdit][] =>
+  Object.entries(h.fields) as [EditField, FieldEdit][]
+const valueOf = (item: Partial<StoredItem>, field: EditField): FieldValue => item[field] ?? null
+
+function orNothing(h: HeldChange): HeldChange | null {
+  const some = entriesOf(h).length + h.addGtins.length + h.removeGtins.length > 0
+  return some ? h : null
+}
+
+/** `patch` typed over `base`, the stored item as this device showed it. */
+export function changeOf(base: StoredItem, patch: Partial<StoredItem>, at: number): HeldChange {
+  const fields = Object.fromEntries(
+    FIELDS.filter((f) => patch[f] !== undefined).map((f): [EditField, FieldEdit] => [
+      f,
+      { from: [valueOf(base, f)], to: valueOf(patch, f), clash: false },
+    ]),
+  )
+  const gtins = patch.gtins ?? base.gtins
+  return {
+    kind: 'change',
+    at,
+    fields,
+    addGtins: without(gtins, base.gtins),
+    removeGtins: without(base.gtins, gtins),
+  }
+}
+
+function changed(item: StoredItem, h: HeldChange): StoredItem {
+  const typed = entriesOf(h).filter(([, e]) => !e.clash)
+  return {
+    ...item,
+    ...(Object.fromEntries(typed.map(([f, e]) => [f, e.to])) as Partial<StoredItem>),
+    gtins: union(without(item.gtins, h.removeGtins), h.addGtins),
+  }
+}
+
+/** A later edit on top of what is still held. */
+export function mergeHeld(prev: HeldEdit | null, next: HeldChange): HeldEdit | null {
+  if (prev === null) return orNothing(next)
+  if (prev.kind === 'new') return { ...prev, item: changed(prev.item, next) }
+  const fields = { ...prev.fields }
+  for (const [f, e] of entriesOf(next)) {
+    const old = fields[f]
+    fields[f] = old ? { ...e, from: union(old.from, [old.to], e.from) } : e
+  }
+  return orNothing({
+    kind: 'change',
+    at: next.at,
+    fields,
+    addGtins: without(union(prev.addGtins, next.addGtins), next.removeGtins),
+    removeGtins: without(union(prev.removeGtins, next.removeGtins), next.addGtins),
+  })
+}
+
+/** Whether some of it can be sent now, without asking anyone. */
+export function isUnsent(h: HeldEdit): boolean {
+  if (h.kind === 'new') return !h.taken
+  return h.addGtins.length + h.removeGtins.length > 0 || entriesOf(h).some(([, e]) => !e.clash)
+}
+
+/** Whether a person has to decide something about it. */
+export const needsChoice = (h: HeldEdit): boolean =>
+  h.kind === 'new' ? h.taken : entriesOf(h).some(([, e]) => e.clash)
+
+export interface Decision {
+  /** The fields to write; the whole item when `create`. Null when the server has it all. */
+  readonly write: Partial<StoredItem> | null
+  readonly create: boolean
+  /** What stays held after the write: what a person has to decide. */
+  readonly left: HeldEdit | null
+  /** The item is not on the server, so there is nothing to edit. */
+  readonly gone: boolean
+}
+
+const isBlank = (field: EditField, v: FieldValue): boolean =>
+  v === null || v === '' || (field === 'priceMinor' && v === 0)
+
+/** The same item made on both devices: what one left empty is filled, the rest is compared. */
+function asChange(mine: HeldNew, server: StoredItem): HeldChange {
+  const fields: Partial<Record<EditField, FieldEdit>> = {}
+  for (const f of FIELDS) {
+    const to = valueOf(mine.item, f)
+    const theirs = valueOf(server, f)
+    if (to === theirs || isBlank(f, to)) continue
+    fields[f] = { from: isBlank(f, theirs) ? [theirs] : [], to, clash: false }
+  }
+  const addGtins = without(mine.item.gtins, server.gtins)
+  return { kind: 'change', at: mine.at, fields, addGtins, removeGtins: [] }
+}
+
+/** What to write, given what the server holds right now. */
+export function decide(held: HeldEdit, server: StoredItem | null): Decision {
+  if (held.kind === 'new') {
+    if (held.taken) return { write: null, create: false, left: held, gone: false }
+    if (server === null) return { write: held.item, create: true, left: null, gone: false }
+    if (server.nameAr.trim() === held.item.nameAr.trim())
+      return decide(asChange(held, server), server)
+    return { write: null, create: false, left: { ...held, taken: true }, gone: false }
+  }
+  if (server === null) return { write: null, create: false, left: null, gone: true }
+  const write: Partial<Record<EditField, FieldValue>> = {}
+  const clashes: Partial<Record<EditField, FieldEdit>> = {}
+  for (const [f, e] of entriesOf(held)) {
+    const theirs = valueOf(server, f)
+    if (e.clash) clashes[f] = e
+    // Written also when it is the same value: a price set again is stamped again.
+    else if (e.from.includes(theirs)) write[f] = e.to
+    else if (theirs !== e.to) clashes[f] = { ...e, clash: true }
+  }
+  const gtins = union(without(server.gtins, held.removeGtins), held.addGtins)
+  const sameGtins =
+    gtins.length === server.gtins.length && gtins.every((g, i) => g === server.gtins[i])
+  const patch = {
+    ...(write as Partial<StoredItem>),
+    ...(sameGtins ? {} : { gtins }),
+  }
+  return {
+    write: Object.keys(patch).length > 0 ? patch : null,
+    create: false,
+    left: orNothing({ ...held, fields: clashes, addGtins: [], removeGtins: [] }),
+    gone: false,
+  }
+}
+
+/**
+ * What is held once the server answered for `sent`, of which `left` stays. `now` may have moved
+ * on while it was sent: what was typed since is kept, over the value that has just landed.
+ */
+export function afterSend(
+  now: HeldEdit | null,
+  sent: HeldEdit,
+  left: HeldEdit | null,
+): HeldEdit | null {
+  if (now === null) return null
+  if (sent.kind === 'new') {
+    if (now.kind !== 'new') return now
+    if (left?.kind === 'new') return { ...now, taken: true }
+    const since = changeOf(sent.item, now.item, now.at)
+    const real = entriesOf(since).filter(([, e]) => !e.from.includes(e.to))
+    return mergeHeld(left, { ...since, fields: Object.fromEntries(real) })
+  }
+  if (now.kind !== 'change') return now
+  const clashes = left?.kind === 'change' ? left.fields : {}
+  const fields: Partial<Record<EditField, FieldEdit>> = {}
+  for (const [f, e] of entriesOf(now)) {
+    const was = sent.fields[f]
+    const same = was !== undefined && was.to === e.to && was.from.length === e.from.length
+    const kept = same ? clashes[f] : e
+    if (kept) fields[f] = kept
+  }
+  return orNothing({
+    ...now,
+    fields,
+    addGtins: without(now.addGtins, sent.addGtins),
+    removeGtins: without(now.removeGtins, sent.removeGtins),
+  })
+}
+
+/** A person picked: this device's value, over `theirs` that they were shown, or the other one. */
+export function resolveField(
+  held: HeldEdit,
+  field: EditField,
+  pick: 'mine' | 'theirs',
+  theirs: FieldValue,
+): HeldEdit | null {
+  if (held.kind !== 'change') return held
+  const { [field]: edit, ...rest } = held.fields
+  if (edit === undefined) return held
+  if (pick === 'theirs') return orNothing({ ...held, fields: rest })
+  const mine = { ...edit, from: union(edit.from, [theirs]), clash: false }
+  return { ...held, fields: { ...rest, [field]: mine } }
+}
+
+/** Drops the clashes that ended by themselves: the server now holds this device's value. */
+export function withoutEnded(held: HeldEdits, items: readonly Item[]): HeldEdits {
+  const byCode = new Map(items.map((i) => [i.code, i]))
+  let ended = false
+  const out: Record<string, HeldEdit> = {}
+  for (const [code, h] of Object.entries(held)) {
+    const item = byCode.get(code)
+    let next: HeldEdit | null = h
+    if (item && h.kind === 'change') {
+      const open = entriesOf(h).filter(([f, e]) => !(e.clash && valueOf(item, f) === e.to))
+      if (open.length < entriesOf(h).length) {
+        ended = true
+        next = orNothing({ ...h, fields: Object.fromEntries(open) })
+      }
+    }
+    if (next) out[code] = next
+  }
+  return ended ? out : held
+}
+
+/** The catalogue as this device should show it: with what was typed here and is not sent yet. */
+export function withHeld(items: readonly Item[], held: HeldEdits): readonly Item[] {
+  if (Object.keys(held).length === 0) return items
+  const known = new Set(items.map((i) => i.code))
+  const edited = items.map((item): Item => {
+    const h = held[item.code]
+    if (h?.kind !== 'change') return item
+    const price = h.fields.priceMinor
+    const stamp = price && !price.clash ? { priceSetAt: new Date(h.at) } : {}
+    return { ...item, ...changed(item, h), ...stamp }
+  })
+  const made = Object.values(held).flatMap((h): Item[] =>
+    h.kind === 'new' && !h.taken && !known.has(h.item.code)
+      ? [{ ...h.item, updatedAt: new Date(h.at) }]
+      : [],
+  )
+  return [...edited, ...made]
+}
