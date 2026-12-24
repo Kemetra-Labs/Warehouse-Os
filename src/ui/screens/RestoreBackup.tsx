@@ -61,6 +61,7 @@ export function RestoreBackup({ makeStore = createRestoreStore }: RestoreBackupP
         drafts: read.drafts,
         photos: read.photos,
         orders: read.orders,
+        pastOrders: read.pastOrders,
         kits: read.kits,
         settlements: read.settlements,
         settings: read.settings,
@@ -85,6 +86,7 @@ export function RestoreBackup({ makeStore = createRestoreStore }: RestoreBackupP
         drafts: read.drafts,
         photos: read.photos,
         orders: read.orders,
+        pastOrders: read.pastOrders,
         kits: read.kits,
         settlements: read.settlements,
         settings: read.settings,
@@ -173,6 +175,11 @@ export function RestoreBackup({ makeStore = createRestoreStore }: RestoreBackupP
                 سجلات طلبات هتتضاف: <b>{ready.summary.ordersToWrite}</b>
               </li>
             ) : null}
+            {ready.summary.pastOrdersToWrite > 0 ? (
+              <li>
+                طلبات قديمة هتتضاف: <b>{ready.summary.pastOrdersToWrite}</b>
+              </li>
+            ) : null}
             {ready.summary.kitsToWrite > 0 ? (
               <li>
                 أطقم هتتضاف: <b>{ready.summary.kitsToWrite}</b>
@@ -195,6 +202,12 @@ export function RestoreBackup({ makeStore = createRestoreStore }: RestoreBackupP
             <p className={styles.warning} role="alert">
               في النسخة {ready.summary.photosRefused} صورة مش هترجع دلوقتي، لأن قواعد السيرفر قديمة.
               انشر نسخة البرنامج الجديدة واعمل الاستعادة تاني، ومفيش حاجة هتتكرر.
+            </p>
+          ) : null}
+          {ready.summary.pastOrdersRefused > 0 ? (
+            <p className={styles.warning} role="alert">
+              في النسخة {ready.summary.pastOrdersRefused} طلب قديم مش هيرجع دلوقتي، لأن قواعد
+              السيرفر قديمة. انشر نسخة البرنامج الجديدة واعمل الاستعادة تاني، ومفيش حاجة هتتكرر.
             </p>
           ) : null}
           {ready.summary.kitsRefused > 0 ? (
@@ -242,6 +255,9 @@ export function RestoreBackup({ makeStore = createRestoreStore }: RestoreBackupP
           {stage.summary.draftsToWrite > 0 ? ` و${stage.summary.draftsToWrite} مسودة` : ''}
           {stage.summary.photosToWrite > 0 ? ` و${stage.summary.photosToWrite} صورة` : ''}
           {stage.summary.ordersToWrite > 0 ? ` و${stage.summary.ordersToWrite} سجل طلب` : ''}
+          {stage.summary.pastOrdersToWrite > 0
+            ? ` و${stage.summary.pastOrdersToWrite} طلب قديم`
+            : ''}
           {stage.summary.kitsToWrite > 0 ? ` و${stage.summary.kitsToWrite} طقم` : ''}
           {stage.summary.settlementsToWrite > 0
             ? ` و${stage.summary.settlementsToWrite} تسوية ناقص`

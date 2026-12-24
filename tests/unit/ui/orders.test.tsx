@@ -25,6 +25,7 @@ vi.mock('../../../src/data/useLedger', () => ({
   useLedger: () => ({ rows: mocks.rows, months: 1 }),
 }))
 vi.mock('../../../src/data/repos/orders', () => ({
+  subscribePastOrders: () => () => undefined,
   subscribeOrders: (listener: unknown) => {
     mocks.listeners.push(listener)
     return () => undefined
@@ -38,6 +39,11 @@ const out = (code: string, supplier: string) => ({
   balance: 0,
   reorder: 5,
   status: 'نافد',
+})
+const receipt = mov({
+  qty: 2,
+  businessDate: '2026-12-21',
+  source: { kind: 'receipt', id: 'r1' },
 })
 const order = (itemCode: string, over: Partial<Order> = {}): Order => ({
   itemCode,
@@ -98,9 +104,10 @@ describe('the order list that remembers', () => {
     type(field('الكمية المطلوبة من صنف SCR-01'), '٨')
     act(() => document.querySelectorAll<HTMLInputElement>('input[type=checkbox]')[1]?.click())
     press('سجّل 1 صنف في الطريق')
-    expect(mocks.save).toHaveBeenCalledExactlyOnceWith([
-      { itemCode: 'SCR-01', qty: 8, orderedOn: '2026-12-22', known: [] },
-    ])
+    expect(mocks.save).toHaveBeenCalledExactlyOnceWith(
+      [{ itemCode: 'SCR-01', qty: 8, orderedOn: '2026-12-22', known: [] }],
+      [],
+    )
     expect(document.querySelector('input[type=checkbox]')).toBeNull()
   })
 
@@ -150,15 +157,10 @@ describe('the order list that remembers', () => {
     expect(coming()).toContain('الطلب 3 بتاريخ 20/12/2026 (من يومين)')
     press('سجّل اللي اتطلب')
     press('سجّل 1 صنف في الطريق')
-    expect(mocks.save).toHaveBeenCalledWith([
-      { itemCode: 'SCR-01', qty: 5, orderedOn: '2026-12-20', known: [] },
-    ])
-  })
-
-  const receipt = mov({
-    qty: 2,
-    businessDate: '2026-12-21',
-    source: { kind: 'receipt', id: 'r1' },
+    expect(mocks.save).toHaveBeenCalledWith(
+      [{ itemCode: 'SCR-01', qty: 5, orderedOn: '2026-12-20', known: [] }],
+      [],
+    )
   })
 
   it('counts a receipt off the order', async () => {
@@ -194,14 +196,57 @@ describe('the order list that remembers', () => {
     press('عدّل')
     type(field('لسه جاي كام'), '7')
     press('احفظ')
-    expect(mocks.save).toHaveBeenCalledExactlyOnceWith([
-      { itemCode: 'SCR-01', qty: 7, orderedOn: '2026-12-20', known: [] },
-    ])
+    expect(mocks.save).toHaveBeenCalledExactlyOnceWith(
+      [{ itemCode: 'SCR-01', qty: 7, orderedOn: '2026-12-20', known: [] }],
+      [],
+    )
     press('عدّل')
     press('مش جاي خلاص، شيله من الطلبات')
     expect(mocks.drop).not.toHaveBeenCalled()
-    press('أيوه، شيله')
-    expect(mocks.drop).toHaveBeenCalledExactlyOnceWith('SCR-01')
+    press('الشركة مش هتجيبه')
+    expect(mocks.drop).toHaveBeenLastCalledWith('SCR-01', {
+      ...order('SCR-01'),
+      id: 'SCR-01_2026-12-20',
+      closedOn: '2026-12-22',
+      gaveUp: true,
+    })
+    press('عدّل')
+    press('مش جاي خلاص، شيله من الطلبات')
+    press('كان متسجّل بالغلط')
+    expect(mocks.drop).toHaveBeenLastCalledWith('SCR-01', undefined)
+  })
+
+  it('puts away an order that came whole when the item is asked for again', async () => {
+    mocks.movements = [{ ...receipt, qty: 3 }]
+    await mount()
+    answer([order('SCR-01')])
+    press('سجّل اللي اتطلب')
+    act(() => document.querySelectorAll<HTMLInputElement>('input[type=checkbox]')[1]?.click())
+    press('سجّل 1 صنف في الطريق')
+    expect(mocks.save).toHaveBeenCalledExactlyOnceWith(
+      [{ itemCode: 'SCR-01', qty: 5, orderedOn: '2026-12-22', known: [] }],
+      [{ ...order('SCR-01'), id: 'SCR-01_2026-12-20', closedOn: '2026-12-22', gaveUp: false }],
+    )
+  })
+
+  it('compares what the companies ask while the order is prepared', async () => {
+    const bought = (id: string, supplier: string, priceMinor: number, day: string) =>
+      mov({ supplier, priceMinor, businessDate: day, source: { kind: 'receipt', id } })
+    mocks.movements = [
+      bought('r1', 'النيل', 12_550, '2026-11-03'),
+      bought('r2', 'الأمل', 11_000, '2026-10-01'),
+    ]
+    await mount()
+    answer([order('SCR-01', { qty: 5, orderedOn: '2026-11-01' })])
+    const hint = 'أرخص عند الأمل: 110.00 ج يوم 01/10/2026'
+    expect(host.querySelector('[aria-label="كشف الطلبات"] li')?.textContent).toContain(hint)
+    press('سجّل اللي اتطلب')
+    const list = document.querySelector('ul[aria-label="سعر صنف SCR-01 عند كل شركة"]')
+    expect([...(list?.children ?? [])].map((li) => li.textContent)).toEqual([
+      'الأمل الأرخص110.00آخر سعر يوم 01/10/2026',
+      'النيل 125.50آخر سعر يوم 03/11/2026 · بتوصّل عادةً في يومين',
+    ])
+    expect(document.querySelector('ul[aria-label="سعر صنف SCR-02 عند كل شركة"]')).toBeNull()
   })
 
   it('shows one company at a time', async () => {

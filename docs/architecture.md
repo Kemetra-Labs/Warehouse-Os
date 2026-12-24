@@ -9,6 +9,7 @@
 | `drafts/{id}` | Receipt and issue drafts | Editable until an entry with the same id exists |
 | `settings/app` | App settings | Schema-checked |
 | `orders/{code}` | What is on the way of an item | Schema-checked |
+| `pastOrders/{id}` | An order that is over | Schema-checked |
 | `kits/{id}` | Items that go out together, under a name | Schema-checked |
 | `settlements/{id}` | How a missing piece was closed | Owner creates and deletes, never edits |
 | `photos/{code}` | An item's small photo (320 px) | Owner only, JPEG, size-limited |
@@ -152,6 +153,15 @@ balances do not set what is usual.
   invoiced against counted, line by line, at the invoice's price. Short and over are never set against
   each other. The statement's own figures are what the receipts said then; what was closed since is
   counted beside them, from Missing pieces below.
+- **Company deliveries** (`src/domain/supplierDelivery.ts`). Per company, the days from the recorded
+  order to the last piece it brought of it, each item apart, and the shortage of its invoices. The
+  usual figure is the middle one, rounded up: at least half came within it. Only orders that came
+  whole are timed, by the company on the receipt; what is waiting or was given up counts on the
+  company of the item's card, for nothing else tells it. Pieces added to an open order are timed from
+  its first day.
+- **Prices by company** (`companyPrices` in `src/domain/prices.ts`). The last price of each company
+  for an item, from standing receipts only, shown while an order is prepared and on the item card
+  when two companies or more sold it. Never printed: the order paper can go to one of them.
 - **Batch trace** (`src/domain/batchTrace.ts`), for a recall. Issues carry no batch, so it lists
   where the batch came from (cancelled receipts too), the most that can be left, and every issue it
   could have left with, even one below zero before the receipt was recorded. Where the journal
@@ -229,6 +239,12 @@ many pieces, the day, and the receipts that were there already (`known`). It is 
 - The last device to write an order wins, so one edited offline can replace a newer one.
 - An item has one order. Asking for more while some is on the way adds to it and keeps its day. Writing
   it again keeps what arrived inside it, so a later cancel still works (`orderFor`).
+- **An order that is over is put away** in `pastOrders/{item}_{day}`, in the batch that replaces or
+  deletes it: when the item is asked for again after it came whole, or when the person says the
+  company will not bring the rest (`gaveUp`). One written by mistake is only deleted. What came for it
+  is still derived from the receipts, up to the day it was put away. The id is the same on both devices.
+  Under rules older than it, orders are recorded and nothing is put away. An app older than it refuses
+  a backup that holds any.
 - An item that what is on the way covers leaves the reorder list. When less came and no more will, the
   person corrects the order or drops it, and the item is asked for again.
 - Orders have a listener of their own (`useSideCollection`, shared with the photos): no screen waits

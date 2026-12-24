@@ -3,7 +3,7 @@ import { countedLines, scopeLabel } from '../domain/count'
 import { toMillis } from '../domain/dates'
 import type { CountRow, MovementRow, StoredDraft, StoredEntry } from '../domain/entry'
 import type { Kit } from '../domain/kits'
-import type { Order } from '../domain/orders'
+import type { Order, PastOrder } from '../domain/orders'
 import type { Settlement } from '../domain/missing'
 import type { SmallPhoto } from '../domain/photos'
 import type { IssueBatch, Item, Receipt, Settings } from '../domain/types'
@@ -334,6 +334,8 @@ export interface BackupData {
     readonly photos?: readonly SmallPhoto[]
     /** What is on the way. */
     readonly orders?: readonly Order[]
+    /** The orders that are over. */
+    readonly pastOrders?: readonly PastOrder[]
     /** The kits of items that go out together. */
     readonly kits?: readonly Kit[]
     /** What closed pieces missing from deliveries. */
@@ -394,6 +396,7 @@ function storedRows(stored: BackupData['stored']): DataRow[] {
     ...stored.drafts.flatMap((draft) => dataRows('draft', draft.id, draft)),
     ...(stored.photos ?? []).flatMap((p) => dataRows('photo', p.itemCode, p)),
     ...(stored.orders ?? []).flatMap((o) => dataRows('order', o.itemCode, o)),
+    ...(stored.pastOrders ?? []).flatMap((o) => dataRows('pastOrder', o.id, o)),
     ...(stored.kits ?? []).flatMap((k) => dataRows('kit', k.id, k)),
     ...(stored.settlements ?? []).flatMap((s) => dataRows('settlement', s.id, s)),
     ...dataRows('settings', 'app', settingsJson(stored.settings, ms)),

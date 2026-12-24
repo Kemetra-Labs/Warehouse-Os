@@ -4,6 +4,7 @@
  */
 import { cairoToday, toMillis } from './dates'
 import type { MovementRow } from './entry'
+import { nameKey } from './search'
 import { MOVEMENT_TYPES, type Item, type Receipt } from './types'
 
 export interface PricePoint {
@@ -166,6 +167,59 @@ export function priceChanges(
       ]
     })
     .sort((a, b) => (b.percent ?? Infinity) - (a.percent ?? Infinity) || a.item.page - b.item.page)
+}
+
+/** What one company last asked for an item. */
+export interface CompanyPrice {
+  /** As `supplierKey` has it. */
+  readonly key: string
+  readonly name: string
+  readonly priceMinor: number
+  /** The day of the receipt it was paid on. */
+  readonly day: string
+  readonly receiptId: string
+}
+
+/**
+ * The last price of each company for each item, the cheapest first, from the standing receipts. A
+ * receipt with no company or no price says nothing. The workbook's rows carry the item's own price,
+ * not the company's, so they are left out.
+ */
+export function companyPrices(
+  movements: readonly MovementRow[],
+): ReadonlyMap<string, readonly CompanyPrice[]> {
+  const reversed = new Set(movements.flatMap((m) => (m.reverses === null ? [] : [m.reverses])))
+  const latest = new Map<string, Map<string, CompanyPrice & { readonly ms: number }>>()
+  for (const m of movements) {
+    if (m.type !== MOVEMENT_TYPES.ADD || m.source.kind !== 'receipt' || m.source.id === null)
+      continue
+    const name = m.supplier?.trim() ?? ''
+    const key = nameKey(name)
+    if (key === '' || m.priceMinor <= 0 || reversed.has(m.id)) continue
+    const ms = toMillis(m.postedAt)
+    const ofItem = latest.get(m.itemCode) ?? new Map<string, CompanyPrice & { ms: number }>()
+    latest.set(m.itemCode, ofItem)
+    const known = ofItem.get(key)
+    // Two lines of one receipt with two prices: the first stands, as in `pricesInUse`.
+    if (known && (known.day > m.businessDate || (known.day === m.businessDate && known.ms >= ms)))
+      continue
+    ofItem.set(key, {
+      key,
+      name,
+      priceMinor: m.priceMinor,
+      day: m.businessDate,
+      receiptId: m.source.id,
+      ms,
+    })
+  }
+  return new Map(
+    [...latest].map(([code, ofItem]) => [
+      code,
+      [...ofItem.values()]
+        .map(({ ms: _ms, ...price }) => price)
+        .sort((a, b) => a.priceMinor - b.priceMinor || b.day.localeCompare(a.day)),
+    ]),
+  )
 }
 
 /** The same day `months` earlier, or the last of that month when it is shorter. */

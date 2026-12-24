@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { useData } from '../../../data/DataProvider'
 import { useOrders } from '../../../data/OrdersProvider'
+import { usePastOrders } from '../../../data/PastOrdersProvider'
 import { deleteOrder, saveOrders } from '../../../data/repos/orders'
 import { useLedger } from '../../../data/useLedger'
 import { formatDay } from '../../../domain/fieldInput'
@@ -10,15 +11,19 @@ import {
   daysBetween,
   onTheWay,
   orderFor,
+  putAway,
+  replacedOrders,
   type OnTheWay,
   type StillToCome,
 } from '../../../domain/orders'
+import { companyPrices, type CompanyPrice } from '../../../domain/prices'
 import { reorderList, type ReorderRow } from '../../../domain/reports'
 import type { Item } from '../../../domain/types'
 import { Bdi } from '../../components/Bdi'
 import { Button } from '../../components/Button'
 import { ItemName } from '../../components/ItemName'
 import { SizeText } from '../../components/SizeText'
+import { useCompanyDays } from '../useCompanyDays'
 import { downloadReorder } from '../exportActions'
 import { EditOrder, OrderSheet, type Asked } from './OrderSheets'
 import { HowCounted } from './HowCounted'
@@ -88,6 +93,23 @@ function OnTheWayList(props: {
   )
 }
 
+/**
+ * Another company's last price under the one in use. On the screen only: the paper can go to the
+ * company, and what others ask is not for its eyes.
+ */
+function Cheaper(props: {
+  readonly prices: readonly CompanyPrice[] | undefined
+  readonly now: number
+}) {
+  const [best, other] = props.prices ?? []
+  if (!best || !other || best.priceMinor >= props.now) return null
+  return (
+    <small className={styles.hint}>
+      أرخص عند {best.name}: <Bdi>{formatMoney(best.priceMinor)}</Bdi> ج يوم {formatDay(best.day)}
+    </small>
+  )
+}
+
 const SORTS: SortColumns<ReorderRow> = {
   name: (r) => r.item.nameAr,
   company: (r) => r.item.supplier.trim(),
@@ -108,6 +130,9 @@ export default function Reorder() {
   const asked = Number(params.get('cover'))
   const cover = COVERS.includes(asked) ? asked : DEFAULT_COVER
   const { orders, loaded, denied } = useOrders()
+  const { denied: noPast } = usePastOrders()
+  const prices = useMemo(() => companyPrices(movements), [movements])
+  const usualDays = useCompanyDays()
   const [ordering, setOrdering] = useState(false)
   const [editing, setEditing] = useState<string | null>(null)
   const today = useCairoToday()
@@ -153,7 +178,12 @@ export default function Reorder() {
     )
   // Not awaited: offline it waits on the device, and a refusal shows in the sync pill.
   const save = (next: readonly StillToCome[]): void => {
-    saveOrders(next.map((o) => orderFor(o, orders, movements))).catch(() => undefined)
+    // What came whole and is asked for again is kept, for how long the company took.
+    const past = noPast ? [] : replacedOrders(next, orders, movements, today)
+    saveOrders(
+      next.map((o) => orderFor(o, orders, movements)),
+      past,
+    ).catch(() => undefined)
     setOrdering(false)
     setEditing(null)
   }
@@ -170,8 +200,10 @@ export default function Reorder() {
       }),
     )
   const edited = allComing.find((o) => o.itemCode === editing)
-  const drop = (code: string): void => {
-    deleteOrder(code).catch(() => undefined)
+  const drop = (code: string, gaveUp: boolean): void => {
+    const order = orders.find((o) => o.itemCode === code)
+    const past = order && gaveUp && !noPast ? putAway(order, today, true) : undefined
+    deleteOrder(code, past).catch(() => undefined)
     setEditing(null)
   }
   const pieces = rows.reduce((n, r) => n + r.suggested, 0)
@@ -250,6 +282,7 @@ export default function Reorder() {
                       {r.reorder} · في الشهر {r.monthly}
                       {r.onTheWay > 0 ? ` · في الطريق ${r.onTheWay}` : ''}
                     </small>
+                    <Cheaper prices={prices.get(r.item.code)} now={r.item.priceMinor} />
                   </span>
                   <span className={styles.ask}>
                     <small>اطلب</small>
@@ -301,6 +334,7 @@ export default function Reorder() {
                   </td>
                   <td className={styles.nameCol}>
                     <Link to={`/items/${r.item.code}`}>{r.item.nameAr}</Link>
+                    <Cheaper prices={prices.get(r.item.code)} now={r.item.priceMinor} />
                   </td>
                   <td>
                     <SizeText size={r.item.size} />
@@ -342,6 +376,8 @@ export default function Reorder() {
         <OrderSheet
           rows={rows}
           today={today}
+          prices={prices}
+          usualDays={usualDays}
           onSave={saveAsked}
           onClose={() => setOrdering(false)}
         />

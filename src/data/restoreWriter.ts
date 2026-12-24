@@ -1,6 +1,6 @@
 import type { BackupDraft, BackupEntry, BackupItem, BackupSettings } from '../excel/readBackup'
 import type { Kit } from '../domain/kits'
-import type { Order } from '../domain/orders'
+import type { Order, PastOrder } from '../domain/orders'
 import type { Settlement } from '../domain/missing'
 import type { SmallPhoto } from '../domain/photos'
 import { chunk, MAX_BATCH_OPS, type ImportProgress, type PlannedOp } from './importWriter'
@@ -23,6 +23,9 @@ export interface RestorePlan {
   readonly ordersToWrite: number
   /** As with the photos. */
   readonly ordersRefused: number
+  readonly pastOrdersToWrite: number
+  /** As with the photos. */
+  readonly pastOrdersRefused: number
   readonly kitsToWrite: number
   /** As with the photos. */
   readonly kitsRefused: number
@@ -61,6 +64,7 @@ export interface RestoreData {
   readonly drafts: readonly BackupDraft[]
   readonly photos?: readonly SmallPhoto[]
   readonly orders?: readonly Order[]
+  readonly pastOrders?: readonly PastOrder[]
   readonly kits?: readonly Kit[]
   readonly settlements?: readonly Settlement[]
   readonly settings: BackupSettings | null
@@ -74,6 +78,8 @@ export interface Existing {
   readonly photoCodes?: ReadonlySet<string> | null
   /** Items that have an order. Null as above. */
   readonly orderCodes?: ReadonlySet<string> | null
+  /** The ids of the orders put away. Null as above. */
+  readonly pastOrderIds?: ReadonlySet<string> | null
   /** The ids of the kits. Null as above. */
   readonly kitIds?: ReadonlySet<string> | null
   /** The ids of the settlements. Null as above. */
@@ -188,6 +194,14 @@ function orderOps(orders: readonly Order[], input: RestoreInput): PlannedOp[] {
     }))
 }
 
+function pastOrderOps(rows: readonly PastOrder[], input: RestoreInput): PlannedOp[] {
+  const { pastOrderIds = new Set<string>() } = input.existing
+  if (pastOrderIds === null) return []
+  return rows
+    .filter((o) => !pastOrderIds.has(o.id))
+    .map((o) => ({ collection: 'pastOrders', id: o.id, data: { ...o }, stamp: null, movements: 0 }))
+}
+
 function kitOps(kits: readonly Kit[], input: RestoreInput): PlannedOp[] {
   const { kitIds = new Set<string>() } = input.existing
   if (kitIds === null) return []
@@ -232,6 +246,7 @@ export function planRestore(input: RestoreInput): RestorePlan {
     })
   const photos = photoOps(input.photos ?? [], input)
   const orders = orderOps(input.orders ?? [], input)
+  const pastOrders = pastOrderOps(input.pastOrders ?? [], input)
   const kits = kitOps(input.kits ?? [], input)
   const settlements = settlementOps(input.settlements ?? [], input)
   const movementsToWrite = [...plain, ...cancels].reduce((sum, op) => sum + op.movements, 0)
@@ -243,6 +258,7 @@ export function planRestore(input: RestoreInput): RestorePlan {
       ...chunk(cancels, ENTRIES_PER_BATCH),
       ...chunk(draftOps, DRAFTS_PER_BATCH),
       ...chunk(orders, MAX_BATCH_OPS),
+      ...chunk(pastOrders, MAX_BATCH_OPS),
       ...chunk(kits, MAX_BATCH_OPS),
       ...chunk(settlements, MAX_BATCH_OPS),
       ...chunk(photos, PHOTOS_PER_BATCH),
@@ -255,6 +271,8 @@ export function planRestore(input: RestoreInput): RestorePlan {
     photosRefused: existing.photoCodes === null ? (input.photos ?? []).length : 0,
     ordersToWrite: orders.length,
     ordersRefused: existing.orderCodes === null ? (input.orders ?? []).length : 0,
+    pastOrdersToWrite: pastOrders.length,
+    pastOrdersRefused: existing.pastOrderIds === null ? (input.pastOrders ?? []).length : 0,
     kitsToWrite: kits.length,
     kitsRefused: existing.kitIds === null ? (input.kits ?? []).length : 0,
     settlementsToWrite: settlements.length,

@@ -19,7 +19,8 @@ export type StampField = 'updatedAt' | 'postedAt'
  * `serverTimestamp()` under `stamp`, which keeps the planner pure and testable.
  */
 export interface PlannedOp {
-  readonly collection: 'items' | 'entries' | 'drafts' | 'photos' | 'orders' | 'kits' | 'settlements'
+  readonly collection:
+    'items' | 'entries' | 'drafts' | 'photos' | 'orders' | 'pastOrders' | 'kits' | 'settlements'
   readonly id: string
   readonly data: Readonly<Record<string, unknown>>
   readonly stamp: StampField | null

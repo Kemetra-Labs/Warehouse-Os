@@ -72,6 +72,7 @@ describe('More', () => {
         [
           ['/reports/reps', 'كشف حساب المندوب'],
           ['/reports/companies', 'كشف حساب الشركة'],
+          ['/reports/delivery', 'التزام الشركات'],
           ['/reports/missing', 'متابعة الناقص'],
         ],
       ],

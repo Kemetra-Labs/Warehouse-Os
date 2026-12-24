@@ -244,6 +244,7 @@ test.describe('no horizontal overflow at 412 px', () => {
     await visit(page, '/reports/expiry', 'expiry list')
     await visit(page, '/reports/shortages', 'shortages')
     await visit(page, '/reports/missing', 'missing pieces')
+    await visit(page, '/reports/delivery', 'company deliveries')
     await visit(page, '/reports/reps', 'representatives')
     await visit(page, '/reports/stagnant', 'stagnant items')
     await visit(page, '/reports/prices', 'price changes')

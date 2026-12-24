@@ -167,6 +167,34 @@ describe('planRestore', () => {
     expect(plan(null)).toMatchObject({ ordersToWrite: 0, ordersRefused: 3 })
   })
 
+  it('puts back the orders that are over, only where they are taken', () => {
+    const over = (id: string) => ({
+      id,
+      itemCode: id.slice(0, 6),
+      qty: 4,
+      orderedOn: '2026-10-01',
+      known: [],
+      closedOn: '2026-10-20',
+      gaveUp: false,
+    })
+    const plan = (pastOrderIds: ReadonlySet<string> | null) =>
+      planRestore({
+        items: [],
+        entries: [],
+        drafts: [],
+        pastOrders: [over('SCR-01_2026-10-01'), over('SCR-02_2026-10-01')],
+        settings: null,
+        existing: { ...NONE, pastOrderIds },
+        ctx: { uid: 'u' },
+      })
+    const some = plan(new Set(['SCR-02_2026-10-01']))
+    expect(some).toMatchObject({ pastOrdersToWrite: 1, pastOrdersRefused: 0 })
+    expect(some.batches.flat().map((op) => [op.collection, op.id])).toEqual([
+      ['pastOrders', 'SCR-01_2026-10-01'],
+    ])
+    expect(plan(null)).toMatchObject({ pastOrdersToWrite: 0, pastOrdersRefused: 2 })
+  })
+
   it('puts back the kits that are not there, only where kits are taken', () => {
     const kit = (id: string) => ({ id, name: id, lines: [{ itemCode: 'SCR-01', qty: 2 }] })
     const plan = (kitIds: ReadonlySet<string> | null) =>

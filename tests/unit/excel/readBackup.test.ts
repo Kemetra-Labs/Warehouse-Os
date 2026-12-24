@@ -179,6 +179,29 @@ describe('readBackup', () => {
     expect((await read(withRows([{ ...closing, qty: 0 }]))).settlements).toEqual([])
   })
 
+  it('reads back the orders that are over, and refuses one that makes no sense', async () => {
+    const over = {
+      id: 'SCR-01_2026-10-01',
+      itemCode: 'SCR-01',
+      qty: 4,
+      orderedOn: '2026-10-01',
+      known: ['r1'],
+      closedOn: '2026-10-20',
+      gaveUp: true,
+    }
+    const withPast = (pastOrders: (typeof over)[]) => ({
+      ...FULL,
+      stored: { ...FULL.stored, pastOrders },
+    })
+    const back = await read(withPast([over]))
+    expect(back.errors).toEqual([])
+    expect(back.pastOrders).toEqual([over])
+    expect((await read()).pastOrders).toEqual([])
+    const bad = await read(withPast([{ ...over, qty: 0 }]))
+    expect(bad.pastOrders).toEqual([])
+    expect(bad.errors[0]).toContain('طلب قديم SCR-01_2026-10-01')
+  })
+
   it('reads back the kits, and refuses one with nothing in it', async () => {
     const kit = { id: 'k1', name: 'طقم فخذ', lines: [{ itemCode: 'SCR-01', qty: 6 }] }
     const withKits = (kits: (typeof kit)[]) => ({ ...FULL, stored: { ...FULL.stored, kits } })

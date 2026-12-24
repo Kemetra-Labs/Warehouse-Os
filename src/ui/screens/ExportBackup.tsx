@@ -7,6 +7,7 @@ import { isOpenEntry } from '../../data/outbox'
 import { useOutboxEntries } from '../../data/useOutboxEntries'
 import { markBackupDone } from '../../data/repos/settings'
 import { useOrders } from '../../data/OrdersProvider'
+import { usePastOrders } from '../../data/PastOrdersProvider'
 import { usePhotos } from '../../data/PhotosProvider'
 import { backupReminder } from '../../domain/backupReminder'
 import { cairoToday } from '../../domain/dates'
@@ -42,6 +43,7 @@ export function ExportBackup({ primary = false }: ExportBackupProps) {
   } = useData()
   const { photos, confirmed: photosConfirmed, denied: noPhotos } = usePhotos()
   const { orders, confirmed: ordersConfirmed, denied: noOrders } = useOrders()
+  const { past, confirmed: pastConfirmed, denied: noPast } = usePastOrders()
   const { kits, confirmed: kitsConfirmed, denied: noKits } = useKits()
   const { settlements, confirmed: settlementsConfirmed, denied: noSettlements } = useSettlements()
   const { entries: unsent } = useOutboxEntries(outbox)
@@ -51,6 +53,7 @@ export function ExportBackup({ primary = false }: ExportBackupProps) {
     serverConfirmed &&
     (photosConfirmed || noPhotos) &&
     (ordersConfirmed || noOrders) &&
+    (pastConfirmed || noPast) &&
     (kitsConfirmed || noKits) &&
     (settlementsConfirmed || noSettlements) &&
     !unsent.some(isOpenEntry) &&
@@ -71,7 +74,14 @@ export function ExportBackup({ primary = false }: ExportBackupProps) {
       receipts,
       issueBatches,
       counts,
-      stored: { ...stored, photos: [...photos.values()], orders, kits, settlements },
+      stored: {
+        ...stored,
+        photos: [...photos.values()],
+        orders,
+        pastOrders: past,
+        kits,
+        settlements,
+      },
     }
     setBusy(true)
     setError(null)
