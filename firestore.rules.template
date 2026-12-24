@@ -266,19 +266,31 @@ service cloud.firestore {
         && d.id == id && id.size() <= 40
         && d.get('receiptId', null) is string && d.receiptId.size() > 0 && d.receiptId.size() <= 100
         && d.get('fileId', null) is string && d.fileId.size() > 0 && d.fileId.size() <= 40
-        && d.get('at', null) is int;
+        && d.get('at', null) is int
+        && existsAfter(/databases/$(database)/documents/invoiceFiles/$(d.fileId));
+    }
+
+    // The photos of a cancelled receipt stay: its corrected copy shows the same pictures. The rules
+    // hold this, since a device that has not heard of the cancel could still send a delete.
+    function invoiceOpen(receiptId) {
+      return !exists(entryPath('cancel-' + receiptId));
     }
 
     match /invoicePages/{id} {
-      allow read, delete: if isOwner();
+      allow read: if isOwner();
+      allow delete: if isOwner() && invoiceOpen(resource.data.receiptId);
       allow create: if isOwner() && validInvoicePage(request.resource.data, id);
     }
 
     match /invoiceFiles/{id} {
-      allow read, delete: if isOwner();
+      allow read: if isOwner();
+      allow delete: if isOwner() && invoiceOpen(resource.data.receiptId);
       allow create: if isOwner()
-        && request.resource.data.keys().hasOnly(['id', 'image', 'updatedAt'])
+        && request.resource.data.keys().hasOnly(['id', 'receiptId', 'image', 'updatedAt'])
         && request.resource.data.id == id
+        && request.resource.data.get('receiptId', null) is string
+        && request.resource.data.receiptId.size() > 0
+        && request.resource.data.receiptId.size() <= 100
         && request.resource.data.get('image', null) is string
         && request.resource.data.image.size() <= 600000
         && request.resource.data.image[0:23] == 'data:image/jpeg;base64,'

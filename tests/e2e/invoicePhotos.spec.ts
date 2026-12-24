@@ -4,6 +4,7 @@ import {
   clearStore,
   EMULATORS,
   ensureOwnerAccount,
+  listDocs,
   NEEDS_EMULATORS,
   seedItems,
   signInAsOwner,
@@ -131,5 +132,13 @@ test('the invoice of a short delivery is photographed, and found again', async (
   await page.getByRole('button', { name: 'اعمل نسخة مصححة' }).click()
   await toReview(page).click()
   await expect(pages.locator('img')).toHaveCount(1)
+  await expect(pill(page, 'failed')).toHaveCount(0)
+
+  // A deleted draft takes its own pages; the cancelled receipt keeps the picture it lent.
+  await page.getByRole('button', { name: 'ارجع للعدّ' }).click()
+  await page.getByRole('button', { name: 'امسح المسودة دي' }).click()
+  await page.getByRole('button', { name: 'أيوه، امسحها' }).click()
+  await expect.poll(async () => (await listDocs(request, 'invoicePages')).length).toBe(1)
+  expect(await listDocs(request, 'invoiceFiles')).toHaveLength(1)
   await expect(pill(page, 'failed')).toHaveCount(0)
 })

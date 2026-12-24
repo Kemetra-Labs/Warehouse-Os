@@ -220,10 +220,12 @@ all its items are of one company. No number is stored: the person picks the cont
   they can be added on the review, or after posting, and a receipt posts the same without them.
 - Every device listens to the small `invoicePages`; a picture is read when a receipt or متابعة الناقص
   shows it. One never opened on a device does not show there offline.
-- The corrected copy of a cancelled receipt gets pages of its own on the same pictures (`fileId`). A
-  picture goes with the last page that shows it. A cancelled receipt keeps its pages.
-- Deleting a draft deletes its pages, but not offline, nor when the other device has posted it: they are
-  then the receipt's. Pages left behind this way are shown nowhere.
+- The corrected copy of a cancelled receipt gets pages of its own on the same pictures (`fileId`). So a
+  cancelled receipt keeps its pages and pictures: the rules refuse to delete them, also for a device
+  that has not heard of the cancel. Deleting a copied page leaves the picture.
+- Deleting a draft deletes its pages in a transaction that first asks the server whether it was posted:
+  they are then the receipt's. Offline they are left behind, where nothing shows them. A posting that
+  still waits on the other, offline device cannot be known: its receipt loses the photos.
 - They are not in the backup file: a page is some 400 KB. The backup card says so.
 - Deploy the rules before adding the first one.
 

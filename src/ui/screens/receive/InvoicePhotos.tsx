@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useInvoicePages } from '../../../data/InvoicePagesProvider'
-import { addInvoicePage, deleteInvoicePages } from '../../../data/repos/invoicePages'
+import { addInvoicePage, deleteInvoicePage } from '../../../data/repos/invoicePages'
 import { settleQuickly } from '../../../data/settle'
 import { PhotoError, shrinkPage } from '../../../data/shrinkPhoto'
 import { pageName, type InvoicePage } from '../../../domain/invoicePages'
@@ -57,7 +57,7 @@ export interface InvoicePhotosProps {
  * receipt. Never needed for posting, and can be added after it.
  */
 export function InvoicePhotos({ receiptId, invoiceNo, differs, cancelled }: InvoicePhotosProps) {
-  const { pages: all, byReceipt, loaded, denied } = useInvoicePages()
+  const { byReceipt, loaded, denied } = useInvoicePages()
   const wide = useWide()
   const [openId, setOpenId] = useState<string | null>(null)
   const [confirming, setConfirming] = useState(false)
@@ -113,7 +113,7 @@ export function InvoicePhotos({ receiptId, invoiceNo, differs, cancelled }: Invo
   const remove = (page: InvoicePage): void => {
     close()
     void run(async () =>
-      (await settleQuickly(deleteInvoicePages([page], all))) === 'failed' ? DELETE_FAILED : null,
+      (await settleQuickly(deleteInvoicePage(page))) === 'failed' ? DELETE_FAILED : null,
     )
   }
 

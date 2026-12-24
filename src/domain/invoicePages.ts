@@ -12,7 +12,7 @@ export const PAGE_LIMIT = 600_000
 export const invoicePageSchema = z.object({
   id: z.string().min(1).max(40),
   receiptId: z.string().min(1).max(100),
-  /** The picture. The corrected copy of a receipt shares it with the cancelled one. */
+  /** The picture: of the same id, or in a corrected copy that of the page it was copied from. */
   fileId: z.string().min(1).max(40),
   /** When it was taken, in ms: pages show in this order. */
   at: z.number().int(),
@@ -37,15 +37,11 @@ export function pagesByReceipt(
   return out
 }
 
-/** The pictures that no page is left to show once `gone` are deleted. */
-export function filesToDelete(
-  gone: readonly InvoicePage[],
-  all: readonly InvoicePage[],
-): readonly string[] {
-  const goneIds = new Set(gone.map((p) => p.id))
-  const kept = new Set(all.filter((p) => !goneIds.has(p.id)).map((p) => p.fileId))
-  return [...new Set(gone.map((p) => p.fileId))].filter((id) => !kept.has(id))
-}
+/**
+ * Whether the picture goes with the page. A corrected copy only borrows it: it stays with the
+ * cancelled receipt it was taken for, whose photos are never deleted.
+ */
+export const ownsPicture = (page: InvoicePage): boolean => page.fileId === page.id
 
 /** The name a downloaded page gets, without its ending. */
 export const pageName = (invoiceNo: string, n: number): string =>

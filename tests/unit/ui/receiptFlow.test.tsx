@@ -2,7 +2,6 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { pagesByReceipt, type InvoicePage } from '../../../src/domain/invoicePages'
 import type { ReceiptDraft } from '../../../src/domain/receipt'
 import { buttonByText, click, flush, inputByLabel, submit, type } from '../../helpers/dom'
 import { draftWith, goodLine, ITEM_A, ITEMS, TODAY } from '../../helpers/receiptFixtures'
@@ -15,21 +14,12 @@ const h = vi.hoisted(() => ({
   getReceipt: vi.fn(),
   deleteDraftDoc: vi.fn(() => Promise.resolve()),
   receipts: [] as unknown[],
-  pages: [] as InvoicePage[],
-  copyPages: vi.fn((_pages: readonly InvoicePage[], _to: string) => Promise.resolve()),
+  copyPages: vi.fn((_from: string, _to: string) => Promise.resolve()),
   deletePages: vi.fn(() => Promise.resolve()),
-}))
-vi.mock('../../../src/data/InvoicePagesProvider', () => ({
-  useInvoicePages: () => ({
-    pages: h.pages,
-    byReceipt: pagesByReceipt(h.pages),
-    loaded: true,
-    denied: false,
-  }),
 }))
 vi.mock('../../../src/data/repos/invoicePages', () => ({
   copyInvoicePages: h.copyPages,
-  deleteInvoicePages: h.deletePages,
+  deleteDraftPages: h.deletePages,
   readInvoiceFile: () => Promise.resolve('offline'),
 }))
 vi.mock('../../../src/data/repos/receipts', () => ({
@@ -65,7 +55,6 @@ beforeEach(() => {
   h.getReceipt.mockReset()
   h.deleteDraftDoc.mockClear()
   h.receipts = []
-  h.pages = []
   h.copyPages.mockClear()
   h.deletePages.mockClear()
 })
@@ -299,8 +288,6 @@ describe('ReceiptFlow', () => {
   })
 
   it('takes the photos of its invoice along: away with a draft, and to a corrected copy', async () => {
-    const page = { id: 'p', receiptId: 'D', fileId: 'p', at: 1 }
-    h.pages = [page, { ...page, id: 'q', receiptId: 'other' }]
     const draft = { id: 'D', status: 'draft', ...draftWith([goodLine(1, ITEM_A)]) }
     h.getReceipt.mockResolvedValue(draft)
     mountAt('/receive/D')
@@ -309,7 +296,7 @@ describe('ReceiptFlow', () => {
     click(buttonByText(host, 'امسح المسودة دي'))
     click(buttonByText(host, 'أيوه، امسحها'))
     await flush()
-    expect(h.deletePages).toHaveBeenCalledExactlyOnceWith([page], h.pages)
+    expect(h.deletePages).toHaveBeenCalledExactlyOnceWith('D')
 
     act(() => root.unmount())
     root = createRoot(host)
@@ -323,32 +310,20 @@ describe('ReceiptFlow', () => {
     await flush()
     const copyId = router.state.location.pathname.split('/').at(-1)
     expect(copyId).not.toBe('D')
-    expect(h.copyPages).toHaveBeenCalledExactlyOnceWith([page], copyId)
+    expect(h.copyPages).toHaveBeenCalledExactlyOnceWith('D', copyId)
   })
 
-  it('leaves the photos when the other device posted the draft, or that cannot be known', async () => {
-    const page = { id: 'p', receiptId: 'D', fileId: 'p', at: 1 }
+  it('leaves the photos when the other device posted the draft', async () => {
     const draft = { id: 'D', status: 'draft', ...draftWith([goodLine(1, ITEM_A)]) }
-    h.pages = [page]
     h.getReceipt.mockResolvedValue(draft)
-    const online = vi.spyOn(navigator, 'onLine', 'get')
-    for (const [status, connected] of [
-      ['posted', true],
-      ['draft', false],
-    ] as const) {
-      h.receipts = [{ ...draft, status }]
-      online.mockReturnValue(connected)
-      mountAt('/receive/D')
-      await flush()
-      await flush()
-      click(buttonByText(host, 'امسح المسودة دي'))
-      click(buttonByText(host, 'أيوه، امسحها'))
-      await flush()
-      act(() => root.unmount())
-      root = createRoot(host)
-    }
-    online.mockRestore()
-    expect(h.deleteDraftDoc).toHaveBeenCalledTimes(2)
+    h.receipts = [{ ...draft, status: 'posted' }]
+    mountAt('/receive/D')
+    await flush()
+    await flush()
+    click(buttonByText(host, 'امسح المسودة دي'))
+    click(buttonByText(host, 'أيوه، امسحها'))
+    await flush()
+    expect(h.deleteDraftDoc).toHaveBeenCalledOnce()
     expect(h.deletePages).not.toHaveBeenCalled()
   })
 

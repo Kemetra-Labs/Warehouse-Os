@@ -4,9 +4,8 @@ import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'reac
 import { useAuth } from '../../app/AuthProvider'
 import { useData } from '../../data/DataProvider'
 import { getDeviceId } from '../../data/deviceId'
-import { useInvoicePages } from '../../data/InvoicePagesProvider'
 import { deleteDraftDoc } from '../../data/repos/entries'
-import { copyInvoicePages, deleteInvoicePages } from '../../data/repos/invoicePages'
+import { copyInvoicePages, deleteDraftPages } from '../../data/repos/invoicePages'
 import { cancelReceiptDoc, postReceipt, saveDraft } from '../../data/repos/receipts'
 import type { CancelAttempt } from '../../data/posting'
 import type { PostResult } from '../../data/posting'
@@ -49,7 +48,6 @@ function ReceiptEditor({ id, initial, sealed, isNew, onNew }: EditorProps) {
   const [params, setParams] = useSearchParams()
   const { state } = useAuth()
   const { items, receipts, outbox, movements } = useData()
-  const { pages, byReceipt } = useInvoicePages()
   // A receipt left with a line half filled in opens on that line, not on the review of it.
   const [start] = useState(() =>
     sealed || params.get('step') === 'review'
@@ -126,11 +124,7 @@ function ReceiptEditor({ id, initial, sealed, isNew, onNew }: EditorProps) {
     autosave.pause()
     // Offline the delete waits in the queue like any write; a refusal shows in the sync pill.
     deleteDraftDoc(id).catch(() => undefined)
-    // The other device may have posted this draft, and its photos are then the receipt's. Offline that
-    // cannot be known: pages nobody shows cost less than the proof of a shortage.
-    if (!posted && navigator.onLine) {
-      deleteInvoicePages(byReceipt.get(id) ?? [], pages).catch(() => undefined)
-    }
+    if (!posted) deleteDraftPages(id).catch(() => undefined)
     void navigate('/', { replace: true })
   }
 
@@ -145,7 +139,7 @@ function ReceiptEditor({ id, initial, sealed, isNew, onNew }: EditorProps) {
     const copy = correctedReceipt(draftOf(posted), cairoToday(), items)
     // Queued locally at once, so the page it opens finds it even offline.
     saveDraft(copyId, copy).catch(() => undefined)
-    copyInvoicePages(byReceipt.get(id) ?? [], copyId).catch(() => undefined)
+    copyInvoicePages(id, copyId).catch(() => undefined)
     void navigate(`/receive/${copyId}`)
   }
 

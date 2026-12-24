@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import {
-  filesToDelete,
+  ownsPicture,
   pageName,
   pagesByReceipt,
   type InvoicePage,
@@ -20,12 +20,9 @@ it('gives each receipt its pages in the order they were taken', () => {
   expect(by.get('r3')).toBeUndefined()
 })
 
-it('keeps a picture that a corrected copy still shows', () => {
-  const old = page('a', 'r1', 1)
-  const copy = page('z', 'r2', 1, 'a')
-  expect(filesToDelete([old], [old, copy])).toEqual([])
-  expect(filesToDelete([copy], [copy])).toEqual(['a'])
-  expect(filesToDelete([old, copy], [old, copy])).toEqual(['a'])
+it('leaves the picture that a corrected copy borrows', () => {
+  expect(ownsPicture(page('a', 'r1', 1))).toBe(true)
+  expect(ownsPicture(page('z', 'r2', 1, 'a'))).toBe(false)
 })
 
 it('names a download, with or without an invoice number', () => {

@@ -19,7 +19,6 @@ const mocks = vi.hoisted(() => ({
 }))
 vi.mock('../../../src/data/InvoicePagesProvider', () => ({
   useInvoicePages: () => ({
-    pages: mocks.pages,
     byReceipt: pagesByReceipt(mocks.pages),
     loaded: mocks.loaded,
     denied: mocks.denied,
@@ -27,7 +26,7 @@ vi.mock('../../../src/data/InvoicePagesProvider', () => ({
 }))
 vi.mock('../../../src/data/repos/invoicePages', () => ({
   addInvoicePage: mocks.add,
-  deleteInvoicePages: mocks.remove,
+  deleteInvoicePage: mocks.remove,
   readInvoiceFile: mocks.read,
 }))
 vi.mock('../../../src/data/shrinkPhoto', async (original) => ({
@@ -123,7 +122,7 @@ describe('InvoicePhotos', () => {
     click(buttonByText(host, 'امسح الصورة'))
     click(buttonByText(host, 'أيوه، امسحها'))
     await flush()
-    expect(mocks.remove).toHaveBeenCalledExactlyOnceWith([page('b', 2)], mocks.pages)
+    expect(mocks.remove).toHaveBeenCalledExactlyOnceWith(page('b', 2))
   })
 
   it('reads a page again when the network is back', async () => {

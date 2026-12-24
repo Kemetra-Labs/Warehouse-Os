@@ -32,6 +32,7 @@ const page = (over: Record<string, unknown> = {}) => ({
 })
 const file = (over: Record<string, unknown> = {}) => ({
   id: 'p1',
+  receiptId: 'r1',
   image: ofSize(100),
   updatedAt: serverTimestamp(),
   ...over,
@@ -51,6 +52,22 @@ describe('photos of an invoice', () => {
     await assertSucceeds(deleteDoc(doc(db, 'invoiceFiles/p1')))
   })
 
+  it('keeps the photos of a cancelled receipt, and lets its copy borrow only what exists', async () => {
+    const db = ownerDb(env)
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const admin = ctx.firestore()
+      await setDoc(doc(admin, 'invoiceFiles/p1'), file())
+      await setDoc(doc(admin, 'invoicePages/p1'), page())
+      await setDoc(doc(admin, 'entries/cancel-r1'), { kind: 'cancel' })
+    })
+    await assertFails(deleteDoc(doc(db, 'invoicePages/p1')))
+    await assertFails(deleteDoc(doc(db, 'invoiceFiles/p1')))
+    const copy = page({ id: 'p2', receiptId: 'r2' })
+    await assertSucceeds(setDoc(doc(db, 'invoicePages/p2'), copy))
+    await assertSucceeds(deleteDoc(doc(db, 'invoicePages/p2')))
+    await assertFails(setDoc(doc(db, 'invoicePages/p3'), { ...copy, id: 'p3', fileId: 'nope' }))
+  })
+
   it.each([
     ['of no receipt', page({ receiptId: '' })],
     ['under another id', page({ id: 'p2' })],
@@ -58,6 +75,7 @@ describe('photos of an invoice', () => {
     ['without a time', page({ at: 'today' })],
     ['with another field', page({ extra: 1 })],
   ])('refuses a page %s', async (_name, data) => {
+    await assertSucceeds(setDoc(doc(ownerDb(env), 'invoiceFiles/p1'), file()))
     await assertFails(setDoc(doc(ownerDb(env), 'invoicePages/p1'), data))
   })
 
@@ -66,6 +84,7 @@ describe('photos of an invoice', () => {
     ['not a JPEG', file({ image: 'data:text/html;base64,AAAA' })],
     ['missing', file({ image: null })],
     ['under another id', file({ id: 'p2' })],
+    ['of no receipt', file({ receiptId: null })],
     ['with a time of its own', file({ updatedAt: new Date(0) })],
   ])('refuses a picture that is %s', async (_name, data) => {
     await assertFails(setDoc(doc(ownerDb(env), 'invoiceFiles/p1'), data))

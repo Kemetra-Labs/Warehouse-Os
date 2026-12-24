@@ -4,7 +4,6 @@ import { subscribeInvoicePages } from './repos/invoicePages'
 import { useSideCollection } from './useSideCollection'
 
 export interface InvoicePagesValue {
-  readonly pages: readonly InvoicePage[]
   readonly byReceipt: ReadonlyMap<string, readonly InvoicePage[]>
   /** False until they are known: a receipt then does not count as having no photo. */
   readonly loaded: boolean
@@ -12,7 +11,7 @@ export interface InvoicePagesValue {
   readonly denied: boolean
 }
 
-const NONE: InvoicePagesValue = { pages: [], byReceipt: new Map(), loaded: false, denied: false }
+const NONE: InvoicePagesValue = { byReceipt: new Map(), loaded: false, denied: false }
 
 const InvoicePagesContext = createContext<InvoicePagesValue>(NONE)
 
@@ -22,7 +21,7 @@ export const useInvoicePages = (): InvoicePagesValue => useContext(InvoicePagesC
 export function InvoicePagesProvider({ children }: { readonly children: ReactNode }) {
   const { rows, loaded, denied } = useSideCollection('invoicePages', subscribeInvoicePages)
   const value = useMemo<InvoicePagesValue>(
-    () => ({ pages: rows, byReceipt: pagesByReceipt(rows), loaded, denied }),
+    () => ({ byReceipt: pagesByReceipt(rows), loaded, denied }),
     [rows, loaded, denied],
   )
   return <InvoicePagesContext.Provider value={value}>{children}</InvoicePagesContext.Provider>
