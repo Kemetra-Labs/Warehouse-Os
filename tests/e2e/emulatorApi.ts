@@ -164,6 +164,45 @@ export async function seedStock(request: APIRequestContext, rows: readonly SeedS
   }
 }
 
+/** A plain value as Firestore's REST writes it. */
+function fieldOf(value: unknown): Json {
+  if (value === null || value === undefined) return { nullValue: null }
+  if (typeof value === 'string') return { stringValue: value }
+  if (typeof value === 'number') return { integerValue: String(value) }
+  if (typeof value === 'boolean') return { booleanValue: value }
+  if (value instanceof Date) return { timestampValue: value.toISOString() }
+  if (Array.isArray(value)) return { arrayValue: { values: value.map(fieldOf) } }
+  return {
+    mapValue: {
+      fields: Object.fromEntries(Object.entries(value).map(([k, v]) => [k, fieldOf(v)])),
+    },
+  }
+}
+
+/** Writes one posted document as the journal holds it, whatever its kind. */
+export async function seedEntry(
+  request: APIRequestContext,
+  id: string,
+  entry: Json & { readonly kind: string; readonly businessDate: string },
+): Promise<void> {
+  const whole = {
+    postedAt: new Date(`${entry.businessDate}T10:00:00Z`),
+    createdBy: 'test-owner',
+    deviceId: 'e2e-seed',
+    movements: [],
+    receipt: null,
+    issue: null,
+    target: null,
+    reason: null,
+    ...entry,
+  }
+  const res = await request.patch(`${docsUrl()}/entries/${id}`, {
+    headers: ADMIN,
+    data: { fields: (fieldOf(whole) as { mapValue: { fields: Json } }).mapValue.fields },
+  })
+  if (!res.ok()) throw new Error(`seeding ${id} failed: ${res.status()} ${await res.text()}`)
+}
+
 /** Creates the owner account with the uid the emulator rules were rendered for. Idempotent. */
 export async function ensureOwnerAccount(request: APIRequestContext, uid: string): Promise<void> {
   const res = await request.post(

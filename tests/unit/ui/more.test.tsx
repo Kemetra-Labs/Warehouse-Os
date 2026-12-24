@@ -61,6 +61,7 @@ describe('More', () => {
         [
           ['/reports/day', 'ورقة آخر اليوم'],
           ['/reports/monthly', 'كشف الحركة الشهري'],
+          ['/reports/month-end', 'ملف آخر الشهر'],
           ['/reports/reorder', 'كشف الطلبات'],
           ['/count', 'الجرد'],
           ['/company-return', 'مرتجع للشركة'],
