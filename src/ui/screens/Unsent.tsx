@@ -1,30 +1,37 @@
 import { useMemo, useState } from 'react'
+import { useNavigate } from 'react-router'
+import { useAuth } from '../../app/AuthProvider'
 import { useData } from '../../data/DataProvider'
+import { isOpenEntry, type OutboxEntry } from '../../data/outbox'
+import { explainRefusal, refusedTogether, strayReturns } from '../../data/refused'
 import type { InvalidDoc } from '../../data/repos/shared'
-import { retryOutboxEntry } from '../../data/repos/unsent'
+import {
+  deleteRefusedDraft,
+  draftFromRefused,
+  dropRefused,
+  retryOutboxEntry,
+} from '../../data/repos/unsent'
 import { syncStore, useSyncState } from '../../data/sync'
 import { describeUnsent, sortUnsent, type UnsentView } from '../../data/unsent'
 import { useOutboxEntries } from '../../data/useOutboxEntries'
 import { cairoToday } from '../../domain/dates'
-import { formatDay } from '../../domain/fieldInput'
-import { formatMoney } from '../../domain/money'
 import { Bdi } from '../components/Bdi'
+import { BottomSheet } from '../components/BottomSheet'
 import { Button } from '../components/Button'
 import { saveUnsentExport } from './saveUnsentExport'
 import { itemLabel } from '../../domain/itemLabel'
 import styles from './Unsent.module.css'
 import { usePageBar } from '../components/PageBar'
+import { UnsentCard } from './UnsentCard'
 
-const REJECTED = 'السيرفر رفض المستند ده. كل بياناته محفوظة هنا.'
-const CONFLICT =
-  'المستند ده اتعتمد من جهاز تاني بأرقام مختلفة. اللي على السيرفر هو المحسوب، واللي هنا ما اتحسبش. راجع الفرق، ولو محتاج سجّل تسوية.'
-const REVIEWED = 'راجعته قبل كده. ما اتحسبش في الأرصدة، وبياناته محفوظة هنا للرجوع ليها.'
-const WAITING = 'مستنية النت. هتتبعت لوحدها أول ما يرجع.'
 const UNREADABLE = 'المستند ده بياناته تالفة وما ينفعش يتبعت تاني. صدّره لإكسيل.'
 const WRITES_REFUSED =
   'السيرفر رفض تعديل (مسودة أو صنف أو صورة أو طلب أو إعدادات) واتشال من الجهاز. افتح الشاشة وراجع آخر تعديلاتك وأعدها لو ناقصة.'
 const EDITS_WAITING =
   'مفيش مستندات متعلّقة، بس فيه تعديلات (مسودات أو أصناف أو صور أو طلبات أو إعدادات) مستنية النت. هتتبعت لوحدها أول ما يرجع.'
+const NOT_SAVED = 'ما قدرناش نحفظ ده على الجهاز. جرّب تاني.'
+const NOT_KNOWN =
+  'مش عارفين السيرفر سجّل المستند ده ولا لأ، فمينفعش يتلغي دلوقتي. وصّل النت وجرّب تاني.'
 const EXPORT_FAILED = 'ما قدرناش نجهّز ملف الإكسيل. جرّب تاني.'
 
 type Notes = Readonly<Record<string, string>>
@@ -32,121 +39,6 @@ type Notes = Readonly<Record<string, string>>
 function withNote(notes: Notes, id: string, text: string | null): Notes {
   const rest = Object.fromEntries(Object.entries(notes).filter(([key]) => key !== id))
   return text === null ? rest : { ...rest, [id]: text }
-}
-
-function Lines({ view }: { readonly view: UnsentView }) {
-  if (view.lines.length === 0) return <p className={styles.empty}>مفيش حركات مقروءة في المستند.</p>
-  return (
-    <table className={styles.lines}>
-      <caption className={styles.hidden}>حركات المستند</caption>
-      <thead>
-        <tr>
-          <th scope="col">الصنف</th>
-          <th scope="col">الكمية</th>
-          <th scope="col">السعر</th>
-        </tr>
-      </thead>
-      <tbody>
-        {view.lines.map((l, i) => (
-          <tr key={`${l.itemCode}-${i}`}>
-            <td>
-              {l.name !== l.itemCode ? `${l.name} · ` : ''}
-              <Bdi>{l.itemCode}</Bdi>
-              {l.batchNo ? (
-                <small>
-                  {' '}
-                  تشغيلة <Bdi>{l.batchNo}</Bdi>
-                </small>
-              ) : null}
-            </td>
-            <td>
-              <Bdi>{l.qty}</Bdi>
-            </td>
-            <td>
-              <Bdi>{formatMoney(l.priceMinor)}</Bdi>
-            </td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  )
-}
-
-export interface CardProps {
-  /** The first refused document: its retry is the screen's one reversed button. */
-  readonly primary: boolean
-  readonly view: UnsentView
-  readonly note: string | null
-  readonly onRetry: (id: string) => void
-  readonly onReviewed: (id: string) => void
-  readonly onExport: (view: UnsentView) => void
-}
-
-const CHIPS: Readonly<Record<UnsentView['status'], { label: string; glyph: string }>> = {
-  failed: { label: 'فشل الإرسال', glyph: 'M3 3l6 6M9 3l-6 6' },
-  pending: { label: 'مستنية النت', glyph: 'M6 3v3.5l2 1.5' },
-  reviewed: { label: 'اتراجع', glyph: 'M2.5 6.5l2.5 2.5 4.5-5.5' },
-}
-
-function messageOf(view: UnsentView): string {
-  if (view.status === 'pending') return WAITING
-  if (view.status === 'reviewed') return REVIEWED
-  return view.conflict ? CONFLICT : REJECTED
-}
-
-export function Card({ primary, view, note, onRetry, onReviewed, onExport }: CardProps) {
-  const failed = view.status === 'failed'
-  return (
-    <article
-      className={`${styles.card} ${failed ? styles.failed : ''}`}
-      data-status={view.status}
-      aria-label={`${view.title} ${view.subtitle}`}
-    >
-      <header className={styles.head}>
-        <div>
-          <h2 className={styles.name}>{view.title}</h2>
-          <p className={styles.meta}>
-            {view.subtitle}
-            {view.businessDate ? ` · ${formatDay(view.businessDate)}` : ''}
-          </p>
-        </div>
-        <span className={styles.chip}>
-          <svg viewBox="0 0 12 12" aria-hidden="true" focusable="false">
-            <path d={CHIPS[view.status].glyph} />
-          </svg>
-          {CHIPS[view.status].label}
-        </span>
-      </header>
-      <p className={failed ? styles.reason : styles.muted}>{messageOf(view)}</p>
-      {note ? (
-        <p className={styles.reason} role="alert">
-          {note}
-        </p>
-      ) : null}
-      <details className={styles.details}>
-        <summary>التفاصيل ({view.lines.length} حركة)</summary>
-        {view.error ? (
-          <p className={styles.error}>
-            <Bdi>{view.error}</Bdi>
-          </p>
-        ) : null}
-        <Lines view={view} />
-      </details>
-      <div className={styles.actions}>
-        {failed && !view.conflict ? (
-          <Button variant={primary ? 'primary' : 'secondary'} onClick={() => onRetry(view.id)}>
-            إعادة المحاولة
-          </Button>
-        ) : null}
-        {failed && view.conflict ? (
-          <Button variant={primary ? 'primary' : 'secondary'} onClick={() => onReviewed(view.id)}>
-            تمام، راجعت
-          </Button>
-        ) : null}
-        <Button onClick={() => onExport(view)}>تصدير لإكسيل</Button>
-      </div>
-    </article>
-  )
 }
 
 /** Plain names for the collections a stored document can come from. */
@@ -188,13 +80,77 @@ export function UnreadableDocs({ docs }: { readonly docs: readonly InvalidDoc[] 
   )
 }
 
+interface DropProps {
+  /** The refused entry, with the other refused lines of its permit. */
+  readonly rows: readonly OutboxEntry[]
+  readonly keepsDraft: boolean
+  /** Returns the store has of a batch it never took. */
+  readonly strays: number
+  readonly onDrop: () => void
+  readonly onClose: () => void
+}
+
+function DropSheet({ rows, keepsDraft, strays, onDrop, onClose }: DropProps) {
+  return (
+    <BottomSheet open={rows.length > 0} title="تلغي المستند ده؟" onClose={onClose}>
+      <div className={styles.confirm}>
+        <p>مش هيتبعت ومش هيتحسب في الأرصدة. بياناته هتفضل محفوظة هنا، وتقدر ترجّعه.</p>
+        {rows.length > 1 ? (
+          <p>الإذن ده اترفض منه {rows.length} سطور، وهيتلغوا كلهم مع بعض.</p>
+        ) : null}
+        {keepsDraft ? (
+          <p>
+            المسودة بتاعته مختلفة عنه، فهتفضل زي ما هي في المستندات. امسحها من هناك لو مش عايزها.
+          </p>
+        ) : null}
+        {strays > 0 ? (
+          <p className={styles.reason}>
+            فيه مرتجع من الدفعة دي متسجّل على السيرفر ({strays} حركة). لو لغيتها الرصيد هيزيد من غير
+            صرف، فسجّل تسوية بالفرق.
+          </p>
+        ) : null}
+        <Button variant="danger" onClick={onDrop}>
+          أيوه، الغيه
+        </Button>
+        <Button onClick={onClose}>لأ، سيبه</Button>
+      </div>
+    </BottomSheet>
+  )
+}
+
+interface PickProps {
+  readonly open: boolean
+  readonly onDraft: () => void
+  readonly onRefused: () => void
+  readonly onClose: () => void
+}
+
+/** The draft and the refused document differ, and only the storekeeper knows which one is right. */
+function PickSheet({ open, onDraft, onRefused, onClose }: PickProps) {
+  return (
+    <BottomSheet open={open} title="تكمّل من أنهي نسخة؟" onClose={onClose}>
+      <div className={styles.confirm}>
+        <p>المسودة اللي في المستندات مختلفة عن المستند اللي اترفض.</p>
+        <Button variant="primary" onClick={onDraft}>
+          المسودة اللي في المستندات
+        </Button>
+        <Button onClick={onRefused}>المستند اللي اترفض (ياخد مكان المسودة)</Button>
+      </div>
+    </BottomSheet>
+  )
+}
+
 /** The documents the server has not accepted yet: nothing here is ever discarded (R12). */
 export default function Unsent() {
   usePageBar('المستندات اللي ما اتبعتتش')
-  const { outbox, items, invalidDocs } = useData()
+  const { outbox, items, movements, stored, issueBatchesLoaded, invalidDocs } = useData()
+  const { state } = useAuth()
+  const navigate = useNavigate()
   const { entries, loaded } = useOutboxEntries(outbox)
   const [notes, setNotes] = useState<Notes>({})
   const [exportError, setExportError] = useState(false)
+  const [dropping, setDropping] = useState<string | null>(null)
+  const [picking, setPicking] = useState<string | null>(null)
   useSyncState() // re-render when a refused write is reported or dismissed, or writes wait
   const refused = syncStore.rejectedCount()
   const waiting = syncStore.pendingCount() > 0
@@ -205,23 +161,71 @@ export default function Unsent() {
   }, [entries, items])
 
   const firstFailed = views.find((v) => v.status === 'failed')?.id
-  const retry = (id: string): void => {
-    const entry = entries.find((e) => e.id === id)
-    if (!entry) return
-    const unreadable = (): void => setNotes((prev) => withNote(prev, id, UNREADABLE))
-    setNotes((prev) => withNote(prev, id, null))
+  const uid = state.status === 'signedIn' ? state.user.uid : null
+  // Until the drafts have answered, what can be done with a document is not known.
+  const refusals = useMemo(() => {
+    const store = { uid, entries: stored.entries, drafts: stored.drafts }
+    const refused = issueBatchesLoaded ? entries.filter((e) => e.status === 'failed') : []
+    return new Map(refused.map((e) => [e.id, explainRefusal(e, store)]))
+  }, [entries, stored, uid, issueBatchesLoaded])
+
+  const say = (id: string, text: string | null): void =>
+    setNotes((prev) => withNote(prev, id, text))
+  const sendAgain = (entry: OutboxEntry): void => {
+    say(entry.id, null)
     retryOutboxEntry(entry, outbox)
       .then((result) => {
-        if (!result.ok) unreadable()
+        if (!result.ok) say(entry.id, UNREADABLE)
       })
-      .catch(unreadable)
+      .catch(() => say(entry.id, NOT_SAVED))
+  }
+  const retry = (id: string): void => refusedTogether(entries, id).forEach(sendAgain)
+
+  const fix = (id: string): void => {
+    const row = entries.find((e) => e.id === id)
+    const how = refusals.get(id)?.fix
+    if (!row || !how) return
+    const mixed = how.kind === 'draft' && how.draft === 'edited' && !how.path.startsWith('/count')
+    if (mixed) return setPicking(id)
+    if (how.kind === 'draft' && how.draft === 'none') draftFromRefused(row)
+    void navigate(how.path)
+  }
+  const pick = (useRefused: boolean): void => {
+    const row = entries.find((e) => e.id === picking)
+    const path = refusals.get(picking ?? '')?.fix?.path
+    setPicking(null)
+    if (!row || !path) return
+    if (useRefused) draftFromRefused(row)
+    void navigate(path)
+  }
+
+  const dropRows = dropping === null ? [] : refusedTogether(entries, dropping)
+  const dropFix = refusals.get(dropping ?? '')?.fix
+  const dropDraft = dropFix?.kind === 'draft' ? dropFix.draft : 'none'
+  const drop = (): void => {
+    const id = dropping
+    if (id === null) return
+    setDropping(null)
+    say(id, null)
+    const unsure = dropRows.some((r) => refusals.get(r.id)?.cause === 'unsure')
+    dropRefused(dropRows, unsure, outbox)
+      .then((result) => {
+        if (result === 'unknown') say(id, NOT_KNOWN)
+        if (result !== 'dropped') return
+        // Only once the outbox holds it as dropped, and only what it holds the same content of.
+        if (dropFix?.kind === 'draft' && dropDraft !== 'edited') deleteRefusedDraft(id)
+      })
+      .catch(() => say(id, NOT_SAVED))
+  }
+  const restore = (id: string): void => {
+    outbox.restore(id).catch(() => say(id, NOT_SAVED))
   }
 
   const reviewed = (id: string): void => {
     outbox.markReviewed(id).catch(() => undefined) // It stays failed, with the button.
   }
 
-  const open = views.filter((v) => v.status !== 'reviewed')
+  const open = views.filter(isOpenEntry)
   const download = (picked: readonly UnsentView[]): void => {
     setExportError(false)
     saveUnsentExport(picked, cairoToday()).catch(() => setExportError(true))
@@ -253,19 +257,24 @@ export default function Unsent() {
         <p className={styles.ok} role="status">
           {views.length === 0
             ? 'مفيش حاجة متعلّقة. كل المستندات اتبعتت.'
-            : 'مفيش حاجة متعلّقة. المستندات اللي تحت راجعتها وما اتبعتتش.'}
+            : 'مفيش حاجة متعلّقة. المستندات اللي تحت راجعتها أو لغيتها وما اتبعتتش.'}
         </p>
       ) : null}
       <ul className={styles.list} aria-label="المستندات اللي ما اتبعتتش">
         {views.map((v) => (
           <li key={v.id}>
-            <Card
+            <UnsentCard
               primary={v.id === firstFailed}
               view={v}
+              refusal={refusals.get(v.id) ?? null}
+              landed={stored.entries.some((e) => e.id === v.id)}
               note={notes[v.id] ?? null}
-              onRetry={retry}
-              onReviewed={reviewed}
-              onExport={(picked) => download([picked])}
+              onRetry={() => retry(v.id)}
+              onFix={() => fix(v.id)}
+              onDrop={() => setDropping(v.id)}
+              onRestore={() => restore(v.id)}
+              onReviewed={() => reviewed(v.id)}
+              onExport={() => download([v])}
             />
           </li>
         ))}
@@ -276,6 +285,19 @@ export default function Unsent() {
         </p>
       ) : null}
       {views.length > 1 ? <Button onClick={() => download(views)}>تصدير الكل لإكسيل</Button> : null}
+      <DropSheet
+        rows={dropRows}
+        keepsDraft={dropDraft === 'edited'}
+        strays={dropping === null ? 0 : strayReturns(dropping, movements)}
+        onDrop={drop}
+        onClose={() => setDropping(null)}
+      />
+      <PickSheet
+        open={picking !== null}
+        onDraft={() => pick(false)}
+        onRefused={() => pick(true)}
+        onClose={() => setPicking(null)}
+      />
     </section>
   )
 }

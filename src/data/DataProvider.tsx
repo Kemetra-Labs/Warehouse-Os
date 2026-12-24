@@ -168,12 +168,25 @@ export function DataProvider({ children }: { readonly children: ReactNode }) {
     // Entries that were waiting when the app closed: ask the server, send again if it does not
     // hold them. Offline the answer is "cannot tell yet": ask again when the network is back,
     // and show those as waiting meanwhile, not as synced.
-    const stop = startReconciling([() => reattachPending({ ...entryDeps(outbox), outbox })], {
-      target: window,
-      report: (unverified) => syncStore.reportPending('unverified', unverified),
+    const reconciling = startReconciling(
+      [() => reattachPending({ ...entryDeps(outbox), outbox })],
+      {
+        target: window,
+        report: (unverified) => syncStore.reportPending('unverified', unverified),
+      },
+    )
+    // The network can also go between sending one and hearing what became of it.
+    const off = outbox.subscribe(() => {
+      outbox
+        .list()
+        .then((rows) => {
+          if (rows.some((r) => r.status === 'pending' && r.error !== null)) reconciling.note()
+        })
+        .catch(() => undefined)
     })
     return () => {
-      stop()
+      off()
+      reconciling.stop()
       syncStore.reportPending('unverified', 0)
     }
   }, [outbox])

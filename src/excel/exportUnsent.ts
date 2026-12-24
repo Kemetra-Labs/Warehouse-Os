@@ -15,6 +15,7 @@ const STATUS_LABELS: Readonly<Record<UnsentView['status'], string>> = {
   failed: 'فشل الإرسال',
   pending: 'مستنية النت',
   reviewed: 'اتراجع',
+  dropped: 'اتلغى قبل الإرسال',
 }
 
 const COLUMNS = [

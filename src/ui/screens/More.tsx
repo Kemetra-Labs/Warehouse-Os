@@ -1,5 +1,6 @@
 import { Link } from 'react-router'
 import { useData } from '../../data/DataProvider'
+import { isOpenEntry } from '../../data/outbox'
 import { useOutboxEntries } from '../../data/useOutboxEntries'
 import styles from './More.module.css'
 import { usePageBar } from '../components/PageBar'
@@ -164,7 +165,7 @@ export function moreGroups(): readonly { name: string; links: readonly MoreLink[
 /** What the unsent screen holds: outbox entries (waiting or refused) and unreadable documents. */
 function useUnsentCount(): number {
   const { outbox, invalidDocs } = useData()
-  const open = useOutboxEntries(outbox).entries.filter((e) => e.status !== 'reviewed')
+  const open = useOutboxEntries(outbox).entries.filter(isOpenEntry)
   return open.length + invalidDocs.length
 }
 

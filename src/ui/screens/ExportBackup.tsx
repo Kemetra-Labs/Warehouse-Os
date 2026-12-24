@@ -3,6 +3,7 @@ import { toMillis } from '../../data/convert'
 import { useData } from '../../data/DataProvider'
 import { useKits } from '../../data/KitsProvider'
 import { useSettlements } from '../../data/SettlementsProvider'
+import { isOpenEntry } from '../../data/outbox'
 import { useOutboxEntries } from '../../data/useOutboxEntries'
 import { markBackupDone } from '../../data/repos/settings'
 import { useOrders } from '../../data/OrdersProvider'
@@ -52,7 +53,7 @@ export function ExportBackup({ primary = false }: ExportBackupProps) {
     (ordersConfirmed || noOrders) &&
     (kitsConfirmed || noKits) &&
     (settlementsConfirmed || noSettlements) &&
-    unsent.every((e) => e.status === 'reviewed') &&
+    !unsent.some(isOpenEntry) &&
     navigator.onLine
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)

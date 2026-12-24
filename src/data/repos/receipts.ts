@@ -2,7 +2,7 @@ import type { StoredMovement } from '../../domain/cancel'
 import { cairoToday } from '../../domain/dates'
 import { toDraftDoc, type ReceiptDraft } from '../../domain/receipt'
 import type { Receipt } from '../../domain/types'
-import type { Outbox } from '../outbox'
+import type { PostOutbox } from '../post'
 import {
   postCancelEntry,
   postReceiptEntry,
@@ -13,8 +13,6 @@ import {
 import { entryDeps, readDocument, saveDraftDoc } from './entries'
 
 export type ReceiptDoc = Receipt & { readonly id: string }
-
-type PostingOutbox = Pick<Outbox, 'put' | 'putAll' | 'markAcked' | 'markFailed'>
 
 /** Writes (or overwrites) a draft. Rules refuse it once the receipt is posted. */
 export function saveDraft(id: string, draft: ReceiptDraft): Promise<void> {
@@ -27,7 +25,7 @@ export function saveDraft(id: string, draft: ReceiptDraft): Promise<void> {
  */
 export function postReceipt(
   input: Omit<ReceiptPostInput, 'today'>,
-  outbox: PostingOutbox,
+  outbox: PostOutbox,
 ): Promise<PostResult> {
   return postReceiptEntry({ ...input, today: cairoToday() }, entryDeps(outbox))
 }
@@ -49,7 +47,7 @@ export interface CancelReceiptDocInput {
 export function cancelReceiptDoc(
   receipt: ReceiptDoc,
   input: CancelReceiptDocInput,
-  outbox: PostingOutbox,
+  outbox: PostOutbox,
 ): Promise<CancelAttempt> {
   const no = receipt.deliveryNo.trim()
   return postCancelEntry(

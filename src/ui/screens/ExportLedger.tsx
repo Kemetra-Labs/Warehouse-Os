@@ -5,6 +5,7 @@ import {
   loadPendingLedger,
   savePendingLedger,
 } from '../../data/pendingLedgerExport'
+import { isOpenEntry } from '../../data/outbox'
 import { useOutboxEntries } from '../../data/useOutboxEntries'
 import { markLedgerExported } from '../../data/repos/settings'
 import { formatDay } from '../../domain/fieldInput'
@@ -34,7 +35,7 @@ export function ExportLedger({ primary = false }: ExportLedgerProps) {
   // A document the server has not taken yet could still be refused: its rows wait, so the
   // workbook never holds a movement the ledger does not.
   const movements = useMemo(() => {
-    const waiting = new Set(unsent.map((e) => e.id))
+    const waiting = new Set(unsent.filter(isOpenEntry).map((e) => e.id))
     if (waiting.size === 0) return all
     const held = new Set(
       stored.entries.filter((e) => waiting.has(e.id)).flatMap((e) => e.movements.map((m) => m.id)),

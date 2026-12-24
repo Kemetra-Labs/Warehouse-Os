@@ -18,8 +18,7 @@ import { stripUndefined } from '../convert'
 import { sameEntry } from '../entryMatch'
 import { getFirebase } from '../firebase'
 import type { Listener, Unsubscribe } from '../listener'
-import type { Outbox } from '../outbox'
-import { EntryConflictError, type EntryPayload, type PostDeps } from '../post'
+import { EntryConflictError, type EntryPayload, type PostDeps, type PostOutbox } from '../post'
 import { watchDelete, watchWrite } from '../sync'
 import { listenCollection, type InvalidDoc } from './shared'
 
@@ -138,9 +137,7 @@ export async function checkEntry(payload: EntryPayload): Promise<boolean> {
 }
 
 /** The Firebase side of every post. */
-export const entryDeps = (
-  outbox: Pick<Outbox, 'put' | 'putAll' | 'markAcked' | 'markFailed'>,
-): PostDeps => ({
+export const entryDeps = (outbox: PostOutbox): PostDeps => ({
   outbox,
   commit: commitEntry,
   check: checkEntry,
