@@ -34,6 +34,7 @@ const Monthly = lazy(() => import('../ui/screens/reports/Monthly'))
 const MonthEnd = lazy(() => import('../ui/screens/reports/MonthEnd'))
 const Reorder = lazy(() => import('../ui/screens/reports/Reorder'))
 const Expiry = lazy(() => import('../ui/screens/reports/Expiry'))
+const Replacement = lazy(() => import('../ui/screens/reports/Replacement'))
 const RepAccount = lazy(() => import('../ui/screens/reports/RepAccount'))
 const SupplierAccount = lazy(() => import('../ui/screens/reports/SupplierAccount'))
 const Missing = lazy(() => import('../ui/screens/reports/Missing'))
@@ -70,6 +71,7 @@ const LAZY_SCREENS = [
   { path: 'reports/month-end', Screen: MonthEnd },
   { path: 'reports/reorder', Screen: Reorder },
   { path: 'reports/expiry', Screen: Expiry },
+  { path: 'reports/replacement', Screen: Replacement },
   { path: 'reports/reps', Screen: RepAccount },
   { path: 'reports/companies', Screen: SupplierAccount },
   { path: 'reports/missing', Screen: Missing },
