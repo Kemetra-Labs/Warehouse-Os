@@ -93,10 +93,10 @@ const row = (id: string, entry: NewEntry | null, error = DENIED): OutboxEntry =>
   error,
   createdAt: 1,
 })
-const held = (id: string, entry: NewEntry): StoredEntry => ({
+const held = (id: string, entry: NewEntry, ms = 0): StoredEntry => ({
   ...entry,
   id,
-  postedAt: new Date(0),
+  postedAt: new Date(ms),
   originalPostedAt: null,
 })
 
@@ -125,6 +125,7 @@ describe('why a document was refused', () => {
     expect(explainRefusal(row('r1', receiptPosted), store)).toEqual({
       cause: 'unsure',
       canRetry: true,
+      onServer: true,
       fix: null,
     })
   })
@@ -208,6 +209,8 @@ describe('how it can be fixed', () => {
       lines: { phone: { 'SCR-01': { ...line, countedQty } } },
     })
     expect(fix(row('c1', entry), { drafts: [draft(4)] }).fix).toMatchObject({ draft: 'same' })
+    // Its difference was from the balance of that moment: it is reviewed, not just sent.
+    expect(fix(row('c1', entry), { drafts: [draft(4)] }).canRetry).toBe(false)
     expect(fix(row('c1', entry), { drafts: [draft(3)] }).fix).toMatchObject({ draft: 'edited' })
   })
 
@@ -238,6 +241,54 @@ describe('how it can be fixed', () => {
       kind: 'open',
       path: '/company-return/sr-u',
     })
+  })
+})
+
+describe('what went stale is never sent as it is', () => {
+  const retry = (r: OutboxEntry, entries: StoredEntry[]) => explainRefusal(r, { ...STORE, entries })
+  const from = (id: string) => ({ source: { kind: 'manual' as const, id } })
+  const back = (id: string, qty: number) => adjustment(id, { type: 'مرتجع', qty, ...from('b1') })
+  const batch = held('b1', issuePosted)
+  const issued = issuePosted.movements[0]!.id
+
+  it('a return, once its batch was cancelled or something else came back', () => {
+    const id = `ret-${issued}-0-2`
+    const refused = row(id, back(id, 2))
+    expect(retry(refused, [batch])).toMatchObject({ cause: 'rules', canRetry: true })
+    const other = `ret-${issued}-0-1`
+    for (const e of [held('cancel-b1', cancel({ target: 'b1' })), held(other, back(other, 1))]) {
+      expect(retry(refused, [batch, e])).toMatchObject({ cause: 'stale', canRetry: false })
+    }
+  })
+
+  it('a cancel, once something came back of the batch', () => {
+    const undo = adjustment(`rev-${issued}`, { reverses: issued })
+    const refused = row('cancel-b1', { ...undo, kind: 'cancel', target: 'b1', reason: 'غلط' })
+    expect(retry(refused, [batch]).cause).toBe('rules')
+    const id = `ret-${issued}-0-1`
+    expect(retry(refused, [batch, held(id, back(id, 1))])).toMatchObject({
+      cause: 'stale',
+      canRetry: false,
+    })
+  })
+
+  it('a line of a cancelled permit, and a payback after a later one', () => {
+    const line = row('sr-u-L1', adjustment('sr-u-L1', from('sr-u')))
+    const landed = held('sr-u-L2', adjustment('sr-u-L2', from('sr-u')))
+    expect(retry(line, [landed]).cause).toBe('rules')
+    const undo = adjustment('rev-sr-u-L2', { ...from('sr-u'), reverses: 'sr-u-L2' })
+    expect(retry(line, [landed, held('rev-sr-u-L2', undo)]).cause).toBe('stale')
+
+    const payback = (p: string) => adjustment(`ln-u-B-${p}-1`, from('ln-u'))
+    const refused = row('ln-u-B-p-1', payback('p'))
+    expect(retry(refused, [held('ln-u-B-o-1', payback('o'), 0)]).cause).toBe('rules')
+    expect(retry(refused, [held('ln-u-B-q-1', payback('q'), 5)]).cause).toBe('stale')
+  })
+
+  it('a shelf count, once the item moved', () => {
+    const refused = row('m1', adjustment('m1', { reason: 'عدّ الرف: 3' }))
+    expect(retry(refused, []).cause).toBe('rules')
+    expect(retry(refused, [held('m2', adjustment('m2'), 5)]).cause).toBe('stale')
   })
 })
 

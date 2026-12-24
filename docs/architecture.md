@@ -53,7 +53,11 @@ rules ask for and what the device knows. Then:
   filled in; saved, it replaces the entry. A cancel or a return from a batch opens its document.
 - **Cancel.** The entry is `dropped`: never sent, no longer counted, kept with its content, and it can
   be brought back. Its draft is deleted only if it holds the same. The refused lines of one permit
-  go together.
+  go together. When the server may have taken it after all, it is asked first.
+- **Stale.** A cancel, a return, a permit line or a shelf count holds quantities worked out from the
+  store of that moment. Once its document moved on it cannot be sent again as it is, and a stock count
+  always goes through its review.
+- Every sending has an `attempt`: a late answer to an older one never touches what is held now.
 
 The sync pill (`src/data/sync.ts`) says synced only after the server itself has answered since the
 app opened. Deletes count as waiting too, though no snapshot shows them. A refused edit (no outbox

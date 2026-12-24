@@ -77,8 +77,12 @@ export function startReconciling(
 
   return {
     note() {
-      if (running) noted = true
-      if (running || stopped || unverified > 0) return
+      if (stopped) return
+      if (running) {
+        noted = true
+        report(Math.max(unverified, 1))
+      }
+      if (running || unverified > 0) return
       unverified = 1
       report(unverified)
       timer = setTimeout(() => void pass(), retryMs)

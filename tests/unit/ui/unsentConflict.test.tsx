@@ -14,7 +14,7 @@ const mocks = vi.hoisted(() => ({
   rows: [] as unknown[],
   drafts: [] as unknown[],
   markReviewed: vi.fn(),
-  markDropped: vi.fn(),
+  dropRefused: vi.fn(),
   restore: vi.fn(),
   draftFromRefused: vi.fn(),
   deleteRefusedDraft: vi.fn(),
@@ -29,7 +29,6 @@ vi.mock('../../../src/data/DataProvider', () => {
     list: () => Promise.resolve(mocks.rows),
     subscribe: () => () => undefined,
     markReviewed: mocks.markReviewed,
-    markDropped: mocks.markDropped,
     restore: mocks.restore,
   }
   return {
@@ -58,10 +57,11 @@ let host: HTMLDivElement
 let root: Root
 beforeEach(() => {
   vi.resetAllMocks()
-  for (const m of [mocks.markReviewed, mocks.markDropped, mocks.restore]) {
+  for (const m of [mocks.markReviewed, mocks.restore]) {
     m.mockResolvedValue(undefined)
   }
   mocks.retryOutboxEntry.mockResolvedValue({ ok: true, outcome: Promise.resolve('acked') })
+  mocks.dropRefused.mockResolvedValue('dropped')
   mocks.drafts = []
   host = document.createElement('div')
   document.body.append(host)
@@ -191,10 +191,10 @@ it('cancelling asks first, then closes the document and deletes its draft', asyn
   mocks.drafts = [draft({})]
   await mount([refused])
   click(buttonByText(host, 'الغيه'))
-  expect(mocks.markDropped).not.toHaveBeenCalled()
+  expect(mocks.dropRefused).not.toHaveBeenCalled()
   click(buttonByText(host, 'أيوه، الغيه'))
   await flush()
-  expect(mocks.markDropped).toHaveBeenCalledWith(['r1'])
+  expect(mocks.dropRefused).toHaveBeenCalledWith([refused], false, expect.anything())
   expect(mocks.deleteRefusedDraft).toHaveBeenCalledWith('r1')
 })
 
@@ -205,7 +205,7 @@ it('cancelling keeps a draft that was edited since', async () => {
   expect(host.textContent).toContain('هتفضل زي ما هي')
   click(buttonByText(host, 'أيوه، الغيه'))
   await flush()
-  expect(mocks.markDropped).toHaveBeenCalledWith(['r1'])
+  expect(mocks.dropRefused).toHaveBeenCalledWith([refused], false, expect.anything())
   expect(mocks.deleteRefusedDraft).not.toHaveBeenCalled()
 })
 
@@ -214,4 +214,16 @@ it('a cancelled document is out of the count and can be brought back', async () 
   expect(host.textContent).toContain('مفيش حاجة متعلّقة')
   click(buttonByText(host, 'رجّعه'))
   expect(mocks.restore).toHaveBeenCalledWith('r1')
+})
+
+it('keeps the draft and says so when the server could not be asked', async () => {
+  mocks.drafts = [draft({})]
+  mocks.dropRefused.mockResolvedValue('unknown')
+  await mount([{ ...refused, error: 'permission-denied: no: unavailable: offline' }])
+  click(buttonByText(host, 'الغيه'))
+  click(buttonByText(host, 'أيوه، الغيه'))
+  await flush()
+  expect(mocks.dropRefused).toHaveBeenCalledWith(expect.anything(), true, expect.anything())
+  expect(mocks.deleteRefusedDraft).not.toHaveBeenCalled()
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain('مينفعش يتلغي')
 })

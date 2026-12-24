@@ -2,10 +2,13 @@
  * Why the server refused a document, and what can be done about it. The server only says "no": the
  * reason is worked out from what its rules ask for and what this device knows of the store. Pure.
  */
+import { cancelEntryId } from '../domain/cancel'
+import { toMillis } from '../domain/dates'
 import type { StoredDraft, StoredEntry } from '../domain/entry'
 import { loanSide } from '../domain/loan'
 import { isSupplierReturn } from '../domain/supplierReturn'
 import { countedLines, latestLines } from '../domain/count'
+import { returnsOfBatch } from '../domain/returns'
 import { entrySchema, MOVEMENT_TYPES, type NewEntry } from '../domain/types'
 import { sameContent } from './entryMatch'
 import type { OutboxEntry } from './outbox'
@@ -19,7 +22,7 @@ const MAX_REASON = 500
 export interface StoreView {
   /** Who is signed in. */
   readonly uid: string | null
-  readonly entries: readonly Pick<StoredEntry, 'id' | 'kind' | 'movements'>[]
+  readonly entries: readonly Pick<StoredEntry, 'id' | 'kind' | 'movements' | 'postedAt'>[]
   readonly drafts: readonly StoredDraft[]
 }
 
@@ -35,6 +38,8 @@ export type RefusalCause =
   | 'account'
   /** What it cancels, or what it came back from, is not on the server. */
   | 'no-target'
+  /** Its document changed since: sent as it is, the stock would come out wrong. */
+  | 'stale'
   | 'too-large'
   | 'long-reason'
   /** A field the rules or the app cannot take. */
@@ -61,6 +66,8 @@ export interface Refusal {
   readonly cause: RefusalCause
   /** Sending the same content again can work, and loses nothing newer. */
   readonly canRetry: boolean
+  /** The server has this document: it can be asked about, not cancelled. */
+  readonly onServer: boolean
   readonly fix: Fix | null
 }
 
@@ -97,7 +104,7 @@ function draftState(id: string, entry: NewEntry, drafts: readonly StoredDraft[])
   } else if (draft.kind === 'count' && entry.count) {
     const typed = (lines: Parameters<typeof countedLines>[0]): unknown =>
       countedLines(lines)
-        .map((l) => `${l.itemCode} ${l.countedQty}`)
+        .map((l) => `${l.itemCode} ${l.countedQty} ${l.countedAtMs}`)
         .sort()
     const all = Object.values(draft.lines).flatMap((l) => Object.values(l))
     same = sameContent(typed(latestLines(all)), typed(entry.count.lines))
@@ -140,14 +147,61 @@ function fixOf(payload: EntryPayload, store: StoreView): Fix | null {
   return loanSide(permit) ? { kind: 'open', path: `/loans/${permit}` } : null
 }
 
+/** The start of the ids of the lines of one permit, or of one payback. */
+const lineGroup = (id: string): string => id.replace(/-L?\d+$/, '')
+
+/**
+ * Whether what a refused cancel, return or permit line was worked out from has moved on. It holds
+ * quantities, not a wish: a return sent after its batch was cancelled puts the pieces back twice.
+ */
+function isStale(row: OutboxEntry, payload: EntryPayload, store: StoreView): boolean {
+  const { entry } = payload
+  const own = entry.movements[0]
+  const all = store.entries.flatMap((e) => e.movements)
+  const target = targetOf(payload)
+  if (entry.kind === 'cancel' && target !== null) {
+    const written = store.entries.find((e) => e.id === target)?.movements ?? []
+    const now = [...written, ...returnsOfBatch(all, target)].map((m) => m.id).sort()
+    return !sameContent(now, entry.movements.map((m) => m.reverses).sort())
+  }
+  if (entry.kind !== 'manual' || !own) return false
+  if (target !== null) {
+    if (store.entries.some((e) => e.id === cancelEntryId(target))) return true
+    // `ret-{movement}-{returned before}-{quantity}`
+    const [, prefix, before] = /^(.*-)(\d+)-\d+$/.exec(row.id) ?? []
+    if (prefix === undefined) return false
+    const back = returnsOfBatch(all, target).filter((m) => m.id.startsWith(prefix))
+    return back.reduce((n, m) => n + m.qty, 0) !== Number(before)
+  }
+  const since = (e: StoreView['entries'][number]): boolean => toMillis(e.postedAt) > row.createdAt
+  const source = own.source.id
+  if (source === null) {
+    // A count of the shelf, written as a difference from the balance of that moment.
+    const counted = own.reason?.startsWith('عدّ الرف') ?? false
+    const moved = (e: StoreView['entries'][number]): boolean =>
+      since(e) && e.movements.some((m) => m.itemCode === own.itemCode)
+    return counted && store.entries.some(moved)
+  }
+  const group = lineGroup(row.id)
+  if (all.some((m) => m.reverses !== null && lineGroup(m.reverses) === group)) return true
+  const isPayback = own.id.startsWith(`${source}-B-`)
+  const undoesLoan = own.reverses !== null && loanSide(source) !== null
+  if (!isPayback && !undoesLoan) return false
+  return store.entries.some(
+    (e) => since(e) && e.movements[0]?.source.id === source && lineGroup(e.id) !== group,
+  )
+}
+
 function causeOf(row: OutboxEntry, payload: EntryPayload | null, store: StoreView): RefusalCause {
   if (row.error?.includes(CONFLICT_MESSAGE)) return 'conflict'
   if (!payload) return 'unreadable'
   const { entry } = payload
-  if (store.entries.some((e) => e.id === row.id) || wasUnanswered(row.error)) return 'unsure'
+  if (store.entries.some((e) => e.id === row.id)) return 'unsure'
   if (store.uid !== null && entry.createdBy !== store.uid) return 'account'
   const target = targetOf(payload)
   if (target !== null && !store.entries.some((e) => e.id === target)) return 'no-target'
+  if (isStale(row, payload, store)) return 'stale'
+  if (wasUnanswered(row.error)) return 'unsure'
   const body = entry.receipt ?? entry.count
   const sizes = [
     entry.movements.length,
@@ -168,11 +222,18 @@ const RETRIED: ReadonlySet<RefusalCause> = new Set(['unsure', 'signed-out', 'rul
 export function explainRefusal(row: OutboxEntry, store: StoreView): Refusal {
   const payload = payloadOf(row)
   const cause = causeOf(row, payload, store)
-  const onServer = cause === 'conflict' || store.entries.some((e) => e.id === row.id)
-  const fix = payload && !onServer ? fixOf(payload, store) : null
+  const landed = store.entries.some((e) => e.id === row.id)
+  const fix = payload && !landed && cause !== 'conflict' ? fixOf(payload, store) : null
   // Sending the refused content would also delete the draft, with what was corrected in it.
   const edited = fix?.kind === 'draft' && fix.draft === 'edited'
-  return { cause, canRetry: RETRIED.has(cause) && !edited, fix }
+  // A count is a difference from the balance of its moment: it goes through its review again.
+  const recount = fix?.kind === 'draft' && payload?.entry.kind === 'count'
+  return {
+    cause,
+    canRetry: RETRIED.has(cause) && !edited && !recount,
+    onServer: landed,
+    fix,
+  }
 }
 
 /** The lines of one permit are entries of their own, `{permit}-L{n}`: what names the permit. */
@@ -181,7 +242,7 @@ function permitKey(row: OutboxEntry): string | null {
   if (m?.kind !== 'manual') return null
   const source = m.movements[0]?.source.id ?? ''
   const isPermit = isSupplierReturn({ source: { kind: 'manual', id: source } }) || loanSide(source)
-  return isPermit ? row.id.replace(/-L?\d+$/, '') : null
+  return isPermit ? lineGroup(row.id) : null
 }
 
 /** The refused entry `id`, with the other refused lines of its permit: they go together. */

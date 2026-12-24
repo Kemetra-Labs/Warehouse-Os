@@ -1,8 +1,15 @@
 import { getHeldCounts } from '../heldCounts'
-import type { OutboxEntry } from '../outbox'
-import { payloadOf, retryEntry, type PostOutbox, type PostOutcome } from '../post'
+import type { Outbox, OutboxEntry } from '../outbox'
+import {
+  isTransientError,
+  messageOf,
+  payloadOf,
+  retryEntry,
+  type PostOutbox,
+  type PostOutcome,
+} from '../post'
 import { saveHeldCount } from './counts'
-import { deleteDraftDoc, entryDeps } from './entries'
+import { checkEntry, deleteDraftDoc, entryDeps } from './entries'
 import { saveIssueDraft } from './issues'
 import { saveDraft } from './receipts'
 
@@ -12,8 +19,43 @@ export type RetryResult =
   | { readonly ok: true; readonly outcome: Promise<PostOutcome> }
 
 /** Sends a stored entry again. */
-export function retryOutboxEntry(entry: OutboxEntry, outbox: PostOutbox): Promise<RetryResult> {
-  return retryEntry(entry, entryDeps(outbox))
+export function retryOutboxEntry(
+  entry: OutboxEntry,
+  outbox: PostOutbox & Pick<Outbox, 'reopen'>,
+): Promise<RetryResult> {
+  return retryEntry(entry, { ...entryDeps(outbox), outbox })
+}
+
+/** `held`: the server has it, so there is nothing to cancel. `unknown`: it could not be asked. */
+export type DropResult = 'dropped' | 'held' | 'unknown'
+
+/**
+ * Closes refused entries that are not wanted. With `ask`, the server may have taken them after all:
+ * it is asked first, since a document it counts must never be told as cancelled.
+ */
+export async function dropRefused(
+  rows: readonly OutboxEntry[],
+  ask: boolean,
+  outbox: Pick<Outbox, 'markDropped' | 'markAcked' | 'reopen' | 'markFailed'>,
+): Promise<DropResult> {
+  let held = false
+  for (const row of ask ? rows : []) {
+    const payload = payloadOf(row)
+    if (!payload) continue
+    try {
+      if (!(await checkEntry(payload))) continue
+      await outbox.markAcked(row.id, row.attempt)
+    } catch (err) {
+      if (isTransientError(err)) return 'unknown'
+      // Held with other content: it is told as such, and closed by reviewing it.
+      const attempt = await outbox.reopen(row)
+      if (attempt !== null) await outbox.markFailed(row.id, messageOf(err), attempt)
+    }
+    held = true
+  }
+  if (held) return 'held'
+  await outbox.markDropped(rows.map((r) => r.id))
+  return 'dropped'
 }
 
 /**

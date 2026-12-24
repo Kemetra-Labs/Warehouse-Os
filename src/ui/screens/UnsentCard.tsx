@@ -16,6 +16,8 @@ const WHY: Readonly<Record<RefusalCause, string>> = {
     'المستند ده اتسجّل بحساب غير اللي إنت داخل بيه، والسيرفر ما بيقبلش كده. لازم يتسجّل من تاني بحسابك.',
   'no-target':
     'المستند الأصلي اللي ده تابع ليه مش متسجّل على السيرفر. لو الأصلي متعلّق هنا، ابعته الأول وبعدين ارجع لده. ولو الأصلي ملغي، الغي ده كمان.',
+  stale:
+    'حصل بعده شغل تاني على نفس المستند أو الصنف، فلو اتبعت زي ما هو الرصيد هيطلع غلط. الغيه، ولو لسه محتاجه سجّله من جديد.',
   'too-large': 'المستند فيه أكتر من 500 سطر، وده أكتر من اللي السيرفر بيقبله. قسّمه على مستندين.',
   'long-reason': 'سبب الإلغاء أطول من اللي السيرفر بيقبله. افتح المستند والغيه تاني بسبب أقصر.',
   invalid: 'فيه بيانات ناقصة أو مكتوبة غلط في المستند، والسيرفر ما قبلهاش.',
@@ -25,6 +27,8 @@ const WHY: Readonly<Record<RefusalCause, string>> = {
     'السيرفر رفض المستند ده وما قالش ليه. ابعته تاني، ولو اترفض برضه ابعت الرسالة اللي في التفاصيل للي بيظبط الأبلكيشن.',
 }
 const EDITED = 'المسودة بتاعته مختلفة عن اللي اترفض، فمش هينفع يتبعت زي ما هو. افتحه واعتمده.'
+const RECOUNT = 'الأرصدة ممكن تكون اتغيّرت من وقت الجرد. افتحه وراجعه واعتمده من تاني.'
+const LANDED = 'المستند ده موجود على السيرفر ومحسوب في الأرصدة.'
 const REVIEWED = 'راجعته قبل كده. ما اتحسبش في الأرصدة، وبياناته محفوظة هنا للرجوع ليها.'
 const DROPPED = 'لغيته قبل ما يتبعت. ما اتحسبش في الأرصدة، وبياناته محفوظة هنا لو احتجته.'
 const WAITING = 'مستنية النت. هتتبعت لوحدها أول ما يرجع.'
@@ -74,10 +78,10 @@ const CHIPS: Readonly<Record<UnsentView['status'], { label: string; glyph: strin
   dropped: { label: 'اتلغى', glyph: 'M2.5 6h7' },
 }
 
-function messageOf(view: UnsentView, refusal: Refusal | null): string {
+function messageOf({ view, refusal, landed }: UnsentCardProps): string {
   if (view.status === 'pending') return WAITING
   if (view.status === 'reviewed') return REVIEWED
-  if (view.status === 'dropped') return DROPPED
+  if (view.status === 'dropped') return landed ? LANDED : DROPPED
   return refusal ? WHY[refusal.cause] : WHY.other
 }
 
@@ -97,10 +101,12 @@ export interface UnsentCardProps extends CardActions {
   /** Why it was refused; null unless it was. */
   readonly refusal: Refusal | null
   readonly note: string | null
+  /** The server has a document under this id, whatever was done here. */
+  readonly landed: boolean
 }
 
 function RefusedActions({ primary, refusal, ...on }: UnsentCardProps & { refusal: Refusal }) {
-  const { cause, canRetry, fix } = refusal
+  const { cause, canRetry, onServer, fix } = refusal
   if (cause === 'conflict') {
     return (
       <Button variant={primary ? 'primary' : 'secondary'} onClick={on.onReviewed}>
@@ -120,9 +126,11 @@ function RefusedActions({ primary, refusal, ...on }: UnsentCardProps & { refusal
           {fix.kind === 'open' ? 'افتح المستند الأصلي' : 'صلّحه'}
         </Button>
       ) : null}
-      <Button variant="danger" onClick={on.onDrop}>
-        الغيه
-      </Button>
+      {onServer ? null : (
+        <Button variant="danger" onClick={on.onDrop}>
+          الغيه
+        </Button>
+      )}
     </>
   )
 }
@@ -132,6 +140,7 @@ export function UnsentCard(props: UnsentCardProps) {
   const { view, refusal, note } = props
   const failed = view.status === 'failed'
   const edited = refusal?.fix?.kind === 'draft' && refusal.fix.draft === 'edited'
+  const recount = view.kind === 'count' && refusal?.fix?.kind === 'draft' && !edited
   return (
     <article
       className={`${styles.card} ${failed ? styles.failed : ''}`}
@@ -153,8 +162,9 @@ export function UnsentCard(props: UnsentCardProps) {
           {CHIPS[view.status].label}
         </span>
       </header>
-      <p className={failed ? styles.reason : styles.muted}>{messageOf(view, refusal)}</p>
+      <p className={failed ? styles.reason : styles.muted}>{messageOf(props)}</p>
       {edited ? <p className={styles.reason}>{EDITED}</p> : null}
+      {recount ? <p className={styles.reason}>{RECOUNT}</p> : null}
       {note ? (
         <p className={styles.reason} role="alert">
           {note}
@@ -171,7 +181,9 @@ export function UnsentCard(props: UnsentCardProps) {
       </details>
       <div className={styles.actions}>
         {refusal ? <RefusedActions {...props} refusal={refusal} /> : null}
-        {view.status === 'dropped' ? <Button onClick={props.onRestore}>رجّعه</Button> : null}
+        {view.status === 'dropped' && !props.landed ? (
+          <Button onClick={props.onRestore}>رجّعه</Button>
+        ) : null}
         <Button onClick={props.onExport}>تصدير لإكسيل</Button>
       </div>
     </article>

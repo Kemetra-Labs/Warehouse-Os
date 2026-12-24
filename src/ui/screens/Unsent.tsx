@@ -5,7 +5,12 @@ import { useData } from '../../data/DataProvider'
 import { isOpenEntry, type OutboxEntry } from '../../data/outbox'
 import { explainRefusal, refusedTogether, strayReturns } from '../../data/refused'
 import type { InvalidDoc } from '../../data/repos/shared'
-import { deleteRefusedDraft, draftFromRefused, retryOutboxEntry } from '../../data/repos/unsent'
+import {
+  deleteRefusedDraft,
+  draftFromRefused,
+  dropRefused,
+  retryOutboxEntry,
+} from '../../data/repos/unsent'
 import { syncStore, useSyncState } from '../../data/sync'
 import { describeUnsent, sortUnsent, type UnsentView } from '../../data/unsent'
 import { useOutboxEntries } from '../../data/useOutboxEntries'
@@ -25,6 +30,8 @@ const WRITES_REFUSED =
 const EDITS_WAITING =
   'مفيش مستندات متعلّقة، بس فيه تعديلات (مسودات أو أصناف أو صور أو طلبات أو إعدادات) مستنية النت. هتتبعت لوحدها أول ما يرجع.'
 const NOT_SAVED = 'ما قدرناش نحفظ ده على الجهاز. جرّب تاني.'
+const NOT_KNOWN =
+  'مش عارفين السيرفر سجّل المستند ده ولا لأ، فمينفعش يتلغي دلوقتي. وصّل النت وجرّب تاني.'
 const EXPORT_FAILED = 'ما قدرناش نجهّز ملف الإكسيل. جرّب تاني.'
 
 type Notes = Readonly<Record<string, string>>
@@ -199,9 +206,12 @@ export default function Unsent() {
     const id = dropping
     if (id === null) return
     setDropping(null)
-    outbox
-      .markDropped(dropRows.map((r) => r.id))
-      .then(() => {
+    say(id, null)
+    const unsure = dropRows.some((r) => refusals.get(r.id)?.cause === 'unsure')
+    dropRefused(dropRows, unsure, outbox)
+      .then((result) => {
+        if (result === 'unknown') say(id, NOT_KNOWN)
+        if (result !== 'dropped') return
         // Only once the outbox holds it as dropped, and only what it holds the same content of.
         if (dropFix?.kind === 'draft' && dropDraft !== 'edited') deleteRefusedDraft(id)
       })
@@ -257,6 +267,7 @@ export default function Unsent() {
               primary={v.id === firstFailed}
               view={v}
               refusal={refusals.get(v.id) ?? null}
+              landed={stored.entries.some((e) => e.id === v.id)}
               note={notes[v.id] ?? null}
               onRetry={() => retry(v.id)}
               onFix={() => fix(v.id)}
