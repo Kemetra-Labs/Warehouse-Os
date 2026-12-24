@@ -160,6 +160,14 @@ balances do not set what is usual.
   running balance, for print. Movements before the period are its opening balance.
 - **Expiry.** Batches past their date, or within 90 or 180 days, of items with a balance.
 
+## What needs someone today
+
+`src/ui/screens/Today.tsx`, on home. It keeps nothing of its own: batches past their date or within 90
+days of it, orders asked for 14 days ago or more (`LATE_ORDER_DAYS`; no company's promised day is
+recorded), missing pieces not closed, and open loans either way, however new. A row leaves when its
+own screen settles it. Until the orders or the closings are known, the list says so and does not
+call the store clear.
+
 ## Below zero
 
 `src/domain/negative.ts`, `NegativeCause.tsx`. A balance below zero means something was not recorded,

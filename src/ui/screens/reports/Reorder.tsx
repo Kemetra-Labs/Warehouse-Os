@@ -4,6 +4,7 @@ import { useData } from '../../../data/DataProvider'
 import { useOrders } from '../../../data/OrdersProvider'
 import { deleteOrder, saveOrders } from '../../../data/repos/orders'
 import { useLedger } from '../../../data/useLedger'
+import { daysAgo } from '../../../domain/arabicCount'
 import { formatDay } from '../../../domain/fieldInput'
 import { formatMoney } from '../../../domain/money'
 import {
@@ -32,15 +33,6 @@ const DEFAULT_COVER = 3
 const coverLabel = (n: number): string =>
   n === 1 ? 'شهر' : n === 2 ? 'شهرين' : n > 10 ? `${n} شهر` : `${n} شهور`
 
-const daysLabel = (n: number): string =>
-  n <= 0
-    ? 'النهارده'
-    : n === 1
-      ? 'من يوم'
-      : n === 2
-        ? 'من يومين'
-        : `من ${n} ${n <= 10 ? 'أيام' : 'يوم'}`
-
 interface Coming extends OnTheWay {
   readonly item: Item
 }
@@ -68,7 +60,7 @@ function OnTheWayList(props: {
               </b>
               <small>
                 <Bdi>{r.itemCode}</Bdi> · الطلب {r.ordered} بتاريخ {formatDay(r.orderedOn)} (
-                {daysLabel(daysBetween(r.orderedOn, today))})
+                {daysAgo(daysBetween(r.orderedOn, today))})
                 {r.arrived > 0 ? ` · وصل ${r.arrived}` : ''}
               </small>
             </span>
