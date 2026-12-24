@@ -246,6 +246,13 @@ export function loans(movements: readonly MovementRow[]): Loan[] {
     })
 }
 
+/**
+ * What is still to be seen to. One cancelled on a device while the other recorded what came back
+ * is among them.
+ */
+export const openLoans = (all: readonly Loan[]): Loan[] =>
+  all.filter((l) => l.over > 0 || (!l.cancelled && l.left > 0))
+
 /** One series for every loan and payback permit. */
 export const nextLoanNumber = (all: readonly Loan[]): number =>
   all.reduce((n, l) => Math.max(n, l.number, ...l.paybacks.map((p) => p.number)), 0) + 1

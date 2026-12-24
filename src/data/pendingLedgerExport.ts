@@ -3,16 +3,9 @@
  * The phone downloads and the PC pastes, so the tab can be closed or discarded in between: the
  * list lives in device storage, not in screen state. Never throws if storage is blocked.
  */
+import { deviceStorage } from '../training/mode'
 
 const KEY = 'warehouse.ledgerDownload.v1'
-
-function defaultStorage(): Storage | null {
-  try {
-    return localStorage
-  } catch {
-    return null
-  }
-}
 
 const isIdList = (v: unknown): v is string[] =>
   Array.isArray(v) && v.every((id) => typeof id === 'string')
@@ -20,7 +13,7 @@ const isIdList = (v: unknown): v is string[] =>
 /** Remembers the ids of the file just downloaded. An empty file is not kept. */
 export function savePendingLedger(
   ids: readonly string[],
-  storage: Storage | null = defaultStorage(),
+  storage: Storage | null = deviceStorage(),
 ): void {
   try {
     if (ids.length === 0) storage?.removeItem(KEY)
@@ -36,7 +29,7 @@ export function savePendingLedger(
  */
 export function loadPendingLedger(
   exported: readonly string[],
-  storage: Storage | null = defaultStorage(),
+  storage: Storage | null = deviceStorage(),
 ): string[] | null {
   try {
     const raw = storage?.getItem(KEY) ?? null
@@ -51,7 +44,7 @@ export function loadPendingLedger(
 }
 
 /** Forgets the file once its paste is confirmed. */
-export function clearPendingLedger(storage: Storage | null = defaultStorage()): void {
+export function clearPendingLedger(storage: Storage | null = deviceStorage()): void {
   try {
     storage?.removeItem(KEY)
   } catch {

@@ -21,7 +21,10 @@ export const NAV_ITEMS: readonly NavItem[] = [
 const BELONGS: readonly (readonly [RegExp, string])[] = [
   [/^\/items(\/|$)/, '/items'],
   [/^\/(documents|movements)(\/|$)/, '/documents'],
-  [/^\/(more|exports|import|settings|unsent|reports|count|company-return|loans)(\/|$)/, '/more'],
+  [
+    /^\/(more|exports|import|settings|unsent|reports|count|company-return|loans|training)(\/|$)/,
+    '/more',
+  ],
 ]
 
 /** The place to light in the navigation: a sub-screen lights the one it was opened from. */
@@ -36,7 +39,7 @@ const MORE = { to: '/more', label: 'المزيد' }
  * the screens that carry their own link (the reports, the item card).
  */
 export function backOf(pathname: string): { readonly to: string; readonly label: string } | null {
-  if (/^\/(exports|import|settings|unsent|count)\/?$/.test(pathname)) return MORE
+  if (/^\/(exports|import|settings|unsent|count|training)\/?$/.test(pathname)) return MORE
   if (/^\/items\/(new|categories|locations)$/.test(pathname))
     return { to: '/items', label: 'الأصناف' }
   const edit = /^(\/items\/[^/]+)\/edit$/.exec(pathname)

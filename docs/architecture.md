@@ -178,6 +178,15 @@ balances do not set what is usual.
   running balance, for print. Movements before the period are its opening balance.
 - **Expiry.** Batches past their date, or within 90 or 180 days, of items with a balance.
 
+## What needs someone today
+
+`src/ui/screens/Today.tsx`, on home. It keeps nothing of its own: batches past their date or within 90
+days of it, orders asked for 14 days ago or more (`LATE_ORDER_DAYS`; no company's promised day is
+recorded), missing pieces not closed, and open loans either way, however new. A row leaves when its
+own screen settles it, except a batch: issues name none, so one that is gone stays, with a warning to
+look at the shelf, until the item's balance is zero. Until the orders or the closings are known, the list says so and does not
+call the store clear.
+
 ## Below zero
 
 `src/domain/negative.ts`, `NegativeCause.tsx`. A balance below zero means something was not recorded,
@@ -340,6 +349,26 @@ it needs no rules change. One is offered a day.
 - A cancel reverses the count's movements, as for a receipt or an issue.
 - The `count` key is sent for counts only. Rules deployed before counts existed refuse a count and
   still take everything else: deploy the rules, then update both devices, before the first count.
+
+## Training mode
+
+`src/training/`. The whole app over a made-up store, to practise on. Everything is the app's own code
+but the bottom layer:
+
+- The mode is read once when the page loads and changed only by loading it again (`mode.ts`), so a page
+  is real or training for its whole life. It belongs to the browser tab. A page the way back brings
+  alive in a tab of the other mode is loaded again (`keepToMode`).
+- In training Firebase never starts. `src/data/firestore.ts` hands out the functions of
+  `localFirestore.ts`, a small Firestore in the tab that refuses what the rules refuse of the journal.
+  **Repos import Firestore from there, and what a device keeps goes through `deviceStorage()`**: a lint
+  rule holds both. The outbox has a database of its own.
+- An amber frame, a mark in place of the sync pill, and a word across every printed page say so. An
+  Excel file has it at the head of each page and in its name, and an order message in its first line.
+- The backup, the restore, the workbook rows and the imports are not there: a file of made-up documents
+  must not reach the workbook, or the real store.
+- Leaving wipes it. When the app was closed in training, the next start asks which store to open
+  (`AskMode`): opening either without a word could put practice in the ledger or lose real work.
+- Real documents that wait on the device stay in their outbox, and are sent after leaving.
 
 ## Loading and losing nothing
 

@@ -1,6 +1,7 @@
 import { latestLines, type CountDraft } from '../domain/count'
 import { countLineSchema, type CountLine } from '../domain/types'
 import { z } from 'zod'
+import { deviceStorage } from '../training/mode'
 
 /**
  * What was counted on this device, until the count is posted with it. The database drops a write
@@ -99,14 +100,6 @@ export function createHeldCounts(
       listeners.add(listener)
       return () => void listeners.delete(listener)
     },
-  }
-}
-
-function deviceStorage(): Storage | null {
-  try {
-    return localStorage
-  } catch {
-    return null
   }
 }
 

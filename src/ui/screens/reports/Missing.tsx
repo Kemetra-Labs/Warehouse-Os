@@ -4,7 +4,7 @@ import { useData } from '../../../data/DataProvider'
 import { useInvoicePages } from '../../../data/InvoicePagesProvider'
 import { addSettlement, removeSettlement } from '../../../data/repos/settlements'
 import { useSettlements } from '../../../data/SettlementsProvider'
-import { countOf } from '../../../domain/arabicCount'
+import { countOf, daysAgo } from '../../../domain/arabicCount'
 import type { ReceiptRow } from '../../../domain/entry'
 import { formatDay } from '../../../domain/fieldInput'
 import { pageName } from '../../../domain/invoicePages'
@@ -19,6 +19,7 @@ import {
   type SettlementKind,
   type Shortage,
 } from '../../../domain/missing'
+import { daysBetween } from '../../../domain/orders'
 import { formatMoney } from '../../../domain/money'
 import { repeatedDeliveries } from '../../../domain/receipt'
 import { namesByUse } from '../../../domain/recentNames'
@@ -42,12 +43,6 @@ const KINDS: readonly { readonly kind: SettlementKind; readonly label: string }[
   { kind: 'credit', label: 'اتخصم بإشعار' },
   { kind: 'dropped', label: 'اتشال من المطالبة' },
 ]
-
-/** How long a piece has been owed, the way it is said. */
-function since(day: string, today: string): string {
-  const days = Math.round((Date.parse(today) - Date.parse(day)) / 86_400_000)
-  return days <= 0 ? 'النهارده' : `من ${countOf(days, 'day')}`
-}
 
 export interface CloseFormProps {
   readonly shortage: Shortage
@@ -283,7 +278,7 @@ function Cards(props: CardsProps) {
             </b>
             <small>
               <Link to={`/receive/${s.receiptId}`}>{papersOf(s)}</Link> · {formatDay(s.day)}
-              {s.remaining > 0 ? ` · ${since(s.day, today)}` : ''}
+              {s.remaining > 0 ? ` · ${daysAgo(daysBetween(s.day, today))}` : ''}
             </small>
             <small>
               {s.remaining > 0 ? (

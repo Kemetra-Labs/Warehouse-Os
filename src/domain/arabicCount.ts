@@ -13,6 +13,12 @@ const NOUNS = {
   day: { one: 'يوم واحد', two: 'يومين', few: 'أيام', many: 'يوم' },
 } as const satisfies Record<string, Noun>
 
+/** How many days ago, the way it is said: "النهارده", "من يومين", "من 12 يوم". */
+export function daysAgo(n: number): string {
+  if (n <= 0) return 'النهارده'
+  return n === 1 ? 'من يوم' : `من ${countOf(n, 'day')}`
+}
+
 /** A count with its noun, the way it is said. */
 export function countOf(n: number, noun: keyof typeof NOUNS): string {
   const forms = NOUNS[noun]

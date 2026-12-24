@@ -1,10 +1,11 @@
-import { useMemo, useState } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Link, useLocation, useSearchParams } from 'react-router'
 import { useData } from '../../../data/DataProvider'
 import { useOrders } from '../../../data/OrdersProvider'
 import { usePastOrders } from '../../../data/PastOrdersProvider'
 import { deleteOrder, saveOrders } from '../../../data/repos/orders'
 import { useLedger } from '../../../data/useLedger'
+import { daysAgo } from '../../../domain/arabicCount'
 import { formatDay } from '../../../domain/fieldInput'
 import { formatMoney } from '../../../domain/money'
 import {
@@ -38,15 +39,6 @@ const DEFAULT_COVER = 3
 const coverLabel = (n: number): string =>
   n === 1 ? 'شهر' : n === 2 ? 'شهرين' : n > 10 ? `${n} شهر` : `${n} شهور`
 
-const daysLabel = (n: number): string =>
-  n <= 0
-    ? 'النهارده'
-    : n === 1
-      ? 'من يوم'
-      : n === 2
-        ? 'من يومين'
-        : `من ${n} ${n <= 10 ? 'أيام' : 'يوم'}`
-
 interface Coming extends OnTheWay {
   readonly item: Item
 }
@@ -58,9 +50,16 @@ function OnTheWayList(props: {
   readonly onEdit: (row: Coming) => void
 }) {
   const { rows, today, onEdit } = props
-  if (rows.length === 0) return null
+  const { hash } = useLocation()
+  const section = useRef<HTMLElement>(null)
+  const shown = rows.length > 0
+  // Home sends here for a late order: this list is under everything there is to ask for.
+  useEffect(() => {
+    if (shown && hash === '#coming') section.current?.scrollIntoView()
+  }, [shown, hash])
+  if (!shown) return null
   return (
-    <section className={styles.group} aria-labelledby="coming-title">
+    <section ref={section} className={styles.group} aria-labelledby="coming-title">
       <h2 id="coming-title" className={styles.h2}>
         في الطريق <b>{rows.length}</b>
       </h2>
@@ -74,7 +73,7 @@ function OnTheWayList(props: {
               </b>
               <small>
                 <Bdi>{r.itemCode}</Bdi> · الطلب {r.ordered} بتاريخ {formatDay(r.orderedOn)} (
-                {daysLabel(daysBetween(r.orderedOn, today))})
+                {daysAgo(daysBetween(r.orderedOn, today))})
                 {r.arrived > 0 ? ` · وصل ${r.arrived}` : ''}
               </small>
             </span>

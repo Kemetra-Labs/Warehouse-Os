@@ -1,7 +1,13 @@
 import type ExcelJS from 'exceljs'
+import { isTraining, PAPER_MARK } from '../training/mode'
 
-/** The `.xlsx` file as bytes. */
+/** The `.xlsx` file as bytes. One made in training says so at the head of every printed page. */
 export async function workbookBytes(workbook: ExcelJS.Workbook): Promise<Uint8Array> {
+  if (isTraining()) {
+    workbook.eachSheet((sheet) => {
+      sheet.headerFooter.oddHeader = `&C&"Arial,Bold"&16 ${PAPER_MARK}`
+    })
+  }
   return new Uint8Array(await workbook.xlsx.writeBuffer())
 }
 

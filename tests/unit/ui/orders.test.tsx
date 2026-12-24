@@ -295,3 +295,12 @@ describe('the order list that remembers', () => {
     expect(coming()).toContain('SCR-01')
   })
 })
+
+it('opens at what is on the way when home sends here for a late order', async () => {
+  const scroll = vi.fn()
+  Element.prototype.scrollIntoView = scroll
+  await mount('#coming')
+  expect(scroll).not.toHaveBeenCalled()
+  answer([order('SCR-01')])
+  expect(scroll).toHaveBeenCalledOnce()
+})

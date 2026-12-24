@@ -1,0 +1,133 @@
+/* What waits on someone: one ruled panel, a folding row for each kind. */
+.panel {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.title {
+  margin: var(--space-2) 0 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-weight: 700;
+}
+
+.groups {
+  overflow: hidden;
+  border-radius: var(--radius-md);
+  background: var(--panel);
+}
+
+/* The panel clips what sits outside a row, so the focus ring is drawn inside it. */
+.groups :focus-visible {
+  outline-offset: -3px;
+}
+
+.group + .group,
+.group li,
+.all {
+  border-block-start: 1px solid var(--hair);
+}
+
+.group summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-block-size: 56px;
+  padding: var(--space-2) 14px;
+  color: var(--bone);
+  cursor: pointer;
+  list-style: none;
+}
+
+.group summary::-webkit-details-marker {
+  display: none;
+}
+
+.text {
+  display: grid;
+  flex: 1;
+  min-inline-size: 0;
+}
+
+.text b {
+  font-size: var(--text-md);
+  font-weight: 800;
+}
+
+.group small {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.group strong {
+  color: var(--attn);
+  font-size: var(--text-lg);
+  font-weight: 800;
+}
+
+.group svg {
+  flex: none;
+  inline-size: 16px;
+  block-size: 16px;
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.group[open] svg {
+  transform: scaleY(-1);
+}
+
+.caveat {
+  margin: 0;
+  padding: 0 26px var(--space-2);
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.group ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: grid;
+  align-content: center;
+  gap: 2px;
+  min-block-size: 52px;
+  padding: var(--space-2) 14px;
+  padding-inline-start: 26px;
+  color: var(--bone);
+  text-decoration: none;
+}
+
+.row b {
+  min-inline-size: 0;
+  font-size: var(--text-md);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.row:hover b {
+  text-decoration: underline;
+}
+
+.all {
+  display: flex;
+  align-items: center;
+  min-block-size: var(--tap-min);
+  padding-inline: 26px 14px;
+  color: var(--count-ink);
+  font-size: var(--text-sm);
+  font-weight: 800;
+}
+
+.note {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}

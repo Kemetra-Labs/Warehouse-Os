@@ -22,6 +22,8 @@ import { RouteSkeleton } from './RouteSkeleton'
 import { ScreenBoundary } from './ScreenBoundary'
 import styles from './Shell.module.css'
 import { useOnline } from './useOnline'
+import { isTraining } from '../training/mode'
+import { TrainingBadge, TrainingBanner } from '../training/TrainingMarks'
 
 /** One stroke weight (2) for every icon, as in the status-board mock. */
 const ICONS: Readonly<Record<NavIcon, string>> = {
@@ -118,19 +120,23 @@ export function Shell({ loading = false, stale = false, confirmed }: ShellProps)
 
   const checking = loading || !confirmed
   const pill = useMemo(
-    () => (
-      <SyncPill
-        state={sync}
-        checking={checking}
-        stopped={stale}
-        online={online}
-        onOpen={() => void navigate('/unsent')}
-      />
-    ),
+    () =>
+      isTraining() ? (
+        <TrainingBadge />
+      ) : (
+        <SyncPill
+          state={sync}
+          checking={checking}
+          stopped={stale}
+          online={online}
+          onOpen={() => void navigate('/unsent')}
+        />
+      ),
     [sync, checking, stale, online, navigate],
   )
   const { kind } = pillView(sync, online, checking, stale)
-  const calm = kind === 'synced' || kind === 'pending' || kind === 'checking'
+  // In training the mark takes the pill's place, and a task shows it for as long as it is open.
+  const calm = !isTraining() && (kind === 'synced' || kind === 'pending' || kind === 'checking')
   const taskState = useMemo<TaskState | null>(
     () => (task && !wide ? { pill, calm } : null),
     [task, wide, pill, calm],
@@ -168,6 +174,7 @@ export function Shell({ loading = false, stale = false, confirmed }: ShellProps)
         {pill}
       </header>
       <main className={styles.content}>
+        {isTraining() && !(task && !wide) ? <TrainingBanner /> : null}
         {stale ? (
           <p className={styles.banner} role="alert">
             التحديث وقف، واللي قدامك ممكن يكون قديم.{' '}

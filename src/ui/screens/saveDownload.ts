@@ -1,4 +1,5 @@
 import { XLSX_TYPE, type XlsxFile } from '../../excel/bytes'
+import { isTraining } from '../../training/mode'
 
 /** The part of the File System Access API used here; TypeScript's DOM types lack the picker. */
 interface SaveFilePicker {
@@ -49,7 +50,8 @@ export async function saveXlsxTo(
 export function saveDataUrl(url: string, fileName: string): void {
   const link = document.createElement('a')
   link.href = url
-  link.download = fileName.replace(/[\\/:*?"<>|]/g, '-')
+  const name = fileName.replace(/[\\/:*?"<>|]/g, '-')
+  link.download = isTraining() ? `تدريب-${name}` : name
   document.body.append(link)
   link.click()
   link.remove()

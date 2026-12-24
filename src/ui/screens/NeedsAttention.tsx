@@ -3,10 +3,8 @@ import { Link, useNavigate } from 'react-router'
 import { useData } from '../../data/DataProvider'
 import { useOrders } from '../../data/OrdersProvider'
 import { useLedger } from '../../data/useLedger'
-import { cairoToday } from '../../domain/dates'
 import { attentionRows } from '../../domain/items'
 import { onTheWay } from '../../domain/orders'
-import { expiryAlerts } from '../../domain/reports'
 import { ItemRow } from '../components/ItemRow'
 import { ItemsTable } from './ItemsTable'
 import styles from './NeedsAttention.module.css'
@@ -26,11 +24,6 @@ export function NeedsAttention({ max, table = false }: NeedsAttentionProps) {
   const { rows } = useLedger()
   const { movements } = useData()
   const navigate = useNavigate()
-  const today = cairoToday()
-  const expiring = useMemo(
-    () => expiryAlerts(rows, movements, today).filter((a) => a.level !== 'later').length,
-    [rows, movements, today],
-  )
   const { orders } = useOrders()
   const coming = useMemo(
     () => new Set(onTheWay(orders, movements).map((o) => o.itemCode)),
@@ -44,12 +37,17 @@ export function NeedsAttention({ max, table = false }: NeedsAttentionProps) {
   return (
     <section className={styles.panel} aria-labelledby="needs-attention">
       <h2 id="needs-attention" className={styles.title}>
-        محتاجة انتباهك
+        أصناف محتاجة انتباهك
       </h2>
       {flagged.length === 0 ? (
         <p className={styles.calm}>كل الأصناف رصيدها كويس.</p>
       ) : table ? (
-        <ItemsTable rows={flagged.slice(0, max)} caption="محتاجة انتباهك" onOpen={open} short />
+        <ItemsTable
+          rows={flagged.slice(0, max)}
+          caption="أصناف محتاجة انتباهك"
+          onOpen={open}
+          short
+        />
       ) : (
         <ul className={styles.list}>
           {flagged.slice(0, max).map((r) => (
@@ -68,12 +66,6 @@ export function NeedsAttention({ max, table = false }: NeedsAttentionProps) {
         <p className={styles.more}>
           من كل الأصناف دي {ordered} اتطلب وفي الطريق.{' '}
           <Link to="/reports/reorder">شوف الطلبات</Link>
-        </p>
-      ) : null}
-      {expiring > 0 ? (
-        <p className={styles.more}>
-          {expiring} تشغيلة انتهت أو هتنتهي خلال 90 يوم.{' '}
-          <Link to="/reports/expiry">شوف الصلاحيات</Link>
         </p>
       ) : null}
     </section>
