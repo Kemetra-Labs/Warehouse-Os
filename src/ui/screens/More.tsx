@@ -29,6 +29,12 @@ export const REPORT_LINKS: readonly MoreLink[] = [
     icon: 'M4 5h16v15H4zM4 10h16M9 3v4M15 3v4',
   },
   {
+    to: '/reports/month-end',
+    label: 'ملف آخر الشهر',
+    hint: 'ورق الشهر كله بضغطة: الكشف، العجز، الجرد، السلف، والناقص',
+    icon: 'M3 7V5h6l2 2h10v12H3zM8 11h8M8 15h5',
+  },
+  {
     to: '/reports/reorder',
     label: 'كشف الطلبات',
     hint: 'النافد واللي وصل حد الطلب، والكمية المقترحة',
@@ -79,7 +85,7 @@ export const REPORT_LINKS: readonly MoreLink[] = [
   {
     to: '/reports/expiry',
     label: 'الصلاحيات',
-    hint: 'تشغيلات انتهت أو قربت تنتهي',
+    hint: 'اللي انتهى أو قرب ينتهي، وطلب استبداله',
     icon: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 3',
   },
   {

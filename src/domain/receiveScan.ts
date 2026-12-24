@@ -119,6 +119,13 @@ export function interpretScan(
   code: { readonly rawValue: string; readonly format: string },
 ): ScanOutcome {
   if (code.format === QR_FORMAT) return { kind: 'qr', deliveryNo: code.rawValue.trim() }
+  // The printed card of an item without a barcode carries its code, letter for letter. A near
+  // miss ("nal4") is some other label's text, so it is not read as a code the way typing is.
+  const text = code.rawValue.trim()
+  const byCode = items.filter((i) => i.code === text)
+  if (byCode.length > 0) {
+    return single(byCode, text, { gtin: null, authorityCode: null, batchNo: null, expiry: null })
+  }
   return interpretClass(items, classify(code.rawValue), 'camera')
 }
 

@@ -126,6 +126,13 @@ balances do not set what is usual.
   A cancel takes back the column of its original when both fall in the month; the cancel of an older
   document has its own column. Prices are those of the month's end. Movements posted after the month
   ended are counted on screen, since a printed copy would lack them.
+- **Month-end file** (`src/domain/monthEnd.ts`, `/reports/month-end`). One print of the month's
+  papers: statement, shortages, count records, open loans, missing pieces. Each is a `ReportPaper`
+  on its own page, after a first page that lists them; one the month had none of is listed and not
+  printed. Loans and missing pieces are as of the month's last day, so what was closed later is
+  still open in it. Daily counts share one paper. A count cancelled after the month stays, marked,
+  and so do a cancelled receipt's missing pieces unless a corrected copy took its place, because the
+  month's statement still has them. A cancelled issue leaves the shortages, as that paper says.
 - **Reorder list.** Demand is what was asked for: a substitute's pieces count for the item that was
   missing. Suggested = max(reorder point, monthly demand × cover) − balance − on the way.
 - **Reorder point.** From the movements that stand (decided 2026-12-23): neither the pieces nor the

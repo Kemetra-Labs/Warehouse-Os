@@ -20,6 +20,8 @@ export interface ScannerProps {
    * still resumes first.
    */
   readonly onEnlarge?: () => void
+  /** What this screen says for a read that was not used, instead of the receipt's words. */
+  readonly blockedLabel?: string
 }
 
 type Status = 'starting' | 'ready' | 'unavailable'
@@ -62,7 +64,9 @@ export function Scanner({
   onUnavailable,
   fill = false,
   onEnlarge,
+  blockedLabel = LABELS.blocked,
 }: ScannerProps) {
+  const labelOf = (kind: ScanFeedback): string => (kind === 'blocked' ? blockedLabel : LABELS[kind])
   const videoRef = useRef<HTMLVideoElement>(null)
   const onCodeRef = useRef(onCode)
   const onUnavailableRef = useRef(onUnavailable)
@@ -189,7 +193,7 @@ export function Scanner({
             <svg viewBox="0 0 18 18" aria-hidden="true" focusable="false" className={styles.glyph}>
               <path d={GLYPHS[flash.kind]} />
             </svg>
-            <span>{LABELS[flash.kind]}</span>
+            <span>{labelOf(flash.kind)}</span>
           </span>
         ) : null}
         <span className={styles.hint}>
@@ -211,7 +215,7 @@ export function Scanner({
         </button>
       )}
       <p className={styles.live} role="status">
-        {flash ? LABELS[flash.kind] : ''}
+        {flash ? labelOf(flash.kind) : ''}
       </p>
     </div>
   )

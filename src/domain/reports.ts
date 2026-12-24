@@ -183,7 +183,7 @@ function totalsOf(rows: readonly MonthlyRow[]): MonthlyTotals {
 // ---------------------------------------------------------------- the reorder list
 
 /** Movements that a later cancel took back. */
-const reversedIds = (movements: readonly MovementRow[]): ReadonlySet<string> =>
+export const reversedIds = (movements: readonly MovementRow[]): ReadonlySet<string> =>
   new Set(movements.flatMap((m) => (m.reverses === null ? [] : [m.reverses])))
 
 /**

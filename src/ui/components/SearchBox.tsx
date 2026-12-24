@@ -6,6 +6,7 @@ import {
   type FocusEvent,
   type FormEvent,
   type KeyboardEvent,
+  type ReactNode,
   type RefObject,
 } from 'react'
 import {
@@ -36,6 +37,8 @@ export interface SearchBoxProps {
   readonly balanceOf?: (itemCode: string) => number
   /** The field itself, for a screen that brings the hand back to it. */
   readonly inputRef?: RefObject<HTMLInputElement | null>
+  /** A button beside the field: the suggestions keep the full width under both. */
+  readonly action?: ReactNode
 }
 
 const KIND_LABELS: Readonly<Record<SearchClass['kind'], string>> = {
@@ -73,6 +76,7 @@ export function SearchBox({
   onPickItem,
   balanceOf,
   inputRef,
+  action,
 }: SearchBoxProps) {
   const [value, setValue] = useState(initialValue)
   const [open, setOpen] = useState(true)
@@ -162,21 +166,24 @@ export function SearchBox({
 
   return (
     <form className={styles.form} role="search" onSubmit={submit} onBlur={leave}>
-      <input
-        ref={input}
-        className={styles.input}
-        type="search"
-        inputMode="search"
-        enterKeyHint="search"
-        autoComplete="off"
-        dir="auto"
-        value={value}
-        placeholder={placeholder}
-        aria-label="بحث عن صنف"
-        aria-describedby={hintId}
-        onChange={(e) => change(e.target.value)}
-        {...comboboxProps}
-      />
+      <div className={styles.row}>
+        <input
+          ref={input}
+          className={styles.input}
+          type="search"
+          inputMode="search"
+          enterKeyHint="search"
+          autoComplete="off"
+          dir="auto"
+          value={value}
+          placeholder={placeholder}
+          aria-label="بحث عن صنف"
+          aria-describedby={hintId}
+          onChange={(e) => change(e.target.value)}
+          {...comboboxProps}
+        />
+        {action}
+      </div>
       <p id={hintId} className={styles.hint} aria-live="polite">
         {hint}
       </p>

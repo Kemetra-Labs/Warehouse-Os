@@ -799,6 +799,19 @@
   text-align: start;
 }
 
+/* The other papers of a file: printed after the first, each from the top of a page. */
+@media screen {
+  .paperOnly {
+    display: none;
+  }
+}
+
+@media print {
+  .paperOnly {
+    break-before: page;
+  }
+}
+
 /* Chrome leaves a button blank in the heading it repeats on the next page: on paper only the words. */
 @media print {
   .sort {
