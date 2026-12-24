@@ -55,6 +55,7 @@ describe('LocationsView', () => {
     click(host.querySelector('ul input'))
     type(inputByLabel(host, 'المكان'), 'رف 3')
     click(save())
+    expect(inputByLabel(host, 'المكان')?.disabled).toBe(true)
     await flush()
     expect(host.querySelector('[role=alert]')?.textContent).toContain('السيرفر رفض')
     expect(host.querySelector<HTMLInputElement>('ul input')?.checked).toBe(true)

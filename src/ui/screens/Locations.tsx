@@ -72,20 +72,16 @@ export function LocationsView({ items, onPlace }: LocationsViewProps) {
       return next
     })
 
+  // Until it is saved the fields wait, so the next shelf is not mixed with this one.
   const save = async (): Promise<void> => {
     setBusy(true)
     setDone(null)
     setError(null)
-    // Cleared at once: the next shelf can be ticked and typed while this one is being saved.
-    setChosen(new Set())
-    setTarget('')
     const ok = await onPlace(changing, to)
     setBusy(false)
-    if (!ok) {
-      setChosen((next) => new Set([...next, ...changing]))
-      setTarget((next) => (next === '' ? to : next))
-      return setError(FAILED)
-    }
+    if (!ok) return setError(FAILED)
+    setChosen(new Set())
+    setTarget('')
     setDone(
       to === ''
         ? `اتشال المكان من ${changing.length} صنف.`
@@ -107,6 +103,7 @@ export function LocationsView({ items, onPlace }: LocationsViewProps) {
         <span>اعرض</span>
         <select
           value={view}
+          disabled={busy}
           onChange={(e) => {
             setPicked(e.target.value)
             setChosen(new Set())
@@ -140,6 +137,7 @@ export function LocationsView({ items, onPlace }: LocationsViewProps) {
           <input
             type="checkbox"
             checked={all}
+            disabled={busy}
             onChange={() => setChosen(all ? new Set() : new Set(shown.map((i) => i.code)))}
           />
           <b>علّم على الكل ({shown.length})</b>
@@ -149,7 +147,12 @@ export function LocationsView({ items, onPlace }: LocationsViewProps) {
         {shown.map((i) => (
           <li key={i.code}>
             <label className={styles.row}>
-              <input type="checkbox" checked={chosen.has(i.code)} onChange={() => toggle(i.code)} />
+              <input
+                type="checkbox"
+                checked={chosen.has(i.code)}
+                disabled={busy}
+                onChange={() => toggle(i.code)}
+              />
               <ItemThumb code={i.code} size="sm" keepPlace />
               <span>
                 <b>
@@ -184,6 +187,7 @@ export function LocationsView({ items, onPlace }: LocationsViewProps) {
             autoComplete="off"
             placeholder="رف 3"
             value={target}
+            disabled={busy}
             onChange={(e) => setTarget(e.target.value)}
           />
         </label>
