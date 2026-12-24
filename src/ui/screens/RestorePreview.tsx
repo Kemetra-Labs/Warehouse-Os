@@ -71,7 +71,7 @@ const ItemLabel = ({ code, name }: { readonly code: string; readonly name: strin
 
 /** Whether the file is whole, as far as it can tell. */
 function Soundness({ read }: { readonly read: BackupRead }) {
-  const { doubts, manifest, entries } = read
+  const { doubts, itemless, manifest, entries } = read
   const last = entries.reduce((day, e) => (e.businessDate > day ? e.businessDate : day), '')
   const made = manifest ? formatDay(cairoToday(new Date(manifest.madeAtMs))) : null
   return (
@@ -97,6 +97,13 @@ function Soundness({ read }: { readonly read: BackupRead }) {
           هنقدر نتأكد إنها كاملة. راجع الأعداد تحت.
         </p>
       )}
+      {itemless.length > 0 ? (
+        <p className={styles.warning} data-testid="restore-itemless">
+          في النسخة حركات على أصناف بياناتها مش فيها:{' '}
+          <Bdi>{itemless.slice(0, SHOWN).join(', ')}</Bdi>. لو الأصناف دي مش في البرنامج، حركاتها مش
+          هتظهر في الأرصدة.
+        </p>
+      ) : null}
       <p className={styles.note}>
         {made ? (
           <>

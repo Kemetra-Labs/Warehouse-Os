@@ -49,11 +49,16 @@ function pairs(
 /**
  * The items of the workbook that the program already has with other details. `here` carries the
  * price in use. The workbook holds one barcode an item, so only one the item lacks is a difference.
+ * `blanks` names, by item code, the fields whose cell was empty though the item has a value there.
  */
-export function workbookDiffs(file: readonly FileItem[], here: readonly Item[]): ItemDiff[] {
+export function workbookDiffs(
+  file: readonly FileItem[],
+  here: readonly Item[],
+  blanks: Readonly<Record<string, readonly EditField[]>> = {},
+): ItemDiff[] {
   return pairs(file, here, (f, item) => {
     const fields = FIELDS.flatMap((field): FieldDiff[] => {
-      if (f[field] === undefined) return []
+      if (f[field] === undefined || blanks[f.code]?.includes(field)) return []
       const [mine, theirs] = [valueOf(item, field), valueOf(f, field)]
       if (isEmptyCell(field, theirs) || clean(mine) === clean(theirs)) return []
       return [{ field, here: mine, file: theirs }]

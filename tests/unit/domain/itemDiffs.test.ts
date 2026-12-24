@@ -26,6 +26,12 @@ describe('workbookDiffs', () => {
     expect(workbookDiffs([file], here)).toEqual([])
   })
 
+  it('leaves out a value that only stands in for an empty cell', () => {
+    const here = [item('SCR-01', { unit: 'علبة', active: false })]
+    expect(workbookDiffs([item('SCR-01')], here)[0]?.fields).toHaveLength(2)
+    expect(workbookDiffs([item('SCR-01')], here, { 'SCR-01': ['unit', 'active'] })).toEqual([])
+  })
+
   it('never speaks of what the workbook has no column for', () => {
     const here = [item('SCR-01', { location: 'رف 3', authorityCode: '12345678' })]
     const { authorityCode: _a, ...file } = item('SCR-01')

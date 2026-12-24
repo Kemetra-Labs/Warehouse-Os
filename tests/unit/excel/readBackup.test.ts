@@ -307,8 +307,44 @@ describe('readBackup', () => {
     expect(back.doubts).toEqual([
       'الأصناف: المفروض 2، والموجود في الملف 1.',
       'المستند r1: اتغيّر بعد ما النسخة اتعملت.',
-      'الصنف SCR-01: عليه حركات، وبياناته مش في النسخة.',
     ])
+    expect(back.itemless).toEqual(['SCR-01'])
+  })
+
+  it('refuses a document that lost a middle part, though the rest reads as JSON', async () => {
+    // Every movement has a long note, so that the cuts fall inside the notes.
+    const many = Array.from({ length: 12 }, (_, i) =>
+      movement(`big-L${i + 1}`, { note: 'ن'.repeat(DATA_PART_CHARS) }),
+    )
+    const big = entry('big', { movements: many })
+    const back = await read(data({ items: ITEMS, entries: [big], drafts: [] }), (book) => {
+      const sheet = book.getWorksheet(DATA_SHEET)!
+      sheet.eachRow((row) => {
+        if (row.getCell(2).value === 'big' && row.getCell(3).value === 5)
+          row.getCell(1).value = null
+      })
+    })
+    expect(back.errors).toEqual(['المستند big: البيانات مقطوعة أو متعدّلة.'])
+  })
+
+  it('leaves out a cancel whose document is among the lost rows, and says so', async () => {
+    const back = await read(FULL, (book) => {
+      const sheet = book.getWorksheet(DATA_SHEET)!
+      sheet.eachRow((row) => {
+        if (row.getCell(2).value === 'r1') row.getCell(1).value = null
+      })
+    })
+    expect(back.errors).toEqual([])
+    expect(back.entries).toEqual([])
+    expect(back.doubts.join()).toContain('المستندات: المفروض 2، والموجود في الملف 1')
+    expect(back.doubts.join()).toContain('cancel-r1')
+  })
+
+  it('gives back text that a cell would change', async () => {
+    const nameEn = `_x0041_ \u007f ${'😀'.repeat(DATA_PART_CHARS)}`
+    const back = await read(data({ items: [item('SCR-01', { nameEn })], entries: [], drafts: [] }))
+    expect(back.doubts).toEqual([])
+    expect(back.items[0]?.nameEn).toBe(nameEn)
   })
 
   it('does not know whether a file made before this is whole, and doubts nothing in it', async () => {

@@ -4,6 +4,7 @@ import { useAuth } from '../../app/AuthProvider'
 import { toMillis } from '../../data/convert'
 import { useData } from '../../data/DataProvider'
 import { getDeviceId } from '../../data/deviceId'
+import { clashesAmong } from '../../data/itemEdits'
 import { createImportStore } from '../../data/repos/importStore'
 import { updateItems, type ItemEdit } from '../../data/repos/items'
 import { settleQuickly } from '../../data/settle'
@@ -80,7 +81,10 @@ export default function ImportParity() {
     return { report: preview, source: 'معاينة قبل الحفظ' }
   }, [result, imported, items, movements])
 
-  const diffs = useMemo(() => (result ? workbookDiffs(result.items, items) : []), [result, items])
+  const diffs = useMemo(
+    () => (result ? workbookDiffs(result.items, items, result.blanks) : []),
+    [result, items],
+  )
   const blocked = pageClashes(diffs, picks, items).length > 0
 
   /** The picked values, over the stored items they were shown against. */
@@ -101,12 +105,17 @@ export default function ImportParity() {
       setError(PICKS_REFUSED)
       return false
     }
-    setPicks(NO_PICKS)
+    // Only what was saved: another value may have been picked meanwhile.
+    setPicks((now) => new Set([...now].filter((key) => !picks.has(key))))
     if (edits.length > 0) {
+      const what = countOf(edits.length, 'item')
+      const clashes = clashesAmong(edits.map((e) => e.base.code))
       setSaved(
-        outcome === 'pending'
-          ? `اتعدّل ${countOf(edits.length, 'item')} على الجهاز، والتعديل هيتبعت لما النت يرجع.`
-          : `اتعدّل ${countOf(edits.length, 'item')} من الملف.`,
+        clashes > 0
+          ? `اختيارك اتسجّل، بس فيه أصناف الجهاز التاني غيّرها في نفس الوقت (${clashes}). افتح الرئيسية واختار.`
+          : outcome === 'pending'
+            ? `اتعدّل ${what} على الجهاز، والتعديل لسه بيتبعت للسيرفر.`
+            : `اتعدّل ${what} من الملف.`,
       )
     }
     return true

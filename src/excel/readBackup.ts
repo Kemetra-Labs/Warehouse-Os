@@ -67,6 +67,8 @@ export interface BackupRead {
    * once a person has read this.
    */
   readonly doubts: readonly string[]
+  /** Codes that have movements while the item itself is not in the file. */
+  readonly itemless: readonly string[]
   /** Null for a backup made before files said what they hold: whether it is whole is not known. */
   readonly manifest: Manifest | null
 }
@@ -98,21 +100,29 @@ function readParts(ws: XLSX.WorkSheet): Part[] {
   return out
 }
 
-/** The JSON value of each document, its parts joined in order. */
+/**
+ * The JSON value of each document, its parts joined in order. Null when a part is missing or there
+ * twice: what is left can still read as JSON, with movements gone from the middle.
+ */
 function joinParts(
   parts: readonly Part[],
-): Map<string, { type: string; id: string; json: string }> {
+): Map<string, { type: string; id: string; json: string | null }> {
   const grouped = new Map<string, Part[]>()
   for (const p of parts) {
     const key = `${p.type}\u0000${p.id}`
     grouped.set(key, [...(grouped.get(key) ?? []), p])
   }
-  const out = new Map<string, { type: string; id: string; json: string }>()
+  const out = new Map<string, { type: string; id: string; json: string | null }>()
   for (const [key, list] of grouped) {
     const sorted = [...list].sort((a, b) => a.part - b.part)
     const first = sorted[0]
     if (!first) continue
-    out.set(key, { type: first.type, id: first.id, json: sorted.map((p) => p.text).join('') })
+    const whole = sorted.every((p, i) => p.part === i + 1)
+    out.set(key, {
+      type: first.type,
+      id: first.id,
+      json: whole ? sorted.map((p) => p.text).join('') : null,
+    })
   }
   return out
 }
@@ -189,6 +199,7 @@ export function readBackup(bytes: ArrayBuffer): BackupRead {
     settlements: [],
     settings: null,
     doubts: [],
+    itemless: [],
     manifest: null,
   }
   let book: XLSX.WorkBook
@@ -222,6 +233,7 @@ export function readBackup(bytes: ArrayBuffer): BackupRead {
     if (type === 'format') continue
     let value: unknown
     try {
+      if (json === null) throw new Error('a part is missing')
       value = JSON.parse(json)
     } catch {
       errors.push(`${describe(type, id)}: البيانات مقطوعة أو متعدّلة.`)
@@ -263,22 +275,26 @@ export function readBackup(bytes: ArrayBuffer): BackupRead {
       errors.push(`نوع مش معروف في الملف: ${type}`)
     }
   }
-  const known = new Set(entries.map((e) => e.id))
-  for (const e of entries) {
-    if (e.kind === 'cancel' && (e.target === null || !known.has(e.target))) {
-      errors.push(`إلغاء ${e.id}: المستند اللي بيلغيه مش موجود في النسخة.`)
-    }
-  }
   const manifest = manifestOf(parts)
   const doubts = doubtsOf(parts, manifest)
-  const codes = new Set(items.map((i) => i.code))
-  const strays = entries.flatMap((e) => e.movements.map((m) => m.itemCode))
-  for (const code of new Set(strays)) {
-    if (!codes.has(code)) doubts.push(`الصنف ${code}: عليه حركات، وبياناته مش في النسخة.`)
+  const expected = manifest?.counts.entry ?? 0
+  const lostEntries =
+    new Set(parts.filter((p) => p.type === 'entry').map((p) => p.id)).size < expected
+  const known = new Set(entries.map((e) => e.id))
+  const orphans = entries.filter(
+    (e) => e.kind === 'cancel' && (e.target === null || !known.has(e.target)),
+  )
+  for (const e of orphans) {
+    const what = `إلغاء ${e.id}: المستند اللي بيلغيه مش موجود في النسخة`
+    // Its document is among the rows the file lost: the cancel goes too, and the rest can stay.
+    if (lostEntries) doubts.push(`${what}، فالإلغاء مش هيرجع.`)
+    else errors.push(`${what}.`)
   }
+  const codes = new Set(items.map((i) => i.code))
+  const moved = new Set(entries.flatMap((e) => e.movements.map((m) => m.itemCode)))
   return {
     items,
-    entries,
+    entries: entries.filter((e) => !orphans.includes(e)),
     drafts,
     photos,
     orders,
@@ -287,6 +303,7 @@ export function readBackup(bytes: ArrayBuffer): BackupRead {
     settings,
     errors,
     doubts,
+    itemless: [...moved].filter((code) => !codes.has(code)),
     manifest,
   }
 }

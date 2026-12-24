@@ -86,8 +86,8 @@ that compares field by field:
   field; with another name it is kept, to be saved under a new code or let go.
 
 Moving items to a category or a place goes the same way, and so does what a person takes from a
-file over the program's value. The items a workbook import adds, the authority codes of items that
-have none, and a restore are written directly. Only a device with this version compares, so both must be updated.
+file over the program's value, authority codes included. The items a workbook import adds and a
+restore are written directly. Only a device with this version compares, so both must be updated.
 When the browser's storage is full, a waiting edit lasts only as long as the app stays open.
 
 ## Store rules (decided 2026-12-21)
@@ -354,7 +354,8 @@ only the settings the database lacks.
 The first row of that sheet says when the file was made and how many documents of each kind it
 holds, and every row has a mark made from its text (`backupCheck.ts`). Missing rows and edited ones
 are named on the screen, and the rest is restored only once the person accepts that. A document
-that cannot be read still refuses the whole file. An older app ignores the counts and the marks; a
+that cannot be read, or that lost one of its parts, still refuses the whole file. A cancel whose
+document is among the lost rows is left out. An older app ignores the counts and the marks; a
 file it made cannot tell whether it is whole, and the screen says so. Before the button, the screen
 also lists the items, documents, balances and prices that will change (`restoreChanges.ts`), and
 the items that differ from the backup, which stay as they are.

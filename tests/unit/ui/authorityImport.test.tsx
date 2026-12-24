@@ -8,7 +8,7 @@ import { item } from '../../helpers/exportFixtures'
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
 const ITEMS = [item('SCR-01', { authorityCode: '70000001' }), item('SCR-02')]
-const mocks = vi.hoisted(() => ({ setAuthorityCodes: vi.fn(), updateItems: vi.fn() }))
+const mocks = vi.hoisted(() => ({ updateItems: vi.fn() }))
 
 vi.mock('../../../src/data/DataProvider', () => ({
   useData: () => ({ items: ITEMS, stored: { items: ITEMS } }),
@@ -30,7 +30,6 @@ let host: HTMLDivElement
 let root: Root
 
 beforeEach(async () => {
-  mocks.setAuthorityCodes.mockReset().mockResolvedValue(undefined)
   mocks.updateItems.mockReset().mockResolvedValue(undefined)
   host = document.createElement('div')
   document.body.append(host)
@@ -55,10 +54,9 @@ describe('an item that already has another authority code', () => {
     )
     click(buttonByText(host, 'حدّث 1 صنف')!)
     await flush()
-    expect(mocks.setAuthorityCodes).toHaveBeenCalledWith([
-      { itemCode: 'SCR-02', authorityCode: '70000002' },
+    expect(mocks.updateItems).toHaveBeenCalledWith([
+      { base: ITEMS[1], patch: { authorityCode: '70000002' } },
     ])
-    expect(mocks.updateItems).toHaveBeenCalledWith([])
   })
 
   it('takes the picked code, over the one that was shown', async () => {
@@ -66,6 +64,7 @@ describe('an item that already has another authority code', () => {
     click(buttonByText(host, 'حدّث 2 صنف')!)
     await flush()
     expect(mocks.updateItems).toHaveBeenCalledWith([
+      { base: ITEMS[1], patch: { authorityCode: '70000002' } },
       { base: ITEMS[0], patch: { authorityCode: '70000009' } },
     ])
   })

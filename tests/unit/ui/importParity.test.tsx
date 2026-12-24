@@ -38,6 +38,7 @@ vi.mock('../../../src/ui/screens/AuthorityImport', () => ({ AuthorityImport: () 
 vi.mock('../../../src/excel/importWorkbook', () => ({
   importWorkbook: () => ({
     items: [item('SCR-01')],
+    blanks: {},
     movements: [],
     cached: [{ code: 'SCR-01', balance: mocks.balance, status: '' }],
     remappedRows: [],

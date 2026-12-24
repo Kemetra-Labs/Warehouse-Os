@@ -1,6 +1,7 @@
 import { useState, type ChangeEvent } from 'react'
 import { useData } from '../../data/DataProvider'
-import { setAuthorityCodes, updateItems } from '../../data/repos/items'
+import { updateItems } from '../../data/repos/items'
+import { clashesAmong } from '../../data/itemEdits'
 import { settleQuickly } from '../../data/settle'
 import { ImportError } from '../../excel/errors'
 import {
@@ -26,7 +27,12 @@ type Stage =
   | { readonly kind: 'idle' }
   | { readonly kind: 'ready'; readonly plan: Plan }
   | { readonly kind: 'writing' }
-  | { readonly kind: 'done'; readonly count: number; readonly queued: boolean }
+  | {
+      readonly kind: 'done'
+      readonly count: number
+      readonly clashes: number
+      readonly queued: boolean
+    }
 
 const GENERIC_ERROR = 'حصلت مشكلة غير متوقعة. جرّب تاني.'
 const REFUSED = 'السيرفر رفض التحديث. راجع الملف وجرّب تاني.'
@@ -162,14 +168,15 @@ export function AuthorityImport() {
     setStage({ kind: 'writing' })
     const byCode = new Map(stored.items.map((i) => [i.code, i]))
     // Over the code that was shown: one that another device changed since is asked about.
-    const edits = plan.changes.flatMap(({ itemCode, authorityCode, current }) => {
+    const rows = [
+      ...plan.updates.map((u) => ({ ...u, current: null })),
+      ...plan.changes.filter((c) => picks.has(c.itemCode)),
+    ]
+    const edits = rows.flatMap(({ itemCode, authorityCode, current }) => {
       const item = byCode.get(itemCode)
-      if (!item || !picks.has(itemCode)) return []
-      return [{ base: { ...item, authorityCode: current }, patch: { authorityCode } }]
+      return item ? [{ base: { ...item, authorityCode: current }, patch: { authorityCode } }] : []
     })
-    const outcome = await settleQuickly(
-      Promise.all([setAuthorityCodes(plan.updates), updateItems(edits)]),
-    )
+    const outcome = await settleQuickly(updateItems(edits))
     if (outcome === 'failed') {
       setError(REFUSED)
       setStage({ kind: 'ready', plan })
@@ -177,7 +184,8 @@ export function AuthorityImport() {
     }
     setStage({
       kind: 'done',
-      count: plan.updates.length + edits.length,
+      count: edits.length,
+      clashes: clashesAmong(edits.map((e) => e.base.code)),
       queued: outcome === 'pending',
     })
   }
@@ -230,9 +238,11 @@ export function AuthorityImport() {
       {stage.kind === 'writing' ? <p className={shared.note}>بيحدّث...</p> : null}
       {stage.kind === 'done' ? (
         <p className={shared.done} role="status">
-          {stage.queued
-            ? `اتحدّث ${stage.count} صنف على الجهاز، وهيتبعتوا لما النت يرجع.`
-            : `اتحدّث ${stage.count} صنف.`}
+          {stage.clashes > 0
+            ? `فيه أصناف الجهاز التاني غيّر كودها في نفس الوقت (${stage.clashes}). افتح الرئيسية واختار.`
+            : stage.queued
+              ? `اتحدّث ${stage.count} صنف على الجهاز، ولسه بيتبعتوا للسيرفر.`
+              : `اتحدّث ${stage.count} صنف.`}
         </p>
       ) : null}
     </section>

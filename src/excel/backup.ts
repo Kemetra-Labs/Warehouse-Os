@@ -344,9 +344,17 @@ export interface BackupData {
 
 type DataRow = readonly [type: string, id: string, part: number, json: string]
 
+/**
+ * What an .xlsx cell does not give back as it was: half of a pair where a text is cut, a control
+ * character, and `_x`, which starts an escape there. Written the JSON way they all survive.
+ */
+const FRAGILE = /[\u007f-\u009f\ud800-\udfff\ufffe\uffff]|_(?=x)/g
+const cellSafe = (json: string): string =>
+  json.replace(FRAGILE, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`)
+
 /** One stored document as JSON rows; timestamps become milliseconds. */
 function dataRows(type: string, id: string, value: unknown): DataRow[] {
-  const json = JSON.stringify(value)
+  const json = cellSafe(JSON.stringify(value))
   const rows: DataRow[] = []
   for (let i = 0, part = 1; i < json.length || part === 1; i += DATA_PART_CHARS, part += 1) {
     rows.push([type, id, part, json.slice(i, i + DATA_PART_CHARS)])

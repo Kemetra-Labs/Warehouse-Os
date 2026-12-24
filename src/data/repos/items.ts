@@ -5,7 +5,6 @@ import {
   runTransaction,
   serverTimestamp,
   updateDoc,
-  writeBatch,
   type DocumentData,
 } from 'firebase/firestore'
 import { postedAtOf } from '../../domain/entry'
@@ -207,37 +206,4 @@ export function linkGtins(code: string, gtins: readonly string[]): Promise<void>
       updatedAt: serverTimestamp(),
     }),
   )
-}
-
-/** Firestore allows 500 writes per batch; the import writer stays under it the same way. */
-const AUTHORITY_BATCH_SIZE = 450
-
-/**
- * Sets the authority code (and `updatedAt`) on existing items, nothing else. Rules allow exactly
- * this write (`authorityCode` is on the items allowlist). The commits run side by side and the
- * promise settles when all of them are acknowledged; offline they queue on the device.
- */
-export function setAuthorityCodes(
-  all: readonly { readonly itemCode: string; readonly authorityCode: string }[],
-): Promise<void> {
-  const { db } = getFirebase()
-  // An item still waiting on this device is not on the server yet, and would fail its whole batch.
-  const held = getItemEdits().getState()
-  const commits = all.flatMap(({ itemCode, authorityCode }) => {
-    const h = held[itemCode]
-    if (h?.kind !== 'new') return []
-    return [updateItem({ ...h.item, updatedAt: new Date() }, { authorityCode })]
-  })
-  const updates = all.filter((u) => held[u.itemCode]?.kind !== 'new')
-  for (let i = 0; i < updates.length; i += AUTHORITY_BATCH_SIZE) {
-    const batch = writeBatch(db)
-    for (const u of updates.slice(i, i + AUTHORITY_BATCH_SIZE)) {
-      batch.update(doc(db, 'items', u.itemCode), {
-        authorityCode: u.authorityCode,
-        updatedAt: serverTimestamp(),
-      })
-    }
-    commits.push(watchWrite(batch.commit()))
-  }
-  return Promise.all(commits).then(() => undefined)
 }
