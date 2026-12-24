@@ -18,11 +18,19 @@ const NOT_YET = 'صور الفواتير هتشتغل بعد ما نسخة ال�
 const NONE: readonly InvoicePage[] = []
 
 function Thumb({ page, label, onOpen }: ThumbProps) {
-  const url = useInvoiceFile(page.fileId)
+  const file = useInvoiceFile(page.fileId)
   return (
     <button type="button" className={styles.page} aria-haspopup="dialog" onClick={onOpen}>
       <span className={styles.thumb}>
-        {url ? <img src={url} alt="" /> : url === null ? 'محتاجة نت' : '...'}
+        {typeof file === 'object' ? (
+          <img src={file.url} alt="" />
+        ) : file === 'offline' ? (
+          'محتاجة نت'
+        ) : file === 'gone' ? (
+          'اتمسحت'
+        ) : (
+          '...'
+        )}
       </span>
       {label}
     </button>
@@ -40,7 +48,7 @@ export interface InvoicePhotosProps {
   readonly invoiceNo: string
   /** The count differs from the invoice: the photo is what settles it with the company. */
   readonly differs: boolean
-  /** A cancelled receipt shows the photos it has, and takes no new ones. */
+  /** A cancelled receipt shows the photos it has and keeps them: its corrected copy shares them. */
   readonly cancelled: boolean
 }
 
@@ -53,6 +61,8 @@ export function InvoicePhotos({ receiptId, invoiceNo, differs, cancelled }: Invo
   const wide = useWide()
   const [openId, setOpenId] = useState<string | null>(null)
   const [confirming, setConfirming] = useState(false)
+  /** The question was asked: its buttons take each other's place, and the focus goes with them. */
+  const [asked, setAsked] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const pages = byReceipt.get(receiptId) ?? NONE
@@ -64,13 +74,16 @@ export function InvoicePhotos({ receiptId, invoiceNo, differs, cancelled }: Invo
   const close = (): void => {
     setOpenId(null)
     setConfirming(false)
+    setAsked(false)
   }
 
   const run = async (work: () => Promise<string | null>): Promise<void> => {
     setBusy(true)
     setError(null)
     try {
-      setError(await work())
+      const problem = await work()
+      // Not cleared here: a refusal of an earlier page may have been told meanwhile.
+      if (problem !== null) setError(problem)
     } catch {
       setError(FAILED)
     } finally {
@@ -168,16 +181,28 @@ export function InvoicePhotos({ receiptId, invoiceNo, differs, cancelled }: Invo
             label={`ورقة ${at + 1}`}
             fileName={pageName(no, at + 1)}
           >
-            {confirming ? (
+            {cancelled ? null : confirming ? (
               <>
-                <p className={styles.ask}>الصورة هتتمسح من كل الأجهزة. متأكد؟</p>
+                <p className={styles.ask} role="status">
+                  الصورة هتتمسح من كل الأجهزة. متأكد؟
+                </p>
                 <Button variant="danger" onClick={() => remove(open)}>
                   أيوه، امسحها
                 </Button>
-                <Button onClick={() => setConfirming(false)}>لأ</Button>
+                <Button autoFocus onClick={() => setConfirming(false)}>
+                  لأ
+                </Button>
               </>
             ) : (
-              <Button variant="danger" disabled={busy} onClick={() => setConfirming(true)}>
+              <Button
+                variant="danger"
+                autoFocus={asked}
+                disabled={busy}
+                onClick={() => {
+                  setAsked(true)
+                  setConfirming(true)
+                }}
+              >
                 امسح الصورة
               </Button>
             )}

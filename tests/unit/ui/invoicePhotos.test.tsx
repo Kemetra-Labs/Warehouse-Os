@@ -46,7 +46,7 @@ beforeEach(() => {
   mocks.denied = false
   mocks.add.mockReset().mockResolvedValue(undefined)
   mocks.remove.mockReset().mockResolvedValue(undefined)
-  mocks.read.mockReset().mockResolvedValue(PICTURE)
+  mocks.read.mockReset().mockResolvedValue({ url: PICTURE })
   mocks.shrink.mockReset().mockResolvedValue(PICTURE)
   host = document.createElement('div')
   document.body.append(host)
@@ -117,6 +117,10 @@ describe('InvoicePhotos', () => {
     expect(host.querySelector('[data-testid=invoice-page]')?.getAttribute('src')).toBe(PICTURE)
     click(buttonByText(host, 'امسح الصورة'))
     expect(mocks.remove).not.toHaveBeenCalled()
+    expect(document.activeElement).toBe(buttonByText(host, 'لأ'))
+    click(buttonByText(host, 'لأ'))
+    expect(document.activeElement).toBe(buttonByText(host, 'امسح الصورة'))
+    click(buttonByText(host, 'امسح الصورة'))
     click(buttonByText(host, 'أيوه، امسحها'))
     await flush()
     expect(mocks.remove).toHaveBeenCalledExactlyOnceWith([page('b', 2)], mocks.pages)
@@ -124,7 +128,7 @@ describe('InvoicePhotos', () => {
 
   it('reads a page again when the network is back', async () => {
     mocks.pages = [page('a', 1)]
-    mocks.read.mockResolvedValueOnce(null)
+    mocks.read.mockResolvedValueOnce('offline')
     await mount()
     expect(host.textContent).toContain('محتاجة نت')
     await act(async () => void window.dispatchEvent(new Event('online')))
@@ -139,6 +143,35 @@ describe('InvoicePhotos', () => {
     await mount({ cancelled: true })
     expect(host.querySelector('li img')).not.toBeNull()
     expect(host.querySelector('input[type=file]')).toBeNull()
+    click(buttonByText(host, 'ورقة 1'))
+    expect(buttonByText(host, 'امسح الصورة')).toBeNull()
+  })
+
+  it('says a picture was deleted, and does not promise it back', async () => {
+    mocks.pages = [page('a', 1)]
+    mocks.read.mockResolvedValue('gone')
+    await mount()
+    click(buttonByText(host, 'ورقة 1'))
+    await flush()
+    expect(host.querySelector('[role=dialog]')?.textContent).toContain('الصورة دي اتمسحت')
+  })
+
+  it('keeps telling a late refusal of one page after the next one is saved', async () => {
+    let refuse: (e: Error) => void = () => undefined
+    let shrunk: (url: string) => void = () => undefined
+    mocks.add.mockReturnValueOnce(new Promise((_, reject) => (refuse = reject)))
+    mocks.shrink
+      .mockResolvedValueOnce(PICTURE)
+      .mockReturnValueOnce(new Promise((resolve) => (shrunk = resolve)))
+    await mount()
+    await pick('1.jpg', '2.jpg')
+    await act(() => new Promise((r) => setTimeout(r, 900)))
+    refuse(new Error('denied'))
+    await flush()
+    shrunk(PICTURE)
+    for (let i = 0; i < 4; i += 1) await flush()
+    expect(mocks.add).toHaveBeenCalledTimes(2)
+    expect(alertText()).toContain('السيرفر رفض')
   })
 
   it('takes none while the rules refuse them, and says why', async () => {

@@ -3,14 +3,17 @@ import {
   addInvoicePage,
   copyInvoicePages,
   deleteInvoicePages,
+  readInvoiceFile,
 } from '../../../src/data/repos/invoicePages'
 import type { InvoicePage } from '../../../src/domain/invoicePages'
 
 const batch = vi.hoisted(() => ({ set: vi.fn(), delete: vi.fn(), commit: vi.fn() }))
+const read = vi.hoisted(() => vi.fn())
 vi.mock('../../../src/data/firebase', () => ({ getFirebase: () => ({ db: {} }) }))
 vi.mock('firebase/firestore', async (original) => ({
   ...(await original<typeof import('firebase/firestore')>()),
   doc: (_db: unknown, ...path: string[]) => path.join('/'),
+  getDoc: read,
   writeBatch: () => batch,
 }))
 
@@ -50,4 +53,20 @@ it('writes nothing for a receipt with no photos', async () => {
   await copyInvoicePages([], 'r2')
   await deleteInvoicePages([], [old])
   expect(batch.commit).not.toHaveBeenCalled()
+})
+
+it('tells a deleted picture from one that cannot be read now', async () => {
+  const answer = (data: unknown, fromCache: boolean) => ({
+    data: () => data,
+    metadata: { fromCache },
+  })
+  const image = 'data:image/jpeg;base64,p'
+  read.mockResolvedValueOnce(answer({ id: 'a', image }, true))
+  expect(await readInvoiceFile('a')).toEqual({ url: image })
+  read.mockResolvedValueOnce(answer(undefined, false))
+  expect(await readInvoiceFile('a')).toBe('gone')
+  read.mockResolvedValueOnce(answer(undefined, true))
+  expect(await readInvoiceFile('a')).toBe('offline')
+  read.mockRejectedValueOnce(new Error('offline'))
+  expect(await readInvoiceFile('a')).toBe('offline')
 })

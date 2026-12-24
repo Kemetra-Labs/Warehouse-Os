@@ -1,34 +1,37 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { readInvoiceFile } from '../../data/repos/invoicePages'
+import { readInvoiceFile, type InvoiceFile } from '../../data/repos/invoicePages'
 import { saveDataUrl } from '../screens/saveDownload'
 import { Button } from './Button'
 import styles from './InvoicePageView.module.css'
 
-/** The picture of a page: undefined while it is read, null when it cannot be had now. */
-export function useInvoiceFile(fileId: string): string | null | undefined {
-  const [read, setRead] = useState<{ readonly id: string; readonly url: string | null } | null>(
-    null,
-  )
-  const got = read?.id === fileId ? read.url : undefined
-  const missing = got === null
+/** The picture of a page: undefined while it is read. */
+export function useInvoiceFile(fileId: string): InvoiceFile | undefined {
+  const [read, setRead] = useState<{ readonly id: string; readonly file: InvoiceFile } | null>(null)
+  const got = read?.id === fileId ? read.file : undefined
+  const offline = got === 'offline'
   useEffect(() => {
     let current = true
     const load = (): void =>
-      void readInvoiceFile(fileId).then((url) => {
-        if (current) setRead({ id: fileId, url })
+      void readInvoiceFile(fileId).then((file) => {
+        if (current) setRead({ id: fileId, file })
       })
-    if (!missing) load()
+    if (!offline) load()
     // It could not be read: ask again when the network is back.
     else window.addEventListener('online', load)
     return () => {
       current = false
       window.removeEventListener('online', load)
     }
-  }, [fileId, missing])
+  }, [fileId, offline])
   return got
 }
 
-export const NOT_HERE = 'الصورة مش على الجهاز ده. هتظهر لما النت يرجع.'
+const noteOf = (file: 'offline' | 'gone' | undefined): string =>
+  file === 'offline'
+    ? 'الصورة مش على الجهاز ده. هتظهر لما النت يرجع.'
+    : file === 'gone'
+      ? 'الصورة دي اتمسحت.'
+      : 'جاري فتح الصورة...'
 
 export interface InvoicePageViewProps {
   readonly fileId: string
@@ -42,7 +45,8 @@ export interface InvoicePageViewProps {
 
 /** One page of the invoice, large enough to read, to zoom and to download. */
 export function InvoicePageView({ fileId, label, fileName, children }: InvoicePageViewProps) {
-  const url = useInvoiceFile(fileId)
+  const file = useInvoiceFile(fileId)
+  const url = typeof file === 'object' ? file.url : null
   const [zoomed, setZoomed] = useState(false)
   return (
     <div className={styles.view}>
@@ -59,7 +63,7 @@ export function InvoicePageView({ fileId, label, fileName, children }: InvoicePa
         </div>
       ) : (
         <p className={styles.note} role="status">
-          {url === null ? NOT_HERE : 'جاري فتح الصورة...'}
+          {noteOf(typeof file === 'object' ? undefined : file)}
         </p>
       )}
       <div className={styles.tools}>

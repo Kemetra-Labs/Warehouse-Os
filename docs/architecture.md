@@ -221,7 +221,9 @@ all its items are of one company. No number is stored: the person picks the cont
 - Every device listens to the small `invoicePages`; a picture is read when a receipt or متابعة الناقص
   shows it. One never opened on a device does not show there offline.
 - The corrected copy of a cancelled receipt gets pages of its own on the same pictures (`fileId`). A
-  picture goes with the last page that shows it. Deleting a draft deletes its pages.
+  picture goes with the last page that shows it. A cancelled receipt keeps its pages.
+- Deleting a draft deletes its pages, but not offline, nor when the other device has posted it: they are
+  then the receipt's. Pages left behind this way are shown nowhere.
 - They are not in the backup file: a page is some 400 KB. The backup card says so.
 - Deploy the rules before adding the first one.
 

@@ -28,16 +28,18 @@ export function subscribeInvoicePages(listener: Listener<InvoicePage>): Unsubscr
   )
 }
 
-/** The picture; null when it cannot be had now (offline, and never opened on this device). */
-export async function readInvoiceFile(fileId: string): Promise<string | null> {
+/** `offline`: it cannot be had now. `gone`: the server holds no such picture. */
+export type InvoiceFile = { readonly url: string } | 'offline' | 'gone'
+
+export async function readInvoiceFile(fileId: string): Promise<InvoiceFile> {
   const { db } = getFirebase()
   try {
-    const parsed = invoiceFileSchema.safeParse(
-      (await getDoc(doc(db, 'invoiceFiles', fileId))).data(),
-    )
-    return parsed.success ? parsed.data.image : null
+    const snap = await getDoc(doc(db, 'invoiceFiles', fileId))
+    const parsed = invoiceFileSchema.safeParse(snap.data())
+    if (parsed.success) return { url: parsed.data.image }
+    return snap.metadata.fromCache ? 'offline' : 'gone'
   } catch {
-    return null
+    return 'offline'
   }
 }
 

@@ -121,18 +121,22 @@ function ReceiptEditor({ id, initial, sealed, isNew, onNew }: EditorProps) {
     })
   }
 
+  const posted = receipts.find((r) => r.id === id && r.status !== 'draft')
   const remove = (): void => {
     autosave.pause()
     // Offline the delete waits in the queue like any write; a refusal shows in the sync pill.
     deleteDraftDoc(id).catch(() => undefined)
-    deleteInvoicePages(byReceipt.get(id) ?? [], pages).catch(() => undefined)
+    // The other device may have posted this draft, and its photos are then the receipt's. Offline that
+    // cannot be known: pages nobody shows cost less than the proof of a shortage.
+    if (!posted && navigator.onLine) {
+      deleteInvoicePages(byReceipt.get(id) ?? [], pages).catch(() => undefined)
+    }
     void navigate('/', { replace: true })
   }
 
   const held = receipts.some((r) => r.id === id)
   const gone = useDeletedElsewhere(held, autosave)
 
-  const posted = receipts.find((r) => r.id === id && r.status !== 'draft')
   /** A new draft with what this cancelled receipt had, opened to be corrected. It copies the record, not
       what this screen loaded: another device may have posted other lines under the same draft. */
   const correct = (): void => {

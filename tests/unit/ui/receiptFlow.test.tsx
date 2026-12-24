@@ -30,7 +30,7 @@ vi.mock('../../../src/data/InvoicePagesProvider', () => ({
 vi.mock('../../../src/data/repos/invoicePages', () => ({
   copyInvoicePages: h.copyPages,
   deleteInvoicePages: h.deletePages,
-  readInvoiceFile: () => Promise.resolve(null),
+  readInvoiceFile: () => Promise.resolve('offline'),
 }))
 vi.mock('../../../src/data/repos/receipts', () => ({
   saveDraft: h.saveDraft,
@@ -324,6 +324,32 @@ describe('ReceiptFlow', () => {
     const copyId = router.state.location.pathname.split('/').at(-1)
     expect(copyId).not.toBe('D')
     expect(h.copyPages).toHaveBeenCalledExactlyOnceWith([page], copyId)
+  })
+
+  it('leaves the photos when the other device posted the draft, or that cannot be known', async () => {
+    const page = { id: 'p', receiptId: 'D', fileId: 'p', at: 1 }
+    const draft = { id: 'D', status: 'draft', ...draftWith([goodLine(1, ITEM_A)]) }
+    h.pages = [page]
+    h.getReceipt.mockResolvedValue(draft)
+    const online = vi.spyOn(navigator, 'onLine', 'get')
+    for (const [status, connected] of [
+      ['posted', true],
+      ['draft', false],
+    ] as const) {
+      h.receipts = [{ ...draft, status }]
+      online.mockReturnValue(connected)
+      mountAt('/receive/D')
+      await flush()
+      await flush()
+      click(buttonByText(host, 'امسح المسودة دي'))
+      click(buttonByText(host, 'أيوه، امسحها'))
+      await flush()
+      act(() => root.unmount())
+      root = createRoot(host)
+    }
+    online.mockRestore()
+    expect(h.deleteDraftDoc).toHaveBeenCalledTimes(2)
+    expect(h.deletePages).not.toHaveBeenCalled()
   })
 
   it('a reason picked for a difference that is gone is not posted', async () => {

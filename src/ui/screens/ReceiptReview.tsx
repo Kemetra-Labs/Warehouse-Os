@@ -275,14 +275,12 @@ export function ReceiptReview(props: ReceiptReviewProps) {
         rows={rows}
       />
       <Summary draft={draft} />
-      {phase.kind === 'posting' ? null : (
-        <InvoicePhotos
-          receiptId={selfId}
-          invoiceNo={draft.invoiceNo}
-          differs={counts(draft).differing > 0}
-          cancelled={sealInfo?.variant === 'cancelled'}
-        />
-      )}
+      <InvoicePhotos
+        receiptId={selfId}
+        invoiceNo={draft.invoiceNo}
+        differs={counts(draft).differing > 0}
+        cancelled={sealInfo?.variant === 'cancelled'}
+      />
 
       {readOnly ? null : (
         <>

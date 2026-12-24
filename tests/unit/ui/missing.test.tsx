@@ -24,7 +24,7 @@ vi.mock('../../../src/data/InvoicePagesProvider', () => ({
   useInvoicePages: () => ({ byReceipt: pagesByReceipt(mocks.pages) }),
 }))
 vi.mock('../../../src/data/repos/invoicePages', () => ({
-  readInvoiceFile: (id: string) => Promise.resolve(`data:image/jpeg;base64,${id}`),
+  readInvoiceFile: (id: string) => Promise.resolve({ url: `data:image/jpeg;base64,${id}` }),
 }))
 vi.mock('../../../src/data/repos/settlements', () => ({
   addSettlement: mocks.add,
