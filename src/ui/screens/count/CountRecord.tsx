@@ -5,12 +5,11 @@ import { useData } from '../../../data/DataProvider'
 import { getDeviceId } from '../../../data/deviceId'
 import type { CancelAttempt } from '../../../data/posting'
 import { cancelCount } from '../../../data/repos/counts'
-import { countedLines, countSummary, scopeLabel, variance } from '../../../domain/count'
+import { countSummary, scopeLabel, variance } from '../../../domain/count'
 import { settledTwice } from '../../../domain/countCheck'
 import { cairoToday } from '../../../domain/dates'
 import type { CountRow } from '../../../domain/entry'
 import { formatDay } from '../../../domain/fieldInput'
-import { formatMoney } from '../../../domain/money'
 import { Bdi } from '../../components/Bdi'
 import { CancelAction, CancelledNote, type CancelNoun } from '../../components/CancelAction'
 import { Seal } from '../../components/Seal'
@@ -18,6 +17,7 @@ import { ReportShell } from '../reports/ReportShell'
 import report from '../reports/Reports.module.css'
 import styles from './Count.module.css'
 import { CountStats } from './CountReview'
+import { COUNT_SIGNATURES, CountTable, recordLines, UNCOUNTED_NOTE } from './CountTable'
 import { signed } from './scope'
 
 const COUNT_NOUN: CancelNoun = { word: 'الجرد', cancelled: 'اتلغى' }
@@ -34,15 +34,7 @@ export function CountRecord({ count }: { readonly count: CountRow }) {
     window.scrollTo(0, 0)
   }, [])
   const byCode = useMemo(() => new Map(items.map((i) => [i.code, i])), [items])
-  const all = useMemo(
-    () =>
-      countedLines(count.lines).sort(
-        (a, b) =>
-          (byCode.get(a.itemCode)?.page ?? 0) - (byCode.get(b.itemCode)?.page ?? 0) ||
-          a.itemCode.localeCompare(b.itemCode),
-      ),
-    [count.lines, byCode],
-  )
+  const all = useMemo(() => recordLines(count, byCode), [count, byCode])
   const lines = diffsOnly ? all.filter((l) => variance(l) !== 0) : all
   const twice = useMemo(() => settledTwice(count, counts), [count, counts])
   const summary = countSummary(count.lines)
@@ -59,7 +51,7 @@ export function CountRecord({ count }: { readonly count: CountRow }) {
     <ReportShell
       title={cancelled ? 'محضر جرد (ملغي)' : 'محضر جرد'}
       subtitle={`${scopeLabel(count.scope)} · ${formatDay(count.businessDate)} · ${summary.counted} صنف اتعدّ، ${summary.differences} فيهم فرق${diffsOnly ? ' · الفروق بس' : ''}`}
-      signatures={['أمين المخزن', 'عضو لجنة الجرد', 'رئيس لجنة الجرد']}
+      signatures={COUNT_SIGNATURES}
       back={{ to: '/count', label: 'الجرد' }}
       controls={
         <label className={report.check}>
@@ -106,71 +98,12 @@ export function CountRecord({ count }: { readonly count: CountRow }) {
           </li>
         ))}
       </ul>
-      <table className={report.table}>
-        <thead>
-          <tr>
-            <th scope="col">م</th>
-            <th scope="col">ص</th>
-            <th scope="col">الكود</th>
-            <th scope="col" className={report.nameCol}>
-              الصنف
-            </th>
-            <th scope="col">الوحدة</th>
-            <th scope="col">الدفتر</th>
-            <th scope="col">الفعلي</th>
-            <th scope="col">الفرق</th>
-            <th scope="col">السعر</th>
-            <th scope="col">قيمة الفرق</th>
-            <th scope="col">السبب</th>
-          </tr>
-        </thead>
-        <tbody>
-          {lines.map((l, i) => {
-            const item = byCode.get(l.itemCode)
-            return (
-              <tr key={l.itemCode}>
-                <td>{i + 1}</td>
-                <td>{item?.page}</td>
-                <td>
-                  <Bdi>{l.itemCode}</Bdi>
-                </td>
-                <td className={report.nameCol}>{item?.nameAr ?? l.itemCode}</td>
-                <td>{item?.unit}</td>
-                <td>
-                  <Bdi>{l.bookQty}</Bdi>
-                </td>
-                <td>{l.countedQty}</td>
-                <td className={report.strong}>
-                  <Bdi>{signed(variance(l))}</Bdi>
-                </td>
-                <td>
-                  <Bdi>{formatMoney(l.priceMinor)}</Bdi>
-                </td>
-                <td>
-                  <Bdi>{formatMoney(variance(l) * l.priceMinor)}</Bdi>
-                </td>
-                <td>{l.reason}</td>
-              </tr>
-            )
-          })}
-        </tbody>
-        <tfoot>
-          <tr>
-            <th scope="row" colSpan={9}>
-              صافي قيمة الفروق
-            </th>
-            <td>
-              <Bdi>{formatMoney(summary.valueMinor)}</Bdi>
-            </td>
-            <td />
-          </tr>
-        </tfoot>
-      </table>
+      <CountTable lines={lines} byCode={byCode} valueMinor={summary.valueMinor} />
       {/* What the signatures vouch for stays on their page. */}
       <p className={styles.uncountedNote} data-tail>
         {diffsOnly
           ? 'المحضر ده فيه الفروق بس. باقي الأصناف طلعت مطابقة أو ما اتعدّتش، ورصيدها زي ما هو.'
-          : 'أي صنف مش مكتوب هنا ما اتعدّش، ورصيده زي ما هو.'}
+          : UNCOUNTED_NOTE}
       </p>
       {!cancelled ? (
         <div className={styles.screenOnly}>

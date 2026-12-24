@@ -31,6 +31,8 @@ export interface ReportShellProps {
   readonly timed?: boolean
   /** A sheet to cut up (cards): nothing on the paper but the children. */
   readonly bare?: boolean
+  /** What the print button says, when it prints more than this one paper. */
+  readonly printLabel?: string
 }
 
 /** The day the paper is printed, and the time where one more document can still change it. */
@@ -41,6 +43,78 @@ function Stamp({ timed }: { readonly timed: boolean }) {
       طُبع بتاريخ {formatDay(cairoToday(now))}
       {timed ? ` الساعة ${cairoTime(now)}` : ''}
     </p>
+  )
+}
+
+/** Whose paper it is, at the head of it. */
+function Official() {
+  return (
+    <div className={styles.official} aria-hidden="true">
+      {MINISTRY.map((line) => (
+        <p key={line}>{line}</p>
+      ))}
+      <p>{STORE_NAME}</p>
+    </div>
+  )
+}
+
+function PaperFoot(props: {
+  readonly signatures: readonly string[]
+  readonly timed?: boolean | undefined
+  readonly bare?: boolean | undefined
+}) {
+  const { signatures, timed = false, bare = false } = props
+  return (
+    <footer
+      className={styles.paperFoot}
+      aria-hidden="true"
+      // A paper nobody signs, and a sheet of cards to cut up, are left as they are.
+      data-tail={signatures.length > 0 && !bare ? true : undefined}
+    >
+      {signatures.length > 0 ? (
+        <div className={styles.signatures}>
+          {signatures.map((s) => (
+            <p key={s}>
+              <b>{s}</b>
+              <span>الاسم:</span>
+              <span>التوقيع:</span>
+            </p>
+          ))}
+        </div>
+      ) : null}
+      <Stamp timed={timed} />
+    </footer>
+  )
+}
+
+/**
+ * One more paper that prints after the report on screen, on a page of its own: a heading, a table
+ * and signatures like any report. The screen never shows it.
+ */
+export function ReportPaper(props: {
+  readonly title: string
+  readonly subtitle: ReactNode
+  readonly signatures: readonly string[]
+  readonly children: ReactNode
+}) {
+  const paper = useRef<HTMLElement>(null)
+  useKeptTail(paper)
+  return (
+    <section
+      ref={paper}
+      className={`${styles.report} ${styles.paperOnly}`}
+      data-report
+      data-testid="report-paper"
+      aria-hidden="true"
+    >
+      <Official />
+      <header className={styles.head}>
+        <h2 className={styles.title}>{props.title}</h2>
+        <p className={styles.subtitle}>{props.subtitle}</p>
+      </header>
+      {props.children}
+      <PaperFoot signatures={props.signatures} />
+    </section>
   )
 }
 
@@ -76,12 +150,7 @@ export function ReportShell(props: ReportShellProps) {
       <nav data-page-back className={styles.back} aria-label="تنقل">
         <Link to={back.to}>{back.label}</Link>
       </nav>
-      <div className={styles.official} aria-hidden="true">
-        {MINISTRY.map((line) => (
-          <p key={line}>{line}</p>
-        ))}
-        <p>{STORE_NAME}</p>
-      </div>
+      <Official />
       <header className={styles.head}>
         <div>
           <h1 data-page-title id="report-title" className={styles.title}>
@@ -91,7 +160,7 @@ export function ReportShell(props: ReportShellProps) {
         </div>
         <div className={styles.actions}>
           <Button variant="primary" disabled={empty} onClick={() => window.print()}>
-            اطبع
+            {props.printLabel ?? 'اطبع'}
           </Button>
           {onDownload ? (
             <Button disabled={empty || busy} onClick={download}>
@@ -107,25 +176,7 @@ export function ReportShell(props: ReportShellProps) {
       ) : null}
       {controls ? <div className={styles.controls}>{controls}</div> : null}
       {children}
-      <footer
-        className={styles.paperFoot}
-        aria-hidden="true"
-        // A paper nobody signs, and a sheet of cards to cut up, are left as they are.
-        data-tail={signatures.length > 0 && !props.bare ? true : undefined}
-      >
-        {signatures.length > 0 ? (
-          <div className={styles.signatures}>
-            {signatures.map((s) => (
-              <p key={s}>
-                <b>{s}</b>
-                <span>الاسم:</span>
-                <span>التوقيع:</span>
-              </p>
-            ))}
-          </div>
-        ) : null}
-        <Stamp timed={props.timed ?? false} />
-      </footer>
+      <PaperFoot signatures={signatures} timed={props.timed} bare={props.bare} />
     </section>
   )
 }
