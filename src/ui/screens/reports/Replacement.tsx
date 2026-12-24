@@ -231,7 +231,7 @@ export default function Replacement() {
   return (
     <ReportShell
       title="طلب استبدال"
-      subtitle={chosen === undefined ? 'تشغيلات قربت تنتهي أو انتهت، لكل شركة لوحدها' : chosen.name}
+      subtitle="تشغيلات قربت تنتهي أو انتهت"
       back={BACK}
       signatures={['أمين المخزن', 'مندوب الشركة']}
       empty={!ready}
