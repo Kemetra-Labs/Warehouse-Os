@@ -6,7 +6,7 @@ import {
   serverTimestamp,
   updateDoc,
   type DocumentData,
-} from 'firebase/firestore'
+} from '../firestore'
 import { postedAtOf } from '../../domain/entry'
 import { changeOf } from '../../domain/itemEdits'
 import type { StoredItem } from '../../domain/items'

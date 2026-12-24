@@ -1,4 +1,4 @@
-import { collection, doc, getDoc, serverTimestamp, writeBatch } from 'firebase/firestore'
+import { collection, doc, getDoc, serverTimestamp, writeBatch } from '../firestore'
 import {
   largePhotoSchema,
   smallPhotoSchema,

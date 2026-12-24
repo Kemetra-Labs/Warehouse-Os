@@ -1,4 +1,4 @@
-import { arrayUnion, doc, getDocFromServer, runTransaction } from 'firebase/firestore'
+import { arrayUnion, doc, getDocFromServer, runTransaction } from '../firestore'
 import { getFirebase, waitForWrites } from '../firebase'
 import { toDataError } from '../listener'
 import { stillMissing, type ExistingSettings, type RestoreStore } from '../restoreWriter'

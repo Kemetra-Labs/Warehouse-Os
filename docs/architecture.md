@@ -332,6 +332,26 @@ it needs no rules change. One is offered a day.
 - The `count` key is sent for counts only. Rules deployed before counts existed refuse a count and
   still take everything else: deploy the rules, then update both devices, before the first count.
 
+## Training mode
+
+`src/training/`. The whole app over a made-up store, to practise on. Everything is the app's own code
+but the bottom layer:
+
+- The mode is read once when the page loads and changed only by loading it again (`mode.ts`), so a page
+  is real or training for its whole life. It belongs to the browser tab. A page the way back brings
+  alive in a tab of the other mode is loaded again (`keepToMode`).
+- In training Firebase never starts. `src/data/firestore.ts` hands out the functions of
+  `localFirestore.ts`, a small Firestore in the tab that refuses what the rules refuse of the journal.
+  **Repos import Firestore from there, and what a device keeps goes through `deviceStorage()`**: a lint
+  rule holds both. The outbox has a database of its own.
+- An amber frame, a mark in place of the sync pill, and a word across every printed page say so. An
+  Excel file has it at the head of each page and in its name, and an order message in its first line.
+- The backup, the restore, the workbook rows and the imports are not there: a file of made-up documents
+  must not reach the workbook, or the real store.
+- Leaving wipes it. When the app was closed in training, the next start asks which store to open
+  (`AskMode`): opening either without a word could put practice in the ledger or lose real work.
+- Real documents that wait on the device stay in their outbox, and are sent after leaving.
+
 ## Loading and losing nothing
 
 - An empty snapshot from the cache alone is not an answer: the shell shows a loading screen until

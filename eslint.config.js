@@ -31,6 +31,25 @@ export default tseslint.config(
     },
   },
   {
+    // Training mode runs the same screens over a made-up store. What goes round these two doors
+    // would reach the real one from there.
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: ['src/data/firestore.ts', 'src/data/firebase.ts', 'src/training/**'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        { name: 'firebase/firestore', message: 'Import from src/data/firestore.ts.' },
+      ],
+      'no-restricted-globals': [
+        'error',
+        ...['localStorage', 'sessionStorage'].map((name) => ({
+          name,
+          message: 'Use deviceStorage() from src/training/mode.ts.',
+        })),
+      ],
+    },
+  },
+  {
     files: ['**/*.{js,mjs}'],
     languageOptions: { globals: globals.node },
   },

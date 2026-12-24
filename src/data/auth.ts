@@ -6,6 +6,8 @@ import {
   signInWithRedirect,
   signOut,
 } from 'firebase/auth'
+import { TRAINING_USER } from '../training/seed'
+import { isTraining } from '../training/mode'
 import { getFirebase } from './firebase'
 import { isOwnerHint } from './owner'
 
@@ -52,10 +54,16 @@ export async function signInWithGoogle(): Promise<void> {
 
 /** Completes a redirect sign-in after the page reloads; a no-op otherwise. */
 export async function completeRedirectSignIn(): Promise<void> {
+  if (isTraining()) return
   await getRedirectResult(getFirebase().auth)
 }
 
 export function subscribeAuth(cb: (user: AuthUser | null) => void): () => void {
+  if (isTraining()) {
+    // Nobody signs in to a store that holds nothing real.
+    cb(TRAINING_USER)
+    return () => undefined
+  }
   return onAuthStateChanged(getFirebase().auth, (u) => {
     cb(u ? { uid: u.uid, email: u.email, displayName: u.displayName } : null)
   })
@@ -67,5 +75,5 @@ export async function signOutUser(): Promise<void> {
 
 /** UI hint only; the Firestore rules are the real gate. */
 export function isOwner(user: AuthUser): boolean {
-  return isOwnerHint(user.uid, import.meta.env)
+  return isTraining() || isOwnerHint(user.uid, import.meta.env)
 }

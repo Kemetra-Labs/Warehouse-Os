@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import { deviceStorage } from '../training/mode'
 
 export type SyncKind = 'synced' | 'pending' | 'failed' | 'unreadable'
 
@@ -79,14 +80,6 @@ function keepRejected(storage: Storage | null, count: number): void {
     else storage?.setItem(REJECTED_KEY, String(count))
   } catch {
     // Storage is blocked or full: it is shown until the app closes.
-  }
-}
-
-function deviceStorage(): Storage | null {
-  try {
-    return localStorage
-  } catch {
-    return null
   }
 }
 

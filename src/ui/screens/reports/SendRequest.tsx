@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { MAX_LINK, whatsappLink } from '../../../domain/orderMessage'
+import { markMessage } from '../../../training/mode'
 import { Button } from '../../components/Button'
 import styles from './OrderSheets.module.css'
 
@@ -9,7 +10,8 @@ export function SendRequest(props: {
   readonly ready: boolean
   readonly message: () => string
 }) {
-  const { ready, message } = props
+  const { ready } = props
+  const message = (): string => markMessage(props.message())
   const [copied, setCopied] = useState<string | null>(null)
   const tooLong = ready && whatsappLink(message()).length > MAX_LINK
   const copy = (): void => {

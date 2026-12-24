@@ -2,6 +2,7 @@
  * IndexedDB outbox (research R12). No Firebase imports: the "is it already on the server"
  * check is injected, so this module is testable with fake-indexeddb.
  */
+import { outboxName } from '../training/mode'
 
 /**
  * A person closes a failed entry: `reviewed` (the server holds another version of it) or `dropped`
@@ -58,7 +59,6 @@ export interface OutboxOptions {
 }
 
 const STORE = 'entries'
-const DEFAULT_DB = 'warehouse-outbox'
 
 function requestToPromise<T>(req: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -85,7 +85,7 @@ export function createOutbox(options: OutboxOptions = {}): Outbox {
   let dbPromise: Promise<IDBDatabase> | null = null
 
   const db = (): Promise<IDBDatabase> => {
-    dbPromise ??= openDb(factory, options.dbName ?? DEFAULT_DB)
+    dbPromise ??= openDb(factory, options.dbName ?? outboxName())
     return dbPromise
   }
 
