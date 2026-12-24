@@ -81,7 +81,8 @@ function Open() {
 
 /**
  * Home, "today". On a phone, in the order of a working day: the document left open, what is
- * waiting on someone, the board (three state tiles, each opening its filtered list), what needs attention and the last documents,
+ * waiting on someone, the board (three state tiles, each opening its filtered list), what needs
+ * attention and the last documents,
  * with the two jobs fixed above the navigation. On a laptop the jobs are in the rail, and home is a desk: what needs attention
  * as a table, with the open and last documents and the office jobs beside it.
  */

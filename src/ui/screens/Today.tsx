@@ -1,5 +1,6 @@
 import { useMemo, type ReactNode } from 'react'
 import { Link } from 'react-router'
+import { useOnline } from '../../app/useOnline'
 import { useData } from '../../data/DataProvider'
 import { useOrders } from '../../data/OrdersProvider'
 import { useSettlements } from '../../data/SettlementsProvider'
@@ -29,6 +30,8 @@ interface Group {
   /** The most pressing thing in it, said while it is folded. */
   readonly hint: string
   readonly rows: readonly Waiting[]
+  /** What the rows cannot know. */
+  readonly caveat?: string
   readonly all: { readonly to: string; readonly label: string }
 }
 
@@ -101,6 +104,7 @@ function useWaiting(): { readonly groups: readonly Group[]; readonly unknown: re
           </>
         ),
       })),
+      caveat: 'الصرف مش بيسجّل التشغيلة، فممكن تكون خلصت. بص على الرف واتأكد.',
       all: { to: '/reports/expiry', label: 'افتح الصلاحيات' },
     },
     {
@@ -108,7 +112,7 @@ function useWaiting(): { readonly groups: readonly Group[]; readonly unknown: re
       hint: oldest(late[0]?.orderedOn),
       rows: late.map((o) => ({
         key: o.itemCode,
-        to: '/reports/reorder',
+        to: '/reports/reorder#coming',
         title: nameOf(o.itemCode),
         detail: `اتطلب ${age(o.orderedOn)} · لسه جاي ${countOf(o.left, 'piece')}`,
       })),
@@ -152,7 +156,7 @@ function useWaiting(): { readonly groups: readonly Group[]; readonly unknown: re
 }
 
 function Fold({ group }: { readonly group: Group }) {
-  const { label, hint, rows, all } = group
+  const { label, hint, rows, caveat, all } = group
   return (
     <details className={styles.group}>
       <summary>
@@ -165,6 +169,7 @@ function Fold({ group }: { readonly group: Group }) {
           <path d="M3 6l5 5 5-5" />
         </svg>
       </summary>
+      {caveat ? <p className={styles.caveat}>{caveat}</p> : null}
       <ul aria-label={label}>
         {rows.slice(0, SHOWN).map((r) => (
           <li key={r.key}>
@@ -191,6 +196,7 @@ function Fold({ group }: { readonly group: Group }) {
 export function Today() {
   const { items } = useData()
   const { groups, unknown } = useWaiting()
+  const online = useOnline()
   if (items.length === 0) return null
   return (
     <section className={styles.panel} aria-labelledby="today">
@@ -210,7 +216,10 @@ export function Today() {
         </p>
       ) : null}
       {unknown.length > 0 ? (
-        <p className={styles.note}>لسه ما عرفناش {unknown.join(' و')} (محتاج نت).</p>
+        <p className={styles.note}>
+          {online ? 'بنحمّل' : 'لسه ما عرفناش'} {unknown.join(' و')}
+          {online ? '…' : ' (محتاج نت).'}
+        </p>
       ) : null}
     </section>
   )

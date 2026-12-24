@@ -328,7 +328,7 @@ export function expiryAlerts(
   for (const b of lentBatches(movements)) {
     sentBack.set(batchId(b), (sentBack.get(batchId(b)) ?? 0) + b.qty)
   }
-  return receivedBatches(movements).flatMap((batch): ExpiryAlert[] => {
+  const alerts = receivedBatches(movements).flatMap((batch): ExpiryAlert[] => {
     const row = byCode.get(batch.itemCode)
     const end = batch.expiry === null ? null : expiryEndDay(batch.expiry)
     if (!row || row.balance <= 0 || end === null || end > later) return []
@@ -337,4 +337,7 @@ export function expiryAlerts(
     if (atMost <= 0) return []
     return [{ ...batch, item: row.item, level, balance: row.balance, atMost }]
   })
+  // By the last day each covers: `2026-12` ends after `2026-12-10`, though its text sorts before.
+  const endOf = (a: ExpiryAlert): string => expiryEndDay(a.expiry ?? '') ?? ''
+  return alerts.sort((a, b) => endOf(a).localeCompare(endOf(b)))
 }

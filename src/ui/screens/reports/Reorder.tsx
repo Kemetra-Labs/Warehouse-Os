@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Link, useLocation, useSearchParams } from 'react-router'
 import { useData } from '../../../data/DataProvider'
 import { useOrders } from '../../../data/OrdersProvider'
 import { deleteOrder, saveOrders } from '../../../data/repos/orders'
@@ -44,9 +44,16 @@ function OnTheWayList(props: {
   readonly onEdit: (row: Coming) => void
 }) {
   const { rows, today, onEdit } = props
-  if (rows.length === 0) return null
+  const { hash } = useLocation()
+  const section = useRef<HTMLElement>(null)
+  const shown = rows.length > 0
+  // Home sends here for a late order: this list is under everything there is to ask for.
+  useEffect(() => {
+    if (shown && hash === '#coming') section.current?.scrollIntoView()
+  }, [shown, hash])
+  if (!shown) return null
   return (
-    <section className={styles.group} aria-labelledby="coming-title">
+    <section ref={section} className={styles.group} aria-labelledby="coming-title">
       <h2 id="coming-title" className={styles.h2}>
         في الطريق <b>{rows.length}</b>
       </h2>

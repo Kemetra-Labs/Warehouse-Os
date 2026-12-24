@@ -2,6 +2,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { useOnline } from '../../../src/app/useOnline'
 import { Today } from '../../../src/ui/screens/Today'
 import { item, mov, receiptDoc } from '../../helpers/exportFixtures'
 
@@ -19,6 +20,8 @@ vi.mock('../../../src/data/OrdersProvider', () => ({ useOrders: () => mocks.orde
 vi.mock('../../../src/data/SettlementsProvider', () => ({
   useSettlements: () => mocks.settlements,
 }))
+
+vi.mock('../../../src/app/useOnline', () => ({ useOnline: vi.fn(() => true) }))
 
 const known = { loaded: true, confirmed: true, denied: false }
 const plate = item('SCR-01', { nameAr: 'مسمار' })
@@ -86,7 +89,7 @@ describe('what is waiting', () => {
       'سلف لسه مفتوحةأقدمها من يومين1',
     ])
     expect(links('صلاحيات انتهت أو قربت')).toEqual(['/items/SCR-01', '/items/SCR-01'])
-    expect(links('طلبات اتأخرت')).toEqual(['/reports/reorder'])
+    expect(links('طلبات اتأخرت')).toEqual(['/reports/reorder#coming'])
     expect(links('سلف لسه مفتوحة')).toEqual(['/loans/ln-a'])
     expect(links('ناقص من الشركات')).toEqual([
       `/reports/missing?name=${encodeURIComponent('شركة الأمل')}`,
@@ -122,10 +125,42 @@ describe('what is waiting', () => {
     expect(links('صلاحيات انتهت أو قربت')).toHaveLength(5)
     expect(host.querySelector('details > a')?.textContent).toBe('افتح الصلاحيات (7)')
   })
+
+  it('puts the first to end on top, whether its expiry is a month or a day', () => {
+    mocks.data = {
+      items: [plate],
+      movements: [batch('B-1', '2027-01'), batch('B-2', '2027-01-05')],
+      receipts: [],
+    }
+    render()
+    expect(host.querySelector('summary')?.textContent).toContain('أقربها 05/01/2027')
+    expect(group('صلاحيات انتهت أو قربت')?.querySelector('a')?.textContent).toContain('B-2')
+  })
+
+  it('points at a loan of which more came back than went', () => {
+    const back = { ...lent, id: 'ln-a-B-x-1', qty: 3 }
+    mocks.data = { items: [plate], movements: [lent, back], receipts: [] }
+    render()
+    expect(group('سلف لسه مفتوحة')?.textContent).toContain('رجع أكتر من المطلوب')
+  })
 })
 
 describe('what is not known yet', () => {
   const waiting = { loaded: false, confirmed: false, denied: false }
+
+  it('is told apart from having no network', () => {
+    mocks.data = { items: [plate], movements: [lent], receipts: [] }
+    mocks.orders = { orders: [], ...waiting }
+    mocks.settlements = { settlements: [], ...waiting }
+    render()
+    // Nothing is short, so there is nothing to wait for but the orders.
+    expect(host.querySelectorAll('details')).toHaveLength(1)
+    expect(host.textContent).toContain('بنحمّل الطلبات اللي في الطريق…')
+    vi.mocked(useOnline).mockReturnValue(false)
+    render()
+    expect(host.textContent).toContain('لسه ما عرفناش الطلبات اللي في الطريق (محتاج نت)')
+    vi.mocked(useOnline).mockReturnValue(true)
+  })
 
   it('is said, and the store is not called clear', () => {
     mocks.data = { items: [plate], movements: [], receipts: [short] }
