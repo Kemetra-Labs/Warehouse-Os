@@ -4,6 +4,7 @@ import {
   ensureOwnerAccount,
   NEEDS_EMULATORS,
   seedItems,
+  seedStock,
   signInAsOwner,
 } from './emulatorApi'
 import { backHome, receiveOneLine } from './flows'
@@ -70,4 +71,47 @@ test('a posted receipt is found by its number, and back returns to the search', 
   await expect(page.getByTestId('documents-none')).toBeVisible()
   await kinds.getByRole('link', { name: 'حركات الأصناف' }).click()
   await expect(page).toHaveURL(/\/movements$/)
+})
+
+test('a word of a note finds what it was written on, and back returns to the search', async ({
+  page,
+  request,
+}) => {
+  test.skip(!EMULATORS, NEEDS_EMULATORS)
+  test.setTimeout(90_000)
+  const word = `علبة${RUN}`
+  await ensureOwnerAccount(request, OWNER_UID)
+  await seedItems(request, [{ code: CODE, page: PAGE, nameAr: NAME, priceMinor: 500 }])
+  await seedStock(request, [
+    {
+      id: `doc-note-${RUN}`,
+      type: 'تسوية',
+      itemCode: CODE,
+      qty: 2,
+      priceMinor: 500,
+      batchNo: 'N-1',
+      expiry: '2031-03',
+      businessDate: '2026-12-10',
+      reason: `لقينا ${word} ورا الرف`,
+    },
+  ])
+  await signInAsOwner(page, OWNER_UID)
+  await page.getByRole('link', { name: 'المستندات', exact: true }).click()
+  const search = page.getByRole('searchbox', { name: 'دوّر في المستندات' })
+  await search.fill(word)
+  const found = page.getByTestId('document')
+  await expect(found).toHaveCount(1)
+  await expect(found).toContainText(NAME)
+  await expect(page.getByTestId('found-note')).toHaveText(`السبب: لقينا ${word} ورا الرف`)
+
+  // It opens the item movements at that one line, and the note never shows in the address.
+  await found.click()
+  await expect(page).toHaveURL(/\/movements\?/)
+  expect(decodeURIComponent(page.url())).not.toContain(word)
+  const list = page.getByRole('list', { name: 'الحركات' })
+  await expect(list.getByRole('listitem')).toHaveCount(1)
+  await expect(list).toContainText(word)
+  await page.goBack()
+  await expect(search).toHaveValue(word)
+  await expect(found).toHaveCount(1)
 })

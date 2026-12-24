@@ -2,7 +2,12 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { allDocuments, type BatchLike, type ReceiptLike } from '../../../src/domain/documents'
+import {
+  allDocuments,
+  type BatchLike,
+  type ReceiptLike,
+  type StoreDocument,
+} from '../../../src/domain/documents'
 import { DocumentsView } from '../../../src/ui/screens/Documents'
 import { click } from '../../helpers/dom'
 
@@ -16,7 +21,7 @@ const receipt: ReceiptLike = {
   deliveryNo: '512',
   supplier: 'المركز الدولي',
   invoiceNo: '9001',
-  lines: [1, 2, 3],
+  lines: [{ diffReason: 'كرتونة مفتوحة' }, {}, {}],
 }
 const batch: BatchLike = {
   id: 'b1',
@@ -37,6 +42,7 @@ const count = {
   lines: [],
 }
 
+let wide = true
 let host: HTMLDivElement
 let root: Root
 
@@ -44,18 +50,10 @@ function Where() {
   return <p data-testid="where">{useLocation().pathname}</p>
 }
 
-beforeEach(() => {
-  vi.stubGlobal('matchMedia', () => ({
-    matches: true,
-    addEventListener: () => undefined,
-    removeEventListener: () => undefined,
-  }))
-  host = document.createElement('div')
-  document.body.append(host)
-  root = createRoot(host)
+function show(text: string, records: readonly StoreDocument[] = []): void {
   act(() =>
     root.render(
-      <MemoryRouter initialEntries={['/documents']}>
+      <MemoryRouter key={text} initialEntries={['/documents']}>
         <Routes>
           <Route
             path="/documents"
@@ -64,7 +62,8 @@ beforeEach(() => {
                 status="ready"
                 documents={allDocuments([receipt], [batch], [count])}
                 kind={null}
-                text=""
+                records={records}
+                text={text}
                 onText={() => undefined}
               />
             }
@@ -74,6 +73,19 @@ beforeEach(() => {
       </MemoryRouter>,
     ),
   )
+}
+
+beforeEach(() => {
+  wide = true
+  vi.stubGlobal('matchMedia', () => ({
+    matches: wide,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  }))
+  host = document.createElement('div')
+  document.body.append(host)
+  root = createRoot(host)
+  show('')
 })
 
 afterEach(() => {
@@ -124,5 +136,40 @@ describe('the documents on a laptop', () => {
     vi.spyOn(window, 'getSelection').mockReturnValueOnce({ toString: () => '9001' } as Selection)
     click(rows()[1]!.cells[4]!)
     expect(where()).toBeUndefined()
+  })
+})
+
+describe('what a search found', () => {
+  const settled: StoreDocument = {
+    key: 'm-a',
+    kind: 'adjust',
+    status: 'posted',
+    title: 'تسوية',
+    ref: 'تسوية',
+    party: '',
+    item: 'مسمار كورتيكال',
+    numbers: [],
+    notes: [{ label: 'السبب', text: 'كرتونة وقعت' }],
+    items: 1,
+    businessDate: '2026-12-20',
+    cancelled: false,
+    link: '/movements?item=SCR-01',
+    postedMs: 1,
+  }
+  const notes = (): (string | null)[] =>
+    [...host.querySelectorAll('[data-testid="found-note"]')].map((n) => n.textContent)
+
+  it.each([true, false])('says by which note, documents first (wide: %s)', (isWide) => {
+    wide = isWide
+    show('كرتونة', [settled])
+    expect(host.querySelectorAll('[data-testid="document"]')).toHaveLength(2)
+    expect(notes()).toEqual(['سبب الفرق: كرتونة مفتوحة', 'السبب: كرتونة وقعت'])
+    expect(host.textContent).toContain('مسمار كورتيكال')
+  })
+
+  it('leaves the ledger lines out until something is typed', () => {
+    show(' ', [settled])
+    expect(host.querySelectorAll('[data-testid="document"]')).toHaveLength(3)
+    expect(notes()).toEqual([])
   })
 })

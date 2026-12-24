@@ -1,16 +1,20 @@
 import { Link, useNavigate } from 'react-router'
 import { countOf } from '../../domain/arabicCount'
-import type { DocumentKind, StoreDocument } from '../../domain/documents'
+import { foundNotes, type RecordKind, type StoreDocument } from '../../domain/documents'
 import { formatDay } from '../../domain/fieldInput'
 import { Bdi } from '../components/Bdi'
 import styles from './Documents.module.css'
+import { FoundNotes } from './FoundNotes'
 import { DOCUMENT_ICONS } from './documentIcons'
 
-const KIND: Readonly<Record<DocumentKind, string>> = {
+const KIND: Readonly<Record<RecordKind, string>> = {
   receipt: 'استلام',
   issue: 'صرف',
   count: 'جرد',
   return: 'مرتجع',
+  loan: 'سلفة',
+  adjust: 'تسوية',
+  import: 'إكسيل',
 }
 
 const STATUS: Readonly<Record<StoreDocument['status'], string>> = {
@@ -32,7 +36,14 @@ const breaking = (text: string): string | undefined =>
   text.split(/\s+/).some((word) => word.length > 16) ? styles.long : undefined
 
 /** The documents on a laptop: one ruled line each, so a month is read down a column. */
-export function DocumentsTable({ documents }: { readonly documents: readonly StoreDocument[] }) {
+export function DocumentsTable({
+  documents,
+  text,
+}: {
+  readonly documents: readonly StoreDocument[]
+  /** What was searched for: a paper found by a note says which. */
+  readonly text: string
+}) {
   const navigate = useNavigate()
   return (
     <table className={styles.table} aria-label="المستندات">
@@ -79,7 +90,8 @@ export function DocumentsTable({ documents }: { readonly documents: readonly Sto
               <Bdi>{formatDay(d.businessDate)}</Bdi> <small>{weekdayOf(d.businessDate)}</small>
             </td>
             <td>
-              <span className={breaking(d.party)}>{d.party}</span>
+              <span className={breaking(d.party)}>{d.party || d.item || '—'}</span>
+              <FoundNotes notes={foundNotes(d, text)} />
             </td>
             <td>
               <span className={breaking(d.numbers.join(', '))}>
