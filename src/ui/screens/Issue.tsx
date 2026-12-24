@@ -26,6 +26,7 @@ import type { MovementRow } from '../../domain/entry'
 import { formatMoney } from '../../domain/money'
 import { classify } from '../../domain/search'
 import type { Item } from '../../domain/types'
+import type { ScanSource } from '../../scan/types'
 import { Button } from '../components/Button'
 import { BATCH_NOUN, CancelAction, CancelledNote, CorrectAction } from '../components/CancelAction'
 import { DeleteDraft } from '../components/DeleteDraft'
@@ -91,6 +92,8 @@ export interface IssueProps {
   readonly onFinish?: () => void
   /** Opens a new draft with what this cancelled batch had. Without it: no such button. */
   readonly onCorrect?: () => void
+  /** The camera that reads barcodes onto the batch. Tests pass a fake. */
+  readonly scanSource?: ScanSource
   /** Shown after posting: start the next batch. */
   readonly onNewBatch?: () => void
 }
@@ -421,6 +424,9 @@ export function Issue(props: IssueProps) {
       flow={flow}
       balanceOf={(code) => balanceOf(stock, code)}
       inputRef={search}
+      requestedOf={(code) => rows.find((r) => r.itemCode === code)?.requestedQty ?? 0}
+      docked={!detailsOpen}
+      scanSource={props.scanSource}
     />
   )
   const requested = (
@@ -569,8 +575,8 @@ export function Issue(props: IssueProps) {
             ) : null}
             {rows.length === 0 ? (
               <p className={styles.note}>
-                ابحث عن صنف بالمقاس أو الصفحة أو الاسم. كل صنف بيتضاف بقطعة، وزوّد الكمية من
-                الأزرار.
+                ابحث عن صنف بالمقاس أو الصفحة أو الاسم، أو اقرا الباركود بالكاميرا. كل صنف بيتضاف
+                بقطعة، وزوّد الكمية من الأزرار.
               </p>
             ) : (
               <div className={desk ? styles.table : undefined}>

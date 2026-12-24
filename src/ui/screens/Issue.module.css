@@ -6,6 +6,11 @@
   padding-block-end: calc(var(--tap-main) + var(--tap-min) + var(--space-6));
 }
 
+/* The camera is on in the docked bar: a card brought into view stops under it, not behind it. */
+.screen:has([data-camera]) {
+  --camera-room: 160px;
+}
+
 /* Issue screens use 48 px targets throughout (sheets included); the thumb-zone action, marked
    data-main, keeps its 64 px. */
 .screen button {

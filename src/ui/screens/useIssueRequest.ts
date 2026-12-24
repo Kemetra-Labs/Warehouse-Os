@@ -3,9 +3,10 @@ import type { IssueDraft } from '../../domain/issue'
 import { addRequested } from '../../domain/issueEdit'
 import { pickProblem } from '../../domain/issueRequest'
 import type { StockView } from '../../domain/issueStock'
-import { interpretClass } from '../../domain/receiveScan'
+import { interpretClass, interpretScan } from '../../domain/receiveScan'
 import { isBarcode, type SearchClass } from '../../domain/search'
 import type { Item } from '../../domain/types'
+import type { ScanCode, ScanFeedback } from '../../scan/types'
 
 export interface IssueRequestInput {
   readonly draft: IssueDraft
@@ -27,6 +28,11 @@ export interface IssueRequestFlow {
   /** Items whose quantity field holds text that is not a whole number. */
   readonly badQty: ReadonlySet<string>
   onSearch(cls: SearchClass): void
+  /**
+   * A camera read: one more piece of its item. `busy` is why it cannot be used right now (a
+   * quantity half typed); the read is refused and the words are shown.
+   */
+  onScan(code: ScanCode, busy: string | null): ScanFeedback
   /** What is in the search field now, on every keystroke. */
   onSearchText(text: string): void
   /** Adds one piece of the item to the batch (one more when it is already there). */
@@ -37,6 +43,9 @@ export interface IssueRequestFlow {
 }
 
 const notFound = (query: string): string => `مفيش صنف بالرقم أو الاسم ده (${query})`
+
+const SCANNED_UNKNOWN = 'الباركود ده مش متسجل على صنف. دوّر على الصنف بالاسم أو الصفحة.'
+const SCANNED_QR = 'ده كود إذن تسليم، مش كود صنف.'
 
 /**
  * Adding items on the issue screen. A picked item goes on the batch at once, one piece, with its
@@ -51,6 +60,15 @@ export function useIssueRequest(input: IssueRequestInput): IssueRequestFlow {
   const [typed, setTyped] = useState<{ readonly code: string } | null>(null)
   const [badQty, setBadQty] = useState<ReadonlySet<string>>(new Set())
 
+  const setQtyValid = (itemCode: string, valid: boolean): void =>
+    setBadQty((current) => {
+      if (current.has(itemCode) === !valid) return current
+      const next = new Set(current)
+      if (valid) next.delete(itemCode)
+      else next.add(itemCode)
+      return next
+    })
+
   const add = (item: Item): boolean => {
     // A stopped item is refused here, with the same words as everywhere else.
     const problem = pickProblem(item)
@@ -61,6 +79,8 @@ export function useIssueRequest(input: IssueRequestInput): IssueRequestFlow {
     setNotice(null)
     onChange(addRequested(draft, item, 1, stock))
     setLastAdded(item.code)
+    // The new count takes the place of what was left half typed in its field.
+    setQtyValid(item.code, true)
     return true
   }
   const pick = (item: Item): void => {
@@ -87,18 +107,25 @@ export function useIssueRequest(input: IssueRequestInput): IssueRequestFlow {
       if (outcome.kind === 'qr') return
       setNotice(notFound(outcome.kind === 'not-found' ? outcome.query : outcome.gtin))
     },
+    onScan(code, busy) {
+      if (busy !== null) {
+        setNotice(busy)
+        return 'blocked'
+      }
+      const outcome = interpretScan(items, code)
+      if (outcome.kind === 'item') return add(outcome.item) ? 'known' : 'blocked'
+      if (outcome.kind === 'choose') {
+        setNotice(null)
+        setChoices(outcome.items)
+        return 'blocked'
+      }
+      setNotice(outcome.kind === 'qr' ? SCANNED_QR : SCANNED_UNKNOWN)
+      return 'unknown'
+    },
     // Typing the next search ends what was said about the last one; an emptied field says nothing.
     onSearchText: (text) => (text === '' ? undefined : setNotice(null)),
     pick,
-    setQtyValid(itemCode, valid) {
-      setBadQty((current) => {
-        if (current.has(itemCode) === !valid) return current
-        const next = new Set(current)
-        if (valid) next.delete(itemCode)
-        else next.add(itemCode)
-        return next
-      })
-    },
+    setQtyValid,
     closeChoices: () => setChoices(null),
   }
 }
