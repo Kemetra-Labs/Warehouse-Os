@@ -295,7 +295,8 @@ export const cleanLocation = (text: string): string =>
 export const isLongLocation = (text: string): boolean => cleanLocation(text).length > LOCATION_MAX
 
 const compareLocations = (a: string, b: string): number =>
-  a.localeCompare(b, 'ar', { numeric: true })
+  // "رف 2" and "رف 02" are equal as numbers, and are still kept apart.
+  a.localeCompare(b, 'ar', { numeric: true }) || a.localeCompare(b)
 
 /** The places in use, in the order they are walked: "رف 2" before "رف 10". */
 export const locationsOf = (items: readonly Pick<Item, 'location'>[]): string[] =>

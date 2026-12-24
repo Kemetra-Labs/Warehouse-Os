@@ -30,6 +30,16 @@ describe('the order of places', () => {
     expect(locationsOf(items)).toEqual(['رف 2', 'رف 10'])
   })
 
+  it('keeps two spellings of a number apart', () => {
+    const items = [
+      item('AAA-01', { page: 1, location: 'رف 2' }),
+      item('AAA-02', { page: 2, location: 'رف 02' }),
+      item('AAA-03', { page: 3, location: 'رف 2' }),
+    ]
+    const places = items.sort(compareByLocation).map((i) => i.location)
+    expect(places).toEqual(['رف 02', 'رف 2', 'رف 2'])
+  })
+
   it('is the page order while no item has a place', () => {
     const items = [item('AAA-01', { page: 2 }), item('AAA-02', { page: 1 })]
     expect(codes(items.sort(compareByLocation))).toEqual(['AAA-02', 'AAA-01'])
