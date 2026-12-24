@@ -8,6 +8,7 @@ import { parseQtyInput } from './fieldInput'
 import { itemLabel } from './itemLabel'
 import { namesByUse } from './recentNames'
 import { reversedIds, type ExpiryAlert } from './reports'
+import { returnedToCompany } from './supplierReturn'
 import { NO_SUPPLIER, supplierKey } from './supplierStatement'
 import { MOVEMENT_TYPES } from './types'
 
@@ -34,6 +35,8 @@ interface Brought {
   readonly names: string[]
   readonly deliveries: Set<string>
   received: number
+  /** On a return permit to this same company. */
+  sentBack: number
   lastReceived: string
 }
 
@@ -52,13 +55,17 @@ function broughtBy(
     if (m.type !== MOVEMENT_TYPES.ADD || reversed.has(m.id)) continue
     const companies = out.get(batchId(m))
     if (!companies) continue
-    // The workbook did not always say who brought it: then the item's own company.
-    const name = (m.supplier ?? '').trim() || (items.get(m.itemCode)?.supplier ?? '').trim()
+    // The workbook did not always say who brought it: then the item's own company. A receipt posted
+    // here without a company is not guessed at.
+    const written = (m.supplier ?? '').trim()
+    const guess = m.source.kind === 'receipt' ? '' : (items.get(m.itemCode)?.supplier ?? '').trim()
+    const name = written || guess
     const key = supplierKey(name)
     const own = companies.get(key) ?? {
       names: [],
       deliveries: new Set<string>(),
       received: 0,
+      sentBack: 0,
       lastReceived: '',
     }
     own.names.push(name || NO_SUPPLIER)
@@ -67,6 +74,10 @@ function broughtBy(
     const delivery = m.source.kind === 'receipt' ? (m.docNumber ?? '').trim() : ''
     if (delivery !== '') own.deliveries.add(delivery)
     companies.set(key, own)
+  }
+  for (const m of returnedToCompany(movements)) {
+    const own = out.get(batchId(m))?.get(supplierKey(m.supplier ?? ''))
+    if (own) own.sentBack -= m.qty
   }
   return out
 }
@@ -87,9 +98,10 @@ export function replacementGroups(
   const groups = new Map<string, Draft>()
   for (const a of alerts) {
     for (const [company, own] of brought.get(batchId(a)) ?? []) {
+      const atMost = Math.min(a.atMost, own.received - own.sentBack)
+      if (atMost <= 0) continue
       const group: Draft = groups.get(company) ?? { names: [], lines: [], left: new Map() }
       groups.set(company, group)
-      const atMost = Math.min(a.atMost, own.received)
       const left = group.left.get(a.itemCode) ?? a.balance
       const suggested = Math.min(atMost, left)
       group.left.set(a.itemCode, left - suggested)

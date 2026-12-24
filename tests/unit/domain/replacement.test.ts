@@ -42,7 +42,10 @@ describe('batches to ask a company to replace', () => {
   })
 
   it('falls back to the item’s company, and lists what has none last', () => {
-    expect(groupsOf([got('1', null)], 20, 'النيل')[0]?.name).toBe('النيل')
+    const imported = got('1', null, { source: { kind: 'import', id: null } })
+    expect(groupsOf([imported], 20, 'النيل')[0]?.name).toBe('النيل')
+    // A receipt posted without a company is not put on one.
+    expect(groupsOf([got('1', null)], 20, 'النيل')[0]?.name).toBe(NO_SUPPLIER)
     expect(groupsOf([got('1', null), got('2', 'ي')]).map((g) => g.name)).toEqual(['ي', NO_SUPPLIER])
   })
 
@@ -50,6 +53,27 @@ describe('batches to ask a company to replace', () => {
     const cancel = mov({ id: 'rev-1', type: 'تسوية', qty: -4, reverses: '1', reason: 'غلط' })
     expect(groupsOf([got('1', 'النيل'), cancel, got('2', 'الأمل')]).map((g) => g.name)).toEqual([
       'الأمل',
+    ])
+  })
+
+  it('does not ask a company again for what it took back', () => {
+    const back = (qty: number) =>
+      mov({
+        type: 'تسوية',
+        qty: -qty,
+        batchNo: 'B1',
+        expiry: '2027-02',
+        supplier: 'النيل',
+        reason: 'قربت صلاحيته',
+        source: { kind: 'manual', id: 'sr-1' },
+      })
+    const came = [got('1', 'النيل'), got('2', 'الأمل')]
+    const asked = (qty: number) =>
+      groupsOf([...came, back(qty)], 8 - qty).map((g) => [g.name, g.lines[0]?.atMost])
+    expect(asked(4)).toEqual([['الأمل', 4]])
+    expect(asked(1)).toEqual([
+      ['الأمل', 4],
+      ['النيل', 3],
     ])
   })
 

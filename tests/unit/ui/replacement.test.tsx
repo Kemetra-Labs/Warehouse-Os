@@ -89,6 +89,23 @@ describe('the request to replace', () => {
     expect(printed()[1]).toEqual(['N1', ''])
   })
 
+  it('names the only company, and keeps it when a longer period brings another', () => {
+    mocks.movements = [
+      got('SCR-01', 'النيل', '2027-02', 'N1'),
+      got('SCR-03', 'الأمل', '2027-05', 'A1'),
+    ]
+    mount()
+    const [company, days] = host.querySelectorAll('select')
+    expect(company?.value).toBe('النيل')
+    type(field('N1'), '2')
+    act(() => {
+      days!.value = '180'
+      days!.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    expect(host.querySelector('select')?.options).toHaveLength(3)
+    expect(printed()).toEqual([['N1', '2']])
+  })
+
   it('looks further ahead when asked, sharing the balance between the batches', () => {
     mount('?company=النيل&days=180')
     expect(printed()).toEqual([

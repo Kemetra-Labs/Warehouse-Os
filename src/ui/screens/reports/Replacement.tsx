@@ -212,8 +212,12 @@ export default function Replacement() {
     else next.set(name, value)
     return next
   }
-  const choose = (name: string, value: string): void =>
-    setParams(withParam(name, value), { replace: true })
+  const choose = (name: string, value: string): void => {
+    const next = withParam(name, value)
+    // The only company of one period stays chosen when another period brings more of them.
+    if (name === 'days' && chosen !== undefined) next.set('company', chosen.name)
+    setParams(next, { replace: true })
+  }
   const message = (): string =>
     replacementMessage({
       from: `${STORE_NAME} - ${HOSPITAL_NAME}`,
@@ -238,7 +242,7 @@ export default function Replacement() {
       portrait
       controls={
         <>
-          {groups.length > 1 || wanted !== '' ? (
+          {groups.length > 0 || wanted !== '' ? (
             <label className={styles.field}>
               <span>الشركة</span>
               <select
