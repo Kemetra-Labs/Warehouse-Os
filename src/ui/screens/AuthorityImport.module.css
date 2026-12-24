@@ -27,3 +27,8 @@
   font-size: var(--text-lg);
   font-variant-numeric: tabular-nums;
 }
+
+.changes {
+  display: grid;
+  gap: var(--space-3);
+}

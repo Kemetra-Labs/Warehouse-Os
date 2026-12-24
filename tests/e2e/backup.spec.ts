@@ -65,7 +65,10 @@ test.describe('back up and restore', () => {
     await expect(fresh.getByText('المخزن لسه فاضي')).toBeVisible()
     await fresh.goto('/exports')
     await fresh.getByLabel('ملف النسخة الاحتياطية').setInputFiles(file)
+    await expect(fresh.getByTestId('restore-sound')).toHaveText('الملف سليم وكامل.')
     await expect(fresh.getByTestId('restore-summary')).toContainText('حركات هتتضاف: 1')
+    await fresh.getByText('الأصناف اللي هتتضاف (1)').click()
+    await expect(fresh.getByText('صنف النسخة (BKP-01): رصيده هيبقى 7')).toBeVisible()
     // The network drops as it writes: the screen says so, and goes on when it is back.
     const writes = '**/google.firestore.v1.Firestore/Write/**'
     await fresh.route(writes, (route) => route.abort())

@@ -33,6 +33,13 @@ export interface RestorePlan {
   readonly movementsSkipped: number
   /** Written before the documents; null when there is nothing to add. */
   readonly settings: SettingsPatch | null
+  /** The items and entries that will be written. */
+  readonly added: {
+    readonly items: readonly BackupItem[]
+    readonly entries: readonly BackupEntry[]
+  }
+  /** Documents the database holds and the backup does not. They stay. */
+  readonly entriesOnlyHere: number
 }
 
 /** What `settings/app` lacks, merged into it. The exported ids are added to the ones there. */
@@ -219,11 +226,13 @@ const DRAFTS_PER_BATCH = 10
  */
 export function planRestore(input: RestoreInput): RestorePlan {
   const { items, entries, drafts, existing, ctx } = input
-  const itemOps = items.filter((i) => !existing.itemCodes.has(i.code)).map(itemOp)
+  const newItems = items.filter((i) => !existing.itemCodes.has(i.code))
+  const itemOps = newItems.map(itemOp)
   const missing = entries.filter((e) => !existing.entryIds.has(e.id))
   const plain = missing.filter((e) => e.kind !== 'cancel').map((e) => entryOp(e, ctx))
   const cancels = missing.filter((e) => e.kind === 'cancel').map((e) => entryOp(e, ctx))
-  const posted = new Set([...existing.entryIds, ...entries.map((e) => e.id)])
+  const inBackup = new Set(entries.map((e) => e.id))
+  const posted = new Set([...existing.entryIds, ...inBackup])
   const draftOps = drafts
     .filter((d) => !existing.draftIds.has(d.id) && !posted.has(d.id))
     .map((d): PlannedOp => {
@@ -262,6 +271,8 @@ export function planRestore(input: RestoreInput): RestorePlan {
     itemsSkipped: items.length - itemOps.length,
     movementsSkipped: movementsInBackup - movementsToWrite,
     settings: planSettings(input.settings, existing.settings),
+    added: { items: newItems, entries: missing },
+    entriesOnlyHere: [...existing.entryIds].filter((id) => !inBackup.has(id)).length,
   }
 }
 

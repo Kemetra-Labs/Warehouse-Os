@@ -204,9 +204,12 @@ describe('readAuthorityMapping: rejected rows', () => {
     expect(res.updates).toEqual([])
   })
 
-  it('does not overwrite a different code the item already has', () => {
+  it('leaves a different code the item already has to a person, with both codes', () => {
     const res = readAuthorityMapping(mapping([['PLT-01', '70000999', 'نعم']]), ITEMS)
-    expect(reasons(res)).toEqual(['PLT-01:already-different'])
+    expect(res.changes).toEqual([
+      { itemCode: 'PLT-01', authorityCode: '70000999', current: '70000001' },
+    ])
+    expect(res.rejected).toEqual([])
     expect(res.updates).toEqual([])
   })
 

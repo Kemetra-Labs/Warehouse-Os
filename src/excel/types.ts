@@ -38,6 +38,8 @@ export interface RejectedGtin {
 
 export interface ImportResult {
   readonly items: readonly ImportedItem[]
+  /** By item code: fields whose cell was empty, though the item got a usual value for them. */
+  readonly blanks: Readonly<Record<string, readonly ('unit' | 'active')[]>>
   readonly movements: readonly ImportedMovement[]
   readonly warnings: readonly string[]
   /** Items that received a GTIN (47 on the current workbook). */

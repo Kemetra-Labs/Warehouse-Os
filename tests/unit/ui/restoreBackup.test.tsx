@@ -1,18 +1,21 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
+import ExcelJS from 'exceljs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_SETTINGS } from '../../../src/data/convert'
 import type { PlannedOp } from '../../../src/data/importWriter'
 import type { RestoreStore, SettingsPatch } from '../../../src/data/restoreWriter'
 import { project, type StoredEntry } from '../../../src/domain/entry'
 import { draftSchema, entrySchema } from '../../../src/domain/types'
-import { backupFile, type BackupData } from '../../../src/excel/backup'
+import { backupFile, DATA_SHEET, type BackupData } from '../../../src/excel/backup'
 import { RestoreBackup } from '../../../src/ui/screens/RestoreBackup'
 import { buttonByText, click, flush } from '../../helpers/dom'
 import { item, mov, ts } from '../../helpers/exportFixtures'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
+const live = vi.hoisted(() => ({ items: [] as unknown[], entries: [] as unknown[] }))
+vi.mock('../../../src/data/DataProvider', () => ({ useData: () => ({ stored: live }) }))
 vi.mock('../../../src/app/AuthProvider', () => ({
   useAuth: () => ({ state: { status: 'signedIn', user: { uid: 'owner-uid' } } }),
 }))
@@ -97,6 +100,8 @@ async function pick(bytes: Uint8Array | ArrayBuffer): Promise<void> {
 beforeEach(() => {
   committed = []
   merged = []
+  live.items = []
+  live.entries = []
   host = document.createElement('div')
   document.body.append(host)
   root = createRoot(host)
@@ -170,6 +175,35 @@ describe('RestoreBackup', () => {
     expect(errors?.textContent).toContain('cancel-zz')
     expect(host.querySelector('[data-testid="restore-summary"]')).toBeNull()
     expect(committed).toEqual([])
+  })
+
+  it('says that the file is whole, and what each item and balance becomes', async () => {
+    live.items = [item('SCR-01', { page: 1, nameAr: 'اسم جديد' })]
+    live.entries = [entryOf('r7', {})]
+    await mount(makeStore({ items: ['SCR-01'], entries: ['r7'], settings: true }))
+    await pick((await backupFile(DATA, '2026-10-12')).bytes)
+    expect(host.querySelector('[data-testid="restore-sound"]')).not.toBeNull()
+    const text = host.querySelector('[data-testid="restore-changes"]')?.textContent
+    expect(text).toContain('أرصدة هتتغيّر (1)')
+    expect(text).toContain('اسم جديد (SCR-01): من 5 إلى 10')
+    expect(text).toContain('الأصناف اللي هتتضاف (1)')
+    expect(text).toContain('المستندات اللي هتتضاف (1)')
+    expect(text).toContain('الاسم بالعربي: في البرنامج اسم جديد، وفي النسخة صنف SCR-01')
+    expect(text).toContain('مستندات في البرنامج ومش في النسخة: 1')
+  })
+
+  it('restores a file that lost rows only after that was read and accepted', async () => {
+    const book = new ExcelJS.Workbook()
+    await book.xlsx.load((await backupFile(DATA, '2026-10-12')).bytes.buffer as ArrayBuffer)
+    const sheet = book.getWorksheet(DATA_SHEET)!
+    sheet.spliceRows(3, 1)
+    await mount(makeStore())
+    await pick((await book.xlsx.writeBuffer()) as ArrayBuffer)
+    const doubts = host.querySelector('[data-testid="restore-doubts"]')
+    expect(doubts?.textContent).toContain('الأصناف: المفروض 2، والموجود في الملف 1')
+    expect(buttonByText(host, 'استعد دلوقتي')?.disabled).toBe(true)
+    click(host.querySelector<HTMLInputElement>('input[type="checkbox"]')!)
+    expect(buttonByText(host, 'استعد دلوقتي')?.disabled).toBe(false)
   })
 
   it('says so when the file is not a backup', async () => {

@@ -1,4 +1,4 @@
-import { useSyncExternalStore, type ReactNode } from 'react'
+import { useSyncExternalStore } from 'react'
 import { Link } from 'react-router'
 import { toMillis } from '../../data/convert'
 import { useData } from '../../data/DataProvider'
@@ -11,25 +11,17 @@ import {
   takenKey,
   valueOf,
   type EditField,
-  type FieldValue,
   type HeldChange,
   type HeldEdit,
   type HeldNew,
 } from '../../domain/itemEdits'
 import { suggestItemCode, suggestPage } from '../../domain/items'
-import { formatMoney } from '../../domain/money'
 import type { Item } from '../../domain/types'
 import { Bdi } from '../components/Bdi'
 import { Button } from '../components/Button'
+import { FieldText } from './FieldText'
 import styles from './ItemClashes.module.css'
 import panel from './OpenDrafts.module.css'
-
-function shownValue(field: EditField, value: FieldValue): ReactNode {
-  if (field === 'active') return value ? 'شغال' : 'موقوف'
-  if (value === null || value === '') return 'فاضي'
-  if (field === 'priceMinor') return <Bdi>{formatMoney(Number(value))}</Bdi>
-  return <Bdi>{String(value)}</Bdi>
-}
 
 /** One item whose fields were changed on both devices. The server's value is in use meanwhile. */
 function Changed({ held, item }: { readonly held: HeldChange; readonly item: Item }) {
@@ -45,8 +37,15 @@ function Changed({ held, item }: { readonly held: HeldChange; readonly item: Ite
   return open.map((f) => (
     <div key={f} className={styles.field} role="group" aria-label={FIELD_LABELS[f]}>
       <p className={styles.text}>
-        {FIELD_LABELS[f]}: إنت كتبت <b>{shownValue(f, held.fields[f]?.to ?? null)}</b>، والجهاز
-        التاني كتب <b>{shownValue(f, valueOf(item, f))}</b>.
+        {FIELD_LABELS[f]}: إنت كتبت{' '}
+        <b>
+          <FieldText field={f} value={held.fields[f]?.to ?? null} />
+        </b>
+        ، والجهاز التاني كتب{' '}
+        <b>
+          <FieldText field={f} value={valueOf(item, f)} />
+        </b>
+        .
       </p>
       <div className={styles.choices}>
         <Button onClick={() => pick(f, 'mine')}>خلّي اللي كتبته</Button>

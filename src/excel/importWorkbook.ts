@@ -67,7 +67,7 @@ export function importWorkbook(buffer: ArrayBuffer): ImportResult {
   checkMovementHeaders(movementsSheet)
 
   const date1904 = wb.Workbook?.WBProps?.date1904 === true
-  const { items, rejectedGtins, openingBalances } = readItems(itemsSheet)
+  const { items, rejectedGtins, openingBalances, blanks } = readItems(itemsSheet)
   const { movements, warnings, remappedRows, skippedZeroRows } = readMovements(
     movementsSheet,
     items,
@@ -80,6 +80,7 @@ export function importWorkbook(buffer: ArrayBuffer): ImportResult {
   }
   return {
     items,
+    blanks,
     movements,
     warnings: allWarnings,
     gtinCount,
