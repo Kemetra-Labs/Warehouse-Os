@@ -1005,6 +1005,30 @@ describe('Issue: reading items with the camera', () => {
     expect(cards()).toHaveLength(1)
   })
 
+  it('adds nothing behind a sheet that lost the focus', async () => {
+    await mount(shortDraft())
+    await openCamera()
+    click(buttonByText(host, 'هات بديل'))
+    act(() => (document.activeElement as HTMLElement).blur())
+    await show(ean('6221234567894'))
+    expect(cards()).toHaveLength(1)
+  })
+
+  it('settles a quantity left empty when its item is read again', async () => {
+    await mount(shortDraft())
+    await openCamera()
+    type(qtyOf('نخاعي للفخذ'), '')
+    expect(reviewButton()?.disabled).toBe(true)
+    await show({ rawValue: 'NAL-01', format: 'code_128' })
+    expect(qtyOf('نخاعي للفخذ')?.value).toBe('7')
+    expect(reviewButton()?.disabled).toBe(false)
+  })
+
+  it('opens only in the bar, not while the details are being filled', async () => {
+    await mount()
+    expect(buttonByText(host, 'بالكاميرا')).toBeNull()
+  })
+
   it('leaves the search when there is no camera', async () => {
     camera = fakeScanSource({ camera: false })
     await mount(ready())

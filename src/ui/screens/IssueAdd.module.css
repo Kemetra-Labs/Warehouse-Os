@@ -21,8 +21,9 @@
   font-size: var(--text-sm);
 }
 
-/* The camera as a strip in the bar, as in the stock count; the list stays in view under it. */
+/* The camera as a strip in the bar, as in the stock count; the list stays in view under it. Not the laptop's full width: a wide strip would cut the picture to a few rows. */
 .camera {
+  max-inline-size: 480px;
   block-size: 120px;
 }
 

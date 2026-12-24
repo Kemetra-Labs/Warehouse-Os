@@ -60,6 +60,15 @@ export function useIssueRequest(input: IssueRequestInput): IssueRequestFlow {
   const [typed, setTyped] = useState<{ readonly code: string } | null>(null)
   const [badQty, setBadQty] = useState<ReadonlySet<string>>(new Set())
 
+  const setQtyValid = (itemCode: string, valid: boolean): void =>
+    setBadQty((current) => {
+      if (current.has(itemCode) === !valid) return current
+      const next = new Set(current)
+      if (valid) next.delete(itemCode)
+      else next.add(itemCode)
+      return next
+    })
+
   const add = (item: Item): boolean => {
     // A stopped item is refused here, with the same words as everywhere else.
     const problem = pickProblem(item)
@@ -70,6 +79,8 @@ export function useIssueRequest(input: IssueRequestInput): IssueRequestFlow {
     setNotice(null)
     onChange(addRequested(draft, item, 1, stock))
     setLastAdded(item.code)
+    // The new count takes the place of what was left half typed in its field.
+    setQtyValid(item.code, true)
     return true
   }
   const pick = (item: Item): void => {
@@ -114,15 +125,7 @@ export function useIssueRequest(input: IssueRequestInput): IssueRequestFlow {
     // Typing the next search ends what was said about the last one; an emptied field says nothing.
     onSearchText: (text) => (text === '' ? undefined : setNotice(null)),
     pick,
-    setQtyValid(itemCode, valid) {
-      setBadQty((current) => {
-        if (current.has(itemCode) === !valid) return current
-        const next = new Set(current)
-        if (valid) next.delete(itemCode)
-        else next.add(itemCode)
-        return next
-      })
-    },
+    setQtyValid,
     closeChoices: () => setChoices(null),
   }
 }

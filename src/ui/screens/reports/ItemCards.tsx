@@ -4,6 +4,7 @@ import { useData } from '../../../data/DataProvider'
 import { code128Path } from '../../../domain/code128'
 import { EAN13_MODULES, ean13Path } from '../../../domain/ean13'
 import { categoriesOf } from '../../../domain/items'
+import { findByGtin } from '../../../domain/search'
 import type { Item } from '../../../domain/types'
 import { HOSPITAL_NAME, STORE_NAME } from '../../../app/nav'
 import { Bdi } from '../../components/Bdi'
@@ -15,18 +16,31 @@ const BAR_HEIGHT = 30
 /** The empty modules each side that a scanner needs: seven for EAN-13, ten for Code 128. */
 const QUIET = { ean13: 7, code128: 10 } as const
 
-/** The item's own barcode, or its code as bars when it has none: every card can be scanned. */
-function barsOf(item: Item): { text: string; path: string; modules: number; quiet: number } | null {
+/**
+ * The item's own barcode, or its code as bars when it has none or another item shares it: a card
+ * names one item.
+ */
+function barsOf(
+  item: Item,
+  items: readonly Item[],
+): { text: string; path: string; modules: number; quiet: number } | null {
   for (const text of item.gtins) {
     const path = ean13Path(text, BAR_HEIGHT)
-    if (path !== null) return { text, path, modules: EAN13_MODULES, quiet: QUIET.ean13 }
+    if (path !== null && findByGtin(items, text).length === 1)
+      return { text, path, modules: EAN13_MODULES, quiet: QUIET.ean13 }
   }
   const own = code128Path(item.code, BAR_HEIGHT)
   return own === null ? null : { text: item.code, ...own, quiet: QUIET.code128 }
 }
 
-function Barcode({ item }: { readonly item: Item }) {
-  const bars = barsOf(item)
+interface CardProps {
+  readonly item: Item
+  /** The whole store, to tell a barcode that two items share. */
+  readonly items: readonly Item[]
+}
+
+function Barcode({ item, items }: CardProps) {
+  const bars = barsOf(item, items)
   if (bars === null) return null
   return (
     <figure className={styles.barcode}>
@@ -44,7 +58,7 @@ function Barcode({ item }: { readonly item: Item }) {
   )
 }
 
-function IdCard({ item }: { readonly item: Item }) {
+function IdCard({ item, items }: CardProps) {
   const facts: readonly (readonly [string, string])[] = [
     ['الكود', item.code],
     ['الفئة', item.category],
@@ -79,7 +93,7 @@ function IdCard({ item }: { readonly item: Item }) {
             </div>
           ))}
       </dl>
-      <Barcode item={item} />
+      <Barcode item={item} items={items} />
     </li>
   )
 }
@@ -143,7 +157,7 @@ export default function ItemCards() {
     >
       <ul className={styles.idCards} aria-label="الكروت">
         {shown.map((i) => (
-          <IdCard key={i.code} item={i} />
+          <IdCard key={i.code} item={i} items={items} />
         ))}
       </ul>
     </ReportShell>

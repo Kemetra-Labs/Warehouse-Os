@@ -4,9 +4,14 @@ export interface ScanCode {
   readonly format: string
 }
 
+/** A code as the detector found it, with its place in the frame in the video's own pixels. */
+export interface DetectedCode extends ScanCode {
+  readonly boundingBox?: Pick<DOMRectReadOnly, 'x' | 'y' | 'width' | 'height'>
+}
+
 /** Reads codes from one video frame. The native BarcodeDetector and the ponyfill both fit. */
 export interface CodeDetector {
-  detect(video: HTMLVideoElement): Promise<readonly ScanCode[]>
+  detect(video: HTMLVideoElement): Promise<readonly DetectedCode[]>
 }
 
 /** A running camera. `stop` releases the tracks; `setPaused` freezes the frame and the reading. */

@@ -425,6 +425,7 @@ export function Issue(props: IssueProps) {
       balanceOf={(code) => balanceOf(stock, code)}
       inputRef={search}
       requestedOf={(code) => rows.find((r) => r.itemCode === code)?.requestedQty ?? 0}
+      docked={!detailsOpen}
       scanSource={props.scanSource}
     />
   )

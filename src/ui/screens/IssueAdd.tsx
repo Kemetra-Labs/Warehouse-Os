@@ -17,6 +17,8 @@ export interface IssueAddProps {
   readonly balanceOf?: (itemCode: string) => number
   /** Pieces of the item asked for on this batch; 0 when it is not on it. */
   readonly requestedOf: (itemCode: string) => number
+  /** In the task bar, which stays in view: only there does the camera open. */
+  readonly docked: boolean
   /** The camera. Tests pass a fake. */
   readonly scanSource?: ScanSource
 }
@@ -32,9 +34,10 @@ export function IssueAdd(props: IssueAddProps) {
   const [camera, setCamera] = useState<'off' | 'on' | 'none'>('off')
 
   const onCode = (code: ScanCode): ScanFeedback => {
-    const at = document.activeElement
     // The camera still runs behind an open sheet (a substitute, a kit): nothing joins unseen.
-    if (at?.closest('[role="dialog"]')) return 'blocked'
+    // Not by the focus: a button that goes away inside the sheet drops it.
+    if (document.querySelector('[data-state="open"] > [role="dialog"]')) return 'blocked'
+    const at = document.activeElement
     // A read now would change the number, or move the list, under the keys.
     const typing = at instanceof HTMLInputElement && at.closest('[data-code]') !== null
     return flow.onScan(code, typing ? FINISH_TYPING : null)
@@ -53,7 +56,7 @@ export function IssueAdd(props: IssueAddProps) {
         balanceOf={balanceOf}
         inputRef={inputRef}
         action={
-          camera === 'none' ? null : (
+          camera === 'none' || !props.docked ? null : (
             <Button onClick={() => setCamera(camera === 'on' ? 'off' : 'on')}>
               {camera === 'on' ? 'اقفل الكاميرا' : 'اقرا بالكاميرا'}
             </Button>
@@ -80,7 +83,8 @@ export function IssueAdd(props: IssueAddProps) {
         <p className={styles.notice} role="status" data-testid="notice">
           {flow.notice}
         </p>
-      ) : camera === 'on' && last && lastQty > 0 ? (
+      ) : null}
+      {camera === 'on' && last && lastQty > 0 ? (
         <p className={styles.last} role="status" data-testid="last-read">
           {itemLabel(last)} · المطلوب <b>{lastQty}</b>
         </p>
