@@ -227,6 +227,7 @@ test.describe('no horizontal overflow at 412 px', () => {
     await expectNoOverflow(page, 'below zero, counting')
     await visit(page, '/items/new', 'new item')
     await visit(page, '/items/categories', 'categories')
+    await visit(page, '/items/locations', 'locations')
     await visit(page, '/documents', 'documents')
     await visit(page, '/movements', 'movements')
     await visit(page, '/more', 'more')

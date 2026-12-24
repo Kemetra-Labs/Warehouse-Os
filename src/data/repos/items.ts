@@ -52,15 +52,25 @@ export function updateItem(
   )
 }
 
-/** Puts items in a category, nothing else about them. All of them or, if refused, none. */
-export function setCategory(codes: readonly string[], category: string): Promise<void> {
+/** Writes one field of many items, nothing else about them. All of them or, if refused, none. */
+function setOnItems(
+  codes: readonly string[],
+  field: Partial<Pick<Item, 'category' | 'location'>>,
+): Promise<void> {
   const { db } = getFirebase()
   const batch = writeBatch(db)
   for (const code of codes) {
-    batch.update(doc(db, 'items', code), { category, updatedAt: serverTimestamp() })
+    batch.update(doc(db, 'items', code), { ...field, updatedAt: serverTimestamp() })
   }
   return watchWrite(batch.commit())
 }
+
+export const setCategory = (codes: readonly string[], category: string): Promise<void> =>
+  setOnItems(codes, { category })
+
+/** An empty place takes the items off the one they had. */
+export const setLocation = (codes: readonly string[], location: string): Promise<void> =>
+  setOnItems(codes, { location })
 
 /** Firestore allows 500 writes per batch; the import writer stays under it the same way. */
 const AUTHORITY_BATCH_SIZE = 450

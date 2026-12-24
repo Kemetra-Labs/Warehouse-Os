@@ -253,6 +253,14 @@ all its items are of one company. No number is stored: the person picks the cont
   between names, which also makes, renames and merges categories. A category under an open stock
   count this device knows of is left alone, since the count finds its items by that name.
 
+## Places
+
+- **Where an item is kept** is free text on the item (`items.location`: "رف 3"), absent until it is
+  set. `/items/locations` sets it on many items at once. It shows while issuing and on the item card,
+  and orders the count and its paper sheet, items with no place last (`compareByLocation`).
+- Deploy the rules before the first one: older rules refuse the field. An item without a place is
+  written without the field, so older rules still take it.
+
 ## Stock count
 
 `src/domain/count.ts`. A count of the store or of one category is a draft (`kind: 'count'`) until it

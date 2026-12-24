@@ -54,6 +54,8 @@ export const itemSchema = z.object({
    */
   priceSetAt: timestamp.nullish(),
   reorderManual: z.number().int().nullable().default(null),
+  /** The shelf or cupboard it is kept in. Absent until one is set; empty once taken off. */
+  location: z.string().optional(),
   active: z.boolean().default(true),
   updatedAt: timestamp,
 })

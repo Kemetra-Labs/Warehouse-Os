@@ -10,6 +10,7 @@ import {
   draftFromItem,
   emptyDraft,
   itemEditPatch,
+  locationsOf,
   suggestItemCode,
   suggestPage,
   validateItemDraft,
@@ -27,6 +28,7 @@ import styles from './ItemEdit.module.css'
 import { usePageBar } from '../components/PageBar'
 
 const CATEGORIES_ID = 'item-categories'
+const LOCATIONS_ID = 'item-locations'
 const SAVE_FAILED = 'السيرفر رفض الحفظ. راجع البيانات وجرّب تاني.'
 
 const text = (value: string): Parsed<string> => ({ ok: true, value })
@@ -247,6 +249,21 @@ function ItemForm({ original, items }: FormProps) {
           onCommit={(reorderManual) => patch({ reorderManual })}
         />
       </div>
+
+      <ParsedField<string>
+        label="المكان: رقم الرف أو الدولاب (اختياري)"
+        value={draft.location}
+        format={same}
+        parse={text}
+        list={LOCATIONS_ID}
+        hint={<Problem message={error('location')} />}
+        onCommit={(location) => patch({ location })}
+      />
+      <datalist id={LOCATIONS_ID}>
+        {locationsOf(items).map((l) => (
+          <option key={l} value={l} />
+        ))}
+      </datalist>
 
       <ParsedField<string>
         label="كود الهيئة (اختياري)"
