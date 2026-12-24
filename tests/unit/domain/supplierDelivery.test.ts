@@ -118,6 +118,18 @@ describe('how long a company takes', () => {
     expect(waiting).toEqual([])
   })
 
+  it('gives a replacement of the closing day to the order it was asked in', () => {
+    const old = putAway(order({ orderedOn: '2026-11-01' }), '2026-12-01', true)
+    const next = order({ orderedOn: '2026-12-01' })
+    const movements = [came('r1', '2026-12-01', 10, { supplier: 'الأمل' })]
+    const both = deliveriesOf(input({ orders: [next], past: [old], movements }))
+    expect(both.arrived.map((a) => [a.company, a.days])).toEqual([['الأمل', 0]])
+    expect(both.gaveUp).toMatchObject([{ company: 'النيل', left: 10 }])
+    // What came that day before the new order was written is the old one's.
+    const known = { ...next, known: ['r1'] }
+    expect(days({ orders: [known], past: [old], movements })).toEqual([['الأمل', 30]])
+  })
+
   it('looks at the orders of the period, and at one kept twice once', () => {
     const movements = [came('r1', '2026-11-15')]
     expect(days({ orders: [order()], movements, from: '2026-11-11' })).toEqual([])

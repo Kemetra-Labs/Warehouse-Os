@@ -249,6 +249,15 @@ describe('the order list that remembers', () => {
     expect(document.querySelector('ul[aria-label="سعر صنف SCR-02 عند كل شركة"]')).toBeNull()
   })
 
+  it('does not name the item’s own company as the cheaper one', async () => {
+    const bought = (id: string, supplier: string, priceMinor: number) =>
+      mov({ supplier, priceMinor, source: { kind: 'receipt', id } })
+    mocks.movements = [bought('r1', 'النيل', 10_000), bought('r2', 'الأمل', 13_000)]
+    await mount()
+    answer([])
+    expect(host.textContent).not.toContain('أرخص عند')
+  })
+
   it('shows one company at a time', async () => {
     await mount('?company=النيل')
     answer([order('SCR-02')])

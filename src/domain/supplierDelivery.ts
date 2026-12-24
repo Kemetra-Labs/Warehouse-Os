@@ -42,14 +42,29 @@ export interface Deliveries {
   readonly gaveUp: readonly NotCome[]
 }
 
+type AnyOrder = Order | PastOrder
+
+/**
+ * Each order with what came for it. A receipt is of one order of its item: on the day one is put
+ * away and the next asked for, both could take it, and it is the next one's.
+ */
+function ownArrivals(orders: readonly AnyOrder[], movements: readonly MovementRow[]) {
+  const taken = new Set<string>()
+  return [...withArrivals(orders, movements)]
+    .sort((a, b) => b.order.orderedOn.localeCompare(a.order.orderedOn))
+    .map(({ order, arrivals }) => {
+      const until = 'closedOn' in order ? order.closedOn : '9999'
+      const own = arrivals.filter((m) => m.businessDate <= until && !taken.has(m.id))
+      for (const m of own) taken.add(m.id)
+      return { order, arrivals: own }
+    })
+}
+
 /** The arrivals that filled an order, the earliest first, and what they left of it. */
-function filledBy(order: Order | PastOrder, arrivals: readonly MovementRow[]) {
-  const until = 'closedOn' in order ? order.closedOn : '9999'
+function filledBy(order: AnyOrder, arrivals: readonly MovementRow[]) {
   let left = order.qty
   const used: MovementRow[] = []
-  const inOrder = arrivals
-    .filter((m) => m.businessDate <= until)
-    .sort((a, b) => a.businessDate.localeCompare(b.businessDate))
+  const inOrder = [...arrivals].sort((a, b) => a.businessDate.localeCompare(b.businessDate))
   for (const m of inOrder) {
     if (left <= 0) break
     used.push(m)
@@ -63,16 +78,17 @@ export function deliveriesOf(input: DeliveryInput): Deliveries {
   const { items, orders, past, movements, from } = input
   const companyOf = new Map(items.map((i) => [i.code, i.supplier.trim()]))
   const kept = new Set(orders.map(pastOrderId))
-  const all: readonly (Order | PastOrder)[] = [
+  const all: readonly AnyOrder[] = [
     ...orders,
     // The same order both open and put away is an open one: it was asked for again that day.
     ...past.filter((o) => !kept.has(o.id)),
-  ].filter((o) => o.orderedOn >= from)
+  ]
   const arrived: Arrived[] = []
   const waiting: NotCome[] = []
   const gaveUp: NotCome[] = []
-  for (const { order, arrivals } of withArrivals(all, movements)) {
+  for (const { order, arrivals } of ownArrivals(all, movements)) {
     const { itemCode, orderedOn } = order
+    if (orderedOn < from) continue
     const { used, left } = filledBy(order, arrivals)
     if (left > 0) {
       const row = { company: companyOf.get(itemCode) ?? '', itemCode, orderedOn, left }

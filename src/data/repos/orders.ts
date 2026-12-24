@@ -1,4 +1,4 @@
-import { collection, deleteDoc, doc, writeBatch } from 'firebase/firestore'
+import { collection, deleteDoc, doc, setDoc, writeBatch } from 'firebase/firestore'
 import { orderSchema, pastOrderSchema, type Order, type PastOrder } from '../../domain/orders'
 import { getFirebase } from '../firebase'
 import type { Listener, Unsubscribe } from '../listener'
@@ -41,39 +41,37 @@ export function subscribePastOrders(listener: Listener<PastOrder>): Unsubscribe 
   )
 }
 
-/** Firestore takes 500 writes in one batch, and an order may put another away. */
-const PER_BATCH = 225
+/** Firestore takes 500 writes in one batch. */
+const PER_BATCH = 450
 
 /**
- * Each takes the place of the item's order before it. Those of `past` that they replace are put
- * away in the same batch, so an order is never lost between the two. Offline they wait on the device.
+ * Each takes the place of the item's order before it. `past`, the ones they replace, is
+ * written first and apart: rules that do not take it yet must not refuse the orders with it.
+ * Offline they wait on the device.
  */
 export function saveOrders(
   orders: readonly Order[],
   past: readonly PastOrder[] = [],
 ): Promise<void> {
-  const replaced = new Map(past.map((p) => [p.itemCode, p]))
   const { db } = getFirebase()
   const commits: Promise<void>[] = []
-  for (let i = 0; i < orders.length; i += PER_BATCH) {
-    const batch = writeBatch(db)
-    for (const o of orders.slice(i, i + PER_BATCH)) {
-      batch.set(doc(db, 'orders', o.itemCode), o)
-      const before = replaced.get(o.itemCode)
-      if (before) batch.set(doc(db, 'pastOrders', before.id), before)
+  const write = <T extends object>(name: string, rows: readonly T[], id: (row: T) => string) => {
+    for (let i = 0; i < rows.length; i += PER_BATCH) {
+      const batch = writeBatch(db)
+      for (const row of rows.slice(i, i + PER_BATCH)) batch.set(doc(db, name, id(row)), row)
+      commits.push(watchWrite(batch.commit()))
     }
-    commits.push(watchWrite(batch.commit()))
   }
+  write('pastOrders', past, (p) => p.id)
+  write('orders', orders, (o) => o.itemCode)
   return Promise.all(commits).then(() => undefined)
 }
 
 /** Takes an order off the list; with `past` it is put away, not forgotten. */
 export function deleteOrder(itemCode: string, past?: PastOrder): Promise<void> {
   const { db } = getFirebase()
-  const order = doc(db, 'orders', itemCode)
-  if (!past) return watchDelete(deleteDoc(order))
-  const batch = writeBatch(db)
-  batch.set(doc(db, 'pastOrders', past.id), past)
-  batch.delete(order)
-  return watchDelete(batch.commit())
+  // First and apart, as in `saveOrders`.
+  const kept = past ? watchWrite(setDoc(doc(db, 'pastOrders', past.id), past)) : Promise.resolve()
+  const gone = watchDelete(deleteDoc(doc(db, 'orders', itemCode)))
+  return Promise.all([kept, gone]).then(() => undefined)
 }

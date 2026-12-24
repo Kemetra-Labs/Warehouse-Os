@@ -239,10 +239,12 @@ many pieces, the day, and the receipts that were there already (`known`). It is 
 - The last device to write an order wins, so one edited offline can replace a newer one.
 - An item has one order. Asking for more while some is on the way adds to it and keeps its day. Writing
   it again keeps what arrived inside it, so a later cancel still works (`orderFor`).
-- **An order that is over is put away** in `pastOrders/{item}_{day}`, in the batch that replaces or
-  deletes it: when the item is asked for again after it came whole, or when the person says the
+- **An order that is over is put away** in `pastOrders/{item}_{day}` just before it is replaced or
+  deleted: when the item is asked for again after it came whole, or when the person says the
   company will not bring the rest (`gaveUp`). One written by mistake is only deleted. What came for it
-  is still derived from the receipts, up to the day it was put away. The id is the same on both devices.
+  is still derived from the receipts, up to the day it was put away. The id is the same on both devices, so
+  of two orders of an item on one day only the last is timed. A receipt is of one order: the later one's
+  when both could take it.
   Under rules older than it, orders are recorded and nothing is put away. An app older than it refuses
   a backup that holds any.
 - An item that what is on the way covers leaves the reorder list. When less came and no more will, the

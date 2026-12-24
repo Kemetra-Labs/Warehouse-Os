@@ -18,6 +18,7 @@ import {
 } from '../../../domain/orders'
 import { companyPrices, type CompanyPrice } from '../../../domain/prices'
 import { reorderList, type ReorderRow } from '../../../domain/reports'
+import { supplierKey } from '../../../domain/supplierStatement'
 import type { Item } from '../../../domain/types'
 import { Bdi } from '../../components/Bdi'
 import { Button } from '../../components/Button'
@@ -99,10 +100,11 @@ function OnTheWayList(props: {
  */
 function Cheaper(props: {
   readonly prices: readonly CompanyPrice[] | undefined
-  readonly now: number
+  readonly item: Item
 }) {
-  const [best, other] = props.prices ?? []
-  if (!best || !other || best.priceMinor >= props.now) return null
+  const { prices = [], item } = props
+  const best = prices.find((p) => p.key !== supplierKey(item.supplier))
+  if (!best || prices.length < 2 || best.priceMinor >= item.priceMinor) return null
   return (
     <small className={styles.hint}>
       أرخص عند {best.name}: <Bdi>{formatMoney(best.priceMinor)}</Bdi> ج يوم {formatDay(best.day)}
@@ -282,7 +284,7 @@ export default function Reorder() {
                       {r.reorder} · في الشهر {r.monthly}
                       {r.onTheWay > 0 ? ` · في الطريق ${r.onTheWay}` : ''}
                     </small>
-                    <Cheaper prices={prices.get(r.item.code)} now={r.item.priceMinor} />
+                    <Cheaper prices={prices.get(r.item.code)} item={r.item} />
                   </span>
                   <span className={styles.ask}>
                     <small>اطلب</small>
@@ -334,7 +336,7 @@ export default function Reorder() {
                   </td>
                   <td className={styles.nameCol}>
                     <Link to={`/items/${r.item.code}`}>{r.item.nameAr}</Link>
-                    <Cheaper prices={prices.get(r.item.code)} now={r.item.priceMinor} />
+                    <Cheaper prices={prices.get(r.item.code)} item={r.item} />
                   </td>
                   <td>
                     <SizeText size={r.item.size} />
