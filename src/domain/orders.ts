@@ -24,6 +24,30 @@ export const orderSchema = z.object({
 })
 export type Order = z.infer<typeof orderSchema>
 
+/**
+ * An order that is over, kept when the item is asked for again or when the company will not bring
+ * the rest: how long a company takes is read from it and from the receipts. It moves no stock.
+ */
+export const pastOrderSchema = orderSchema.extend({
+  id: z.string().min(1),
+  /** The day it was put away: a receipt dated later is not of it. */
+  closedOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  /** The company did not bring all of it, and will not. */
+  gaveUp: z.boolean(),
+})
+export type PastOrder = z.infer<typeof pastOrderSchema>
+
+/** One per item and day of asking, so two devices that put it away write the same one. */
+export const pastOrderId = (order: Pick<Order, 'itemCode' | 'orderedOn'>): string =>
+  `${order.itemCode}_${order.orderedOn}`
+
+export const putAway = (order: Order, today: string, gaveUp: boolean): PastOrder => ({
+  ...order,
+  id: pastOrderId(order),
+  closedOn: today,
+  gaveUp,
+})
+
 /** What the person says: this many are still to come, asked for on this day. */
 export interface StillToCome {
   readonly itemCode: string
@@ -99,18 +123,29 @@ function sortReceipts(
 const pieces = (movements: readonly MovementRow[]): number =>
   movements.reduce((n, m) => n + m.qty, 0)
 
+/** Each order with the movements of the standing receipts that count for it. */
+export function withArrivals<T extends Order>(
+  orders: readonly T[],
+  movements: readonly MovementRow[],
+): readonly { readonly order: T; readonly arrivals: readonly MovementRow[] }[] {
+  if (orders.length === 0) return []
+  const byItem = new Map<string, MovementRow[]>(orders.map((o) => [o.itemCode, []]))
+  for (const m of movements) byItem.get(m.itemCode)?.push(m)
+  const cancelled = cancelledReceipts(movements)
+  return orders.map((order) => ({
+    order,
+    arrivals: sortReceipts(order, byItem.get(order.itemCode) ?? [], cancelled).arrivals,
+  }))
+}
+
 /** The orders that have not arrived whole, the oldest first. */
 export function onTheWay(
   orders: readonly Order[],
   movements: readonly MovementRow[],
 ): readonly OnTheWay[] {
-  if (orders.length === 0) return []
-  const byItem = new Map<string, MovementRow[]>(orders.map((o) => [o.itemCode, []]))
-  for (const m of movements) byItem.get(m.itemCode)?.push(m)
-  const cancelled = cancelledReceipts(movements)
-  return orders
-    .map((o) => {
-      const arrived = pieces(sortReceipts(o, byItem.get(o.itemCode) ?? [], cancelled).arrivals)
+  return withArrivals(orders, movements)
+    .map(({ order: o, arrivals }) => {
+      const arrived = pieces(arrivals)
       return {
         itemCode: o.itemCode,
         ordered: o.qty,
@@ -149,6 +184,19 @@ export function orderFor(
   // Counted as the new order will count them, so what was typed is what it shows.
   const { arrivals } = sortReceipts({ itemCode, orderedOn, known }, ofItem, cancelled)
   return { itemCode, qty: Math.min(MAX_ORDER_QTY, left + pieces(arrivals)), orderedOn, known }
+}
+
+/** The orders that came whole and that `next` is about to take the place of. */
+export function replacedOrders(
+  next: readonly Pick<Order, 'itemCode'>[],
+  orders: readonly Order[],
+  movements: readonly MovementRow[],
+  today: string,
+): readonly PastOrder[] {
+  const codes = new Set(next.map((o) => o.itemCode))
+  const before = orders.filter((o) => codes.has(o.itemCode))
+  const open = new Set(onTheWay(before, movements).map((o) => o.itemCode))
+  return before.filter((o) => !open.has(o.itemCode)).map((o) => putAway(o, today, false))
 }
 
 /** An order with nothing promised about its day is late after this long. */

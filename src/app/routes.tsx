@@ -40,6 +40,7 @@ const Expiry = lazy(() => import('../ui/screens/reports/Expiry'))
 const Replacement = lazy(() => import('../ui/screens/reports/Replacement'))
 const RepAccount = lazy(() => import('../ui/screens/reports/RepAccount'))
 const SupplierAccount = lazy(() => import('../ui/screens/reports/SupplierAccount'))
+const CompanyDelivery = lazy(() => import('../ui/screens/reports/CompanyDelivery'))
 const Missing = lazy(() => import('../ui/screens/reports/Missing'))
 const Shortages = lazy(() => import('../ui/screens/reports/Shortages'))
 const Stagnant = lazy(() => import('../ui/screens/reports/Stagnant'))
@@ -77,6 +78,7 @@ const LAZY_SCREENS = [
   { path: 'reports/replacement', Screen: Replacement },
   { path: 'reports/reps', Screen: RepAccount },
   { path: 'reports/companies', Screen: SupplierAccount },
+  { path: 'reports/delivery', Screen: CompanyDelivery },
   { path: 'reports/missing', Screen: Missing },
   { path: 'reports/shortages', Screen: Shortages },
   { path: 'reports/stagnant', Screen: Stagnant },

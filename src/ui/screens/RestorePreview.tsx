@@ -165,6 +165,11 @@ export function RestorePreview({ read, summary }: RestorePreviewProps) {
             سجلات طلبات هتتضاف: <b>{summary.ordersToWrite}</b>
           </li>
         ) : null}
+        {summary.pastOrdersToWrite > 0 ? (
+          <li>
+            طلبات قديمة هتتضاف: <b>{summary.pastOrdersToWrite}</b>
+          </li>
+        ) : null}
         {summary.kitsToWrite > 0 ? (
           <li>
             أطقم هتتضاف: <b>{summary.kitsToWrite}</b>
@@ -187,6 +192,12 @@ export function RestorePreview({ read, summary }: RestorePreviewProps) {
         <p className={styles.warning} role="alert">
           في النسخة {summary.photosRefused} صورة مش هترجع دلوقتي، لأن قواعد السيرفر قديمة. انشر نسخة
           البرنامج الجديدة واعمل الاستعادة تاني، ومفيش حاجة هتتكرر.
+        </p>
+      ) : null}
+      {summary.pastOrdersRefused > 0 ? (
+        <p className={styles.warning} role="alert">
+          في النسخة {summary.pastOrdersRefused} طلب قديم مش هيرجع دلوقتي، لأن قواعد السيرفر قديمة.
+          انشر نسخة البرنامج الجديدة واعمل الاستعادة تاني، ومفيش حاجة هتتكرر.
         </p>
       ) : null}
       {summary.kitsRefused > 0 ? (

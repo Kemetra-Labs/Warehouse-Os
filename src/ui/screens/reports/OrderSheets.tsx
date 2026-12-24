@@ -4,12 +4,14 @@ import { isRealDay } from '../../../domain/dates'
 import { parseQtyInput } from '../../../domain/fieldInput'
 import { orderMessage } from '../../../domain/orderMessage'
 import { MAX_ORDER_QTY, type StillToCome } from '../../../domain/orders'
+import type { CompanyPrice } from '../../../domain/prices'
 import type { ReorderRow } from '../../../domain/reports'
 import type { Item } from '../../../domain/types'
 import { BottomSheet } from '../../components/BottomSheet'
 import { Button } from '../../components/Button'
 import { ItemName } from '../../components/ItemName'
 import { replaceOnType } from '../../components/replaceOnType'
+import { CompanyPrices } from '../CompanyPrices'
 import { SendRequest } from './SendRequest'
 import styles from './OrderSheets.module.css'
 
@@ -65,12 +67,16 @@ export interface Asked {
 interface OrderSheetProps {
   readonly rows: readonly ReorderRow[]
   readonly today: string
+  /** What each company last asked for each item, and the days it usually takes. */
+  readonly prices: ReadonlyMap<string, readonly CompanyPrice[]>
+  readonly usualDays: ReadonlyMap<string, number>
   readonly onSave: (asked: readonly Asked[], day: string) => void
   readonly onClose: () => void
 }
 
 /** What was really asked for, out of the list: all of it unless something is unticked. */
-export function OrderSheet({ rows, today, onSave, onClose }: OrderSheetProps) {
+export function OrderSheet(props: OrderSheetProps) {
+  const { rows, today, prices, usualDays, onSave, onClose } = props
   const [day, setDay] = useState(today)
   // As the list was when it opened: a receipt that arrives meanwhile does not shuffle the ticks.
   // What is already on the way is not kept here: the caller adds it as it is on saving.
@@ -146,6 +152,13 @@ export function OrderSheet({ rows, today, onSave, onClose }: OrderSheetProps) {
                   onChange={(next) => patch(row.item.code, { text: next })}
                 />
               ) : null}
+              <div className={styles.compare}>
+                <CompanyPrices
+                  prices={prices.get(row.item.code) ?? []}
+                  usualDays={usualDays}
+                  label={`سعر ${row.item.nameAr} عند كل شركة`}
+                />
+              </div>
             </li>
           ))}
         </ul>
@@ -185,7 +198,8 @@ interface EditOrderProps {
   readonly order: OpenOrder
   readonly today: string
   readonly onSave: (order: StillToCome) => void
-  readonly onDrop: (itemCode: string) => void
+  /** `gaveUp`: the company will not bring it; otherwise it was written down by mistake. */
+  readonly onDrop: (itemCode: string, gaveUp: boolean) => void
   readonly onClose: () => void
 }
 
@@ -214,12 +228,15 @@ export function EditOrder({ order, today, onSave, onDrop, onClose }: EditOrderPr
         {dropping ? (
           <>
             <p className={styles.note} role="status">
-              الطلب هيتشال، والصنف هيرجع لكشف الطلبات لو محتاج. متأكد؟
+              الطلب هيتشال ليه؟ في الحالتين الصنف هيرجع لكشف الطلبات لو محتاج.
             </p>
-            <Button variant="danger" onClick={() => onDrop(order.item.code)}>
-              أيوه، شيله
+            <Button variant="danger" onClick={() => onDrop(order.item.code, true)}>
+              الشركة مش هتجيبه
             </Button>
-            <Button onClick={() => setDropping(false)}>لأ</Button>
+            <Button variant="danger" onClick={() => onDrop(order.item.code, false)}>
+              كان متسجّل بالغلط
+            </Button>
+            <Button onClick={() => setDropping(false)}>لأ، سيبه</Button>
           </>
         ) : (
           <>

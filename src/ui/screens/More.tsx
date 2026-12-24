@@ -71,6 +71,12 @@ export const REPORT_LINKS: readonly MoreLink[] = [
     icon: 'M4 20V8l8-4 8 4v12M9 20v-6h6v6M3 20h18',
   },
   {
+    to: '/reports/delivery',
+    label: 'التزام الشركات',
+    hint: 'كل شركة بتوصّل في كام يوم، وبتنقّص قد إيه',
+    icon: 'M3 6h11v10H3zM14 10h4l3 3v3h-7M7 16a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM17 16a2 2 0 1 0 0 4 2 2 0 0 0 0-4z',
+  },
+  {
     to: '/reports/missing',
     label: 'متابعة الناقص',
     hint: 'الناقص من الفواتير لحد ما الشركة تكمّله أو تخصمه',
@@ -149,7 +155,10 @@ export const MORE_LINKS: readonly MoreLink[] = [
 ]
 
 const GROUPED = [
-  { name: 'حسابات', paths: ['/reports/reps', '/reports/companies', '/reports/missing'] },
+  {
+    name: 'حسابات',
+    paths: ['/reports/reps', '/reports/companies', '/reports/delivery', '/reports/missing'],
+  },
   {
     name: 'متابعة الأصناف',
     paths: [

@@ -53,13 +53,21 @@
   list-style: none;
 }
 
-.lines li {
+.lines > li {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 88px;
   align-items: center;
   gap: var(--space-2);
   padding-block-end: var(--space-2);
   border-block-end: 1px solid var(--hair);
+}
+
+.compare {
+  grid-column: 1 / -1;
+}
+
+.compare:empty {
+  display: none;
 }
 
 .pick {

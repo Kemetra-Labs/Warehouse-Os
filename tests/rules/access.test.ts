@@ -52,6 +52,7 @@ const PATHS = [
   'invoicePages/p1',
   'invoiceFiles/p1',
   'orders/SCR-01',
+  'pastOrders/SCR-01_2026-10-12',
   'kits/k1',
   'settlements/s1',
   'other/x',

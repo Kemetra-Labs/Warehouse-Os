@@ -10,16 +10,23 @@ import { formatDay, formatExpiry } from '../../domain/fieldInput'
 import { buildHistory, type HistoryEntry } from '../../domain/itemHistory'
 import { formatMoney } from '../../domain/money'
 import { onTheWay, type OnTheWay } from '../../domain/orders'
-import { pricesBeforeReceipts, priceTrail, type PricePoint } from '../../domain/prices'
+import {
+  companyPrices,
+  pricesBeforeReceipts,
+  priceTrail,
+  type PricePoint,
+} from '../../domain/prices'
 import { receivedBatches, type ReceivedBatch } from '../../domain/reports'
 import { STATUS_LABELS, UNSPECIFIED_BATCH_LABEL } from '../../domain/types'
 import { Bdi } from '../components/Bdi'
 import { usePageBar } from '../components/PageBar'
 import { SizeText } from '../components/SizeText'
+import { CompanyPrices } from './CompanyPrices'
 import { ItemClashes } from './ItemClashes'
 import { ItemPhoto } from './ItemPhoto'
 import { ItemHistory } from './ItemHistory'
 import { PriceTrail } from './PriceTrail'
+import { useCompanyDays } from './useCompanyDays'
 import styles from './ItemCard.module.css'
 
 const NONE = '—'
@@ -148,6 +155,8 @@ export interface ItemCardViewProps {
   readonly coming?: OnTheWay
   /** Its prices, the oldest first. */
   readonly prices?: readonly PricePoint[]
+  /** What each company last asked for it, when more than one did. */
+  readonly companies?: ReactNode
   /** What must be settled about it first. */
   readonly notice?: ReactNode
 }
@@ -160,6 +169,7 @@ export function ItemCardView({
   today,
   coming,
   prices = [],
+  companies,
   notice,
 }: ItemCardViewProps) {
   const { item } = row
@@ -248,6 +258,15 @@ export function ItemCardView({
           </h2>
           <PriceTrail trail={prices} />
         </section>
+
+        {companies ? (
+          <section aria-labelledby="companies-title" className={styles.section}>
+            <h2 id="companies-title" className={styles.h2}>
+              السعر عند كل شركة
+            </h2>
+            {companies}
+          </section>
+        ) : null}
       </div>
 
       <section aria-labelledby="history-title" className={styles.section}>
@@ -300,6 +319,11 @@ export function ItemCard() {
       : []
   }, [stored.items, movements, receipts, code])
 
+  const usualDays = useCompanyDays()
+  const byCompany = useMemo(
+    () => companyPrices(movements.filter((m) => m.itemCode === code)).get(code) ?? [],
+    [movements, code],
+  )
   const { orders } = useOrders()
   const coming = useMemo(
     () =>
@@ -328,6 +352,9 @@ export function ItemCard() {
       today={cairoToday()}
       coming={coming}
       prices={prices}
+      companies={
+        byCompany.length > 1 ? <CompanyPrices prices={byCompany} usualDays={usualDays} /> : null
+      }
       notice={<ItemClashes only={code} />}
     />
   )

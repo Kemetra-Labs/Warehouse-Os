@@ -164,6 +164,14 @@
   font-size: var(--text-xs);
 }
 
+/* A word beside the figures, for the one at the screen and not for the paper. */
+.card .hint,
+.table .hint {
+  display: block;
+  color: var(--ok-ink);
+  font-weight: 700;
+}
+
 .card strong {
   font-size: var(--text-xl);
   font-weight: 800;
@@ -628,7 +636,8 @@
   .cards,
   .totals,
   .explain,
-  .notice {
+  .notice,
+  .table .hint {
     display: none;
   }
 

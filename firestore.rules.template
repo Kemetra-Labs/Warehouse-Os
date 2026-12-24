@@ -10,6 +10,7 @@ rules_version = '2';
 //   drafts/{id}      editable until an entry with the same id exists.
 //   settings/app     app settings.
 //   orders/{code}     what is on the way of an item, asked for and not here yet.
+//   pastOrders/{id}   an order that is over, for how long the company took. Moves no stock.
 //   kits/{id}         items that go out together, under a name. Moves no stock.
 //   settlements/{id}  what closed pieces missing from a delivery. Written once. Moves no stock.
 //   invoicePages/{id}  a photo of a receipt's invoice; invoiceFiles/{id} its picture.
@@ -224,6 +225,25 @@ service cloud.firestore {
     match /orders/{code} {
       allow read, delete: if isOwner();
       allow create, update: if isOwner() && validOrder(request.resource.data, code);
+    }
+
+    // ---------- pastOrders/{id} ----------
+    // Two devices can put the same order away: the second writes over the first.
+    function validPastOrder(d, id) {
+      return d.keys().hasOnly(['id', 'itemCode', 'qty', 'orderedOn', 'known', 'closedOn', 'gaveUp'])
+        && d.id == id
+        && d.get('itemCode', null) is string && d.itemCode.size() > 0
+        && d.get('qty', null) is int && d.qty >= 1 && d.qty <= 99999
+        && isDay(d.get('orderedOn', null))
+        && isDay(d.get('closedOn', null))
+        && d.get('known', null) is list && d.known.size() <= 500
+        && d.get('gaveUp', null) is bool
+        && id == d.itemCode + '_' + d.orderedOn;
+    }
+
+    match /pastOrders/{id} {
+      allow read, delete: if isOwner();
+      allow create, update: if isOwner() && validPastOrder(request.resource.data, id);
     }
 
     // ---------- kits/{id} ----------
