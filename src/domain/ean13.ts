@@ -47,11 +47,14 @@ export function ean13Modules(gtin: string): string | null {
   return `101${left.join('')}01010${right.join('')}101`
 }
 
-/** The bars as one SVG path, one unit per module and `height` units tall. */
-export function ean13Path(gtin: string, height: number): string | null {
-  const modules = ean13Modules(gtin)
-  if (modules === null) return null
-  return [...modules.matchAll(/1+/g)]
+/** Modules (`1` is a bar) as one SVG path, one unit per module and `height` units tall. */
+export const barsPath = (modules: string, height: number): string =>
+  [...modules.matchAll(/1+/g)]
     .map((run) => `M${run.index} 0h${run[0].length}v${height}h-${run[0].length}z`)
     .join('')
+
+/** An EAN-13 as one SVG path, or null when the text is not a valid one. */
+export function ean13Path(gtin: string, height: number): string | null {
+  const modules = ean13Modules(gtin)
+  return modules === null ? null : barsPath(modules, height)
 }

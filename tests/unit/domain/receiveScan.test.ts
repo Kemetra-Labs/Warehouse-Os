@@ -37,6 +37,20 @@ const C = item('BBB-01', { page: 2, nameAr: 'مسمار نخاعي', authorityCo
 const D = item('BBB-02', { page: 3, nameAr: 'مسمار قشري', authorityCode: '12345678' })
 const ITEMS = [A, B, C, D]
 
+describe('interpretScan: the code on a printed card', () => {
+  const code = (rawValue: string) => interpretScan(ITEMS, { rawValue, format: 'code_128' })
+  const own = ITEMS[0]!.code
+
+  it('is the item, letter for letter', () => {
+    expect(code(own)).toMatchObject({ kind: 'item', item: { code: own }, gtin: null })
+  })
+  it('is not guessed from a near miss, which typing would accept', () => {
+    expect(code(own.toLowerCase())).toMatchObject({ kind: 'not-found' })
+    expect(code(own.replace('-', ''))).toMatchObject({ kind: 'not-found' })
+    expect(code('ZZZ-99')).toMatchObject({ kind: 'not-found' })
+  })
+})
+
 describe('interpretScan: the QR is a delivery note, not an item', () => {
   it('routes by format before any shape check', () => {
     // 8 digits would otherwise classify as an ambiguous item number.

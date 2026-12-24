@@ -19,6 +19,7 @@ import {
   submit,
   type,
 } from '../../helpers/dom'
+import { ean, fakeScanSource, qr } from '../../helpers/fakeScanSource'
 import { draftOf, priced, stockOf, TODAY } from '../../helpers/issueFixtures'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -52,6 +53,7 @@ let host: HTMLDivElement
 let root: Root
 let latest: IssueDraft
 let mounts = 0
+let camera = fakeScanSource()
 const onPost = vi.fn<(draft: IssueDraft) => Promise<IssuePostResult>>()
 const onFinish = vi.fn()
 const onExit = vi.fn()
@@ -75,6 +77,7 @@ function Harness(props: {
       duplicateNumber={props.duplicateNumber}
       movements={props.movements ?? []}
       kits={props.kits}
+      scanSource={camera.source}
       onChange={(d) => {
         latest = d
         setDraft(d)
@@ -139,6 +142,7 @@ const coveredDraft = () => addSubstitute(shortDraft(), 'NAL-01', 'NAL-07', 2, st
 
 beforeEach(() => {
   vi.useFakeTimers()
+  camera = fakeScanSource()
   onPost.mockReset()
   onFinish.mockClear()
   onExit.mockClear()
@@ -939,5 +943,84 @@ describe('Issue: ready kits', () => {
   it('has no button when the screen is given no kits', async () => {
     await mount(shortDraft())
     expect(buttonByText(host, 'أطقم جاهزة')).toBeNull()
+  })
+})
+
+describe('Issue: reading items with the camera', () => {
+  const ready = () => draftOf({ rep: 'إيجي فيكس', permits: ['1001'] })
+  const notice = () => host.querySelector('[data-testid="notice"]')?.textContent ?? ''
+  const lastRead = () => host.querySelector('[data-testid="last-read"]')?.textContent ?? ''
+  /** Shows a code after the last one left the view. */
+  const show = async (code: ReturnType<typeof ean>): Promise<void> => {
+    act(() => void vi.advanceTimersByTime(2_000))
+    await act(async () => camera.emit(code))
+  }
+  const openCamera = async (): Promise<void> => {
+    click(buttonByText(host, 'اقرا بالكاميرا'))
+    await flush()
+  }
+
+  it('adds one piece for each read, by barcode or by the code on the card', async () => {
+    await mount(ready())
+    await openCamera()
+    await show(ean('6221234567894'))
+    expect(qtyOf('مسمار قشري')?.value).toBe('1')
+    expect(lastRead()).toContain('المطلوب 1')
+    // Held in view it is one box, not one a frame.
+    await act(async () => camera.emit(ean('6221234567894')))
+    expect(qtyOf('مسمار قشري')?.value).toBe('1')
+    await show(ean('6221234567894'))
+    expect(qtyOf('مسمار قشري')?.value).toBe('2')
+    await show({ rawValue: 'NAL-01', format: 'code_128' })
+    expect(cards()).toHaveLength(2)
+    expect(lastRead()).toContain('نخاعي للفخذ')
+    click(buttonByText(host, 'اقفل الكاميرا'))
+    expect(host.querySelector('video')).toBeNull()
+    expect(lastRead()).toBe('')
+  })
+
+  it('says why a read adds nothing', async () => {
+    await mount(ready())
+    await openCamera()
+    await show(ean('4006381333931'))
+    expect(notice()).toContain('مش متسجل')
+    await show(qr('70000409'))
+    expect(notice()).toContain('إذن تسليم')
+    await show({ rawValue: 'OLD-01', format: 'code_128' })
+    expect(host.querySelector('[data-feedback="blocked"]')?.textContent).toContain('ما اتضافش')
+    expect(notice()).not.toBe('')
+    expect(cards()).toHaveLength(0)
+  })
+
+  it('adds nothing while a quantity is typed or a sheet is open', async () => {
+    await mount(shortDraft())
+    await openCamera()
+    const qty = qtyOf('نخاعي للفخذ')
+    act(() => qty?.focus())
+    await show(ean('6221234567894'))
+    expect(notice()).toContain('خلّص كتابة الكمية')
+    act(() => qty?.blur())
+    click(buttonByText(host, 'هات بديل'))
+    await show(ean('6221234567894'))
+    expect(cards()).toHaveLength(1)
+  })
+
+  it('leaves the search when there is no camera', async () => {
+    camera = fakeScanSource({ camera: false })
+    await mount(ready())
+    await openCamera()
+    expect(host.textContent).toContain('الكاميرا مش شغالة')
+    expect(buttonByText(host, 'بالكاميرا')).toBeNull()
+    expect(box()).not.toBeNull()
+  })
+})
+
+describe('Issue: a printed card read into a quantity', () => {
+  it('asks for its own item and leaves the count as it was', async () => {
+    await mount(shortDraft())
+    act(() => qtyOf('نخاعي للفخذ')?.focus())
+    readBarcode('SCR-01')
+    expect(qtyOf('نخاعي للفخذ')?.value).toBe('6')
+    expect(qtyOf('مسمار قشري')?.value).toBe('1')
   })
 })

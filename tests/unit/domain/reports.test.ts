@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { code128Modules, code128Path } from '../../../src/domain/code128'
 import { ean13Modules, ean13Path } from '../../../src/domain/ean13'
 import { attentionRows, nextSort, parseSort, sortRows, sortText } from '../../../src/domain/items'
 import { effect } from '../../../src/domain/ledger'
@@ -294,6 +295,19 @@ describe('the items table and the home lists', () => {
       ['/issue/b', true],
       ['/receive/r', false],
     ])
+  })
+})
+
+describe('Code 128 bars', () => {
+  it('starts, checks and stops the way the standard says', () => {
+    // "PJJ123C" is the usual worked example: its check value is 54 from start A, so 55 from B.
+    const modules = code128Modules('PJJ123C') ?? ''
+    expect(modules).toHaveLength(11 * 9 + 13)
+    expect(modules.startsWith('11010010000')).toBe(true)
+    expect(modules.slice(-24)).toBe('111010001101100011101011')
+    expect(code128Path('NAL-01', 10)).toMatchObject({ modules: 101 })
+    expect(code128Modules('مسمار')).toBeNull()
+    expect(code128Modules('')).toBeNull()
   })
 })
 

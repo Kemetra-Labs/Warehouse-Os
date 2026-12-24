@@ -1,6 +1,6 @@
 import { useState, type FocusEvent, type KeyboardEvent } from 'react'
 import { parseQtyInput } from '../../domain/fieldInput'
-import { classify, isBarcode } from '../../domain/search'
+import { classify, isReaderText } from '../../domain/search'
 import { Glyph } from './Glyph'
 import styles from './QtyStepper.module.css'
 import { replaceOnType } from './replaceOnType'
@@ -67,7 +67,7 @@ function useQtyText(
     }
   }
   const keyDown = (e: KeyboardEvent<HTMLInputElement>): void => {
-    if (e.key !== 'Enter' || !onBarcode || !isBarcode(classify(text))) return
+    if (e.key !== 'Enter' || !onBarcode || !isReaderText(classify(text))) return
     e.preventDefault()
     setText(String(before))
     onValidChange?.(true)
