@@ -185,6 +185,29 @@ interface Stamp {
 
 const later = (a: Stamp, b: Stamp): boolean => (a.day === b.day ? a.ms > b.ms : a.day > b.day)
 
+interface Purchase extends Stamp {
+  readonly price: number
+  readonly receiptId: string | null
+}
+
+/** The latest non-cancelled purchase of each item, by business date and then posting time. */
+export function lastPurchases(movements: readonly MovementRow[]): Map<string, Purchase> {
+  const reversed = new Set(movements.flatMap((m) => (m.reverses === null ? [] : [m.reverses])))
+  const bought = new Map<string, Purchase>()
+  for (const m of movements) {
+    if (m.type !== MOVEMENT_TYPES.ADD || m.source.kind !== 'receipt' || reversed.has(m.id)) continue
+    const stamp = {
+      day: m.businessDate,
+      ms: toMillis(m.postedAt),
+      price: m.priceMinor,
+      receiptId: m.source.id,
+    }
+    const known = bought.get(m.itemCode)
+    if (!known || later(stamp, known)) bought.set(m.itemCode, stamp)
+  }
+  return bought
+}
+
 /**
  * The price in use per item: the latest non-cancelled purchase (by business date, then posting
  * time), unless the price was set by hand after it. With neither, the item's own price.
@@ -193,14 +216,7 @@ export function pricesInUse(
   items: readonly Item[],
   movements: readonly MovementRow[],
 ): Map<string, number> {
-  const reversed = new Set(movements.flatMap((m) => (m.reverses === null ? [] : [m.reverses])))
-  const bought = new Map<string, Stamp & { readonly price: number }>()
-  for (const m of movements) {
-    if (m.type !== MOVEMENT_TYPES.ADD || m.source.kind !== 'receipt' || reversed.has(m.id)) continue
-    const stamp = { day: m.businessDate, ms: toMillis(m.postedAt), price: m.priceMinor }
-    const known = bought.get(m.itemCode)
-    if (!known || later(stamp, known)) bought.set(m.itemCode, stamp)
-  }
+  const bought = lastPurchases(movements)
   const out = new Map<string, number>()
   for (const item of items) {
     const purchase = bought.get(item.code)

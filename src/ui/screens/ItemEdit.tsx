@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router'
 import { useData } from '../../data/DataProvider'
 import { saveItem, updateItem } from '../../data/repos/items'
 import { settleQuickly } from '../../data/settle'
+import { lastPurchases } from '../../domain/entry'
 import { formatPriceInput, parsePriceInput } from '../../domain/fieldInput'
 import {
   buildItem,
@@ -60,13 +61,19 @@ function Problem({ message }: { readonly message: string | undefined }): ReactNo
 
 interface FormProps {
   readonly original: Item | null
+  /** The same item as stored: its own price, not the one in use. */
+  readonly stored: Item | null
   readonly items: readonly Item[]
 }
 
 /** The add and edit form. A save writes the item document only: movements keep their prices. */
-function ItemForm({ original, items }: FormProps) {
+function ItemForm({ items, ...opened }: FormProps) {
+  // As the form opened on it. What another device changes meanwhile is not taken for a change made
+  // here: it stays, or is asked about when both changed the same field.
+  const [{ original, stored }] = useState(opened)
   usePageBar(original ? 'تعديل الصنف' : 'صنف جديد')
   const navigate = useNavigate()
+  const { movements } = useData()
   const [typed, setTyped] = useState<ItemDraft>(() =>
     original ? draftFromItem(original) : emptyDraft(items),
   )
@@ -97,7 +104,11 @@ function ItemForm({ original, items }: FormProps) {
     // An edit writes only what changed, so a price a receipt wrote meanwhile is kept.
     const code = original ? original.code : buildItem(draft).code
     const write = original
-      ? updateItem(original.code, itemEditPatch(original, draft))
+      ? updateItem(
+          stored ?? original,
+          itemEditPatch(original, draft),
+          lastPurchases(movements).get(original.code)?.receiptId ?? null,
+        )
       : saveItem(buildItem(draft))
     const outcome = await settleQuickly(write)
     if (outcome === 'failed') {
@@ -323,8 +334,9 @@ function ItemForm({ original, items }: FormProps) {
 /** `/items/new` and `/items/:code/edit`. */
 export function ItemEdit() {
   const { code } = useParams()
-  const { items } = useData()
-  const original = code === undefined ? null : (items.find((i) => i.code === code) ?? null)
+  const { items, stored } = useData()
+  const original = items.find((i) => i.code === code) ?? null
+  const kept = stored.items.find((i) => i.code === code) ?? null
   if (code !== undefined && original === null) {
     return (
       <section data-column="form" className={styles.screen}>
@@ -333,5 +345,5 @@ export function ItemEdit() {
       </section>
     )
   }
-  return <ItemForm key={code ?? 'new'} original={original} items={items} />
+  return <ItemForm key={code ?? 'new'} original={original} stored={kept} items={items} />
 }

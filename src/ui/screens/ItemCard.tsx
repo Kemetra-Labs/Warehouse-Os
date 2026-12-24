@@ -16,6 +16,7 @@ import { STATUS_LABELS, UNSPECIFIED_BATCH_LABEL } from '../../domain/types'
 import { Bdi } from '../components/Bdi'
 import { usePageBar } from '../components/PageBar'
 import { SizeText } from '../components/SizeText'
+import { ItemClashes } from './ItemClashes'
 import { ItemPhoto } from './ItemPhoto'
 import { ItemHistory } from './ItemHistory'
 import { PriceTrail } from './PriceTrail'
@@ -147,6 +148,8 @@ export interface ItemCardViewProps {
   readonly coming?: OnTheWay
   /** Its prices, the oldest first. */
   readonly prices?: readonly PricePoint[]
+  /** What must be settled about it first. */
+  readonly notice?: ReactNode
 }
 
 /** The item card: data, balance and status, batches with expiry, and the full movement history. */
@@ -157,6 +160,7 @@ export function ItemCardView({
   today,
   coming,
   prices = [],
+  notice,
 }: ItemCardViewProps) {
   const { item } = row
   const tone = toneOf(row)
@@ -166,6 +170,7 @@ export function ItemCardView({
       <nav data-page-back className={styles.top} aria-label="تنقل">
         <Link to="/items">الأصناف</Link>
       </nav>
+      {notice}
 
       <div className={styles.about}>
         <div className={styles.lead}>
@@ -323,6 +328,7 @@ export function ItemCard() {
       today={cairoToday()}
       coming={coming}
       prices={prices}
+      notice={<ItemClashes only={code} />}
     />
   )
 }

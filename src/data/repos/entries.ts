@@ -1,5 +1,4 @@
 import {
-  arrayUnion,
   collection,
   deleteDoc,
   doc,
@@ -20,6 +19,7 @@ import { getFirebase } from '../firebase'
 import type { Listener, Unsubscribe } from '../listener'
 import { EntryConflictError, type EntryPayload, type PostDeps, type PostOutbox } from '../post'
 import { watchDelete, watchWrite } from '../sync'
+import { linkGtins } from './items'
 import { listenCollection, type InvalidDoc } from './shared'
 
 export function subscribeEntries(
@@ -114,12 +114,7 @@ export function commitEntry(payload: EntryPayload): Promise<void> {
   }
   for (const link of payload.gtinLinks) {
     if (link.addGtins.length === 0) continue
-    void watchWrite(
-      updateDoc(doc(db, 'items', link.code), {
-        gtins: arrayUnion(...link.addGtins),
-        updatedAt: serverTimestamp(),
-      }),
-    ).catch(() => undefined)
+    void linkGtins(link.code, link.addGtins).catch(() => undefined)
   }
   return batch.commit()
 }

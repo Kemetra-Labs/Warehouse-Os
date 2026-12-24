@@ -13,6 +13,7 @@ import {
 } from '../../data/repos/unsent'
 import { syncStore, useSyncState } from '../../data/sync'
 import { describeUnsent, sortUnsent, type UnsentView } from '../../data/unsent'
+import { useItemClashCount } from '../../data/useItemClashCount'
 import { useOutboxEntries } from '../../data/useOutboxEntries'
 import { cairoToday } from '../../domain/dates'
 import { Bdi } from '../components/Bdi'
@@ -22,6 +23,7 @@ import { saveUnsentExport } from './saveUnsentExport'
 import { itemLabel } from '../../domain/itemLabel'
 import styles from './Unsent.module.css'
 import { usePageBar } from '../components/PageBar'
+import { ItemClashes } from './ItemClashes'
 import { UnsentCard } from './UnsentCard'
 
 const UNREADABLE = 'المستند ده بياناته تالفة وما ينفعش يتبعت تاني. صدّره لإكسيل.'
@@ -154,6 +156,7 @@ export default function Unsent() {
   useSyncState() // re-render when a refused write is reported or dismissed, or writes wait
   const refused = syncStore.rejectedCount()
   const waiting = syncStore.pendingCount() > 0
+  const clashes = useItemClashCount()
 
   const views = useMemo(() => {
     const names = new Map(items.map((i) => [i.code, itemLabel(i)]))
@@ -247,13 +250,14 @@ export default function Unsent() {
         </div>
       ) : null}
       {/* Unreadable stored documents are a problem too: they come first, and "all sent" waits. */}
+      <ItemClashes />
       <UnreadableDocs docs={invalidDocs} />
       {loaded && open.length === 0 && waiting ? (
         <p className={styles.muted} role="status">
           {EDITS_WAITING}
         </p>
       ) : null}
-      {loaded && open.length === 0 && invalidDocs.length === 0 && !waiting ? (
+      {loaded && open.length === 0 && invalidDocs.length === 0 && clashes === 0 && !waiting ? (
         <p className={styles.ok} role="status">
           {views.length === 0
             ? 'مفيش حاجة متعلّقة. كل المستندات اتبعتت.'

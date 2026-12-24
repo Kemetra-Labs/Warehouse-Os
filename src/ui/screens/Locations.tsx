@@ -210,13 +210,14 @@ export function LocationsView({ items, onPlace }: LocationsViewProps) {
 
 /** The route `/items/locations`. */
 export function Locations() {
-  const { items } = useData()
+  const { items, stored } = useData()
   return (
     <LocationsView
       items={items}
-      onPlace={async (codes, location) =>
-        (await settleQuickly(setLocation(codes, location))) !== 'failed'
-      }
+      onPlace={async (codes, location) => {
+        const placed = stored.items.filter((i) => codes.includes(i.code))
+        return (await settleQuickly(setLocation(placed, location))) !== 'failed'
+      }}
     />
   )
 }

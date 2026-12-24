@@ -4,7 +4,7 @@
 
 | Collection | What | Rules |
 |---|---|---|
-| `items/{code}` | The catalogue: names, GTINs, the item's own price | Edited in place |
+| `items/{code}` | The catalogue: names, GTINs, the item's own price | Edited in place, compared first |
 | `entries/{id}` | One immutable entry per posted document, its movements inside | Create-only |
 | `drafts/{id}` | Receipt and issue drafts | Editable until an entry with the same id exists |
 | `settings/app` | App settings | Schema-checked |
@@ -67,6 +67,27 @@ entry holds it) is remembered on the device until it is dismissed. Known limit: 
 offline and refused after the app was closed and opened again is not told.
 
 `src/data/posting.ts` builds each kind of entry from the domain rules.
+
+## Editing one item from two devices
+
+`src/domain/itemEdits.ts`, `src/data/itemEdits.ts`. An item edit does not go into Firestore's own
+queue, which would write over whatever the server holds by then. It is held in localStorage with the
+value each field had, shown over the server's items meanwhile (`withHeld`), and sent in a transaction
+that compares field by field:
+
+- The server holds a value this device had seen: the field is written.
+- It holds another one: nothing is written over. The server's value stays in use, and home, the item's
+  card and the unsent screen ask which one stays (`ItemClashes`).
+- A price typed offline is stamped with the time it was typed, so a receipt posted after it still has
+  the last word, and never earlier than the receipt whose price it replaced. Known limit: typed between two offline receipts of one item that
+  arrive after midnight, it wins over the second one too.
+- Barcodes are a set, so both devices' additions and removals go in.
+- A new item never lands on a code that is taken. With the same name it is one item, compared by
+  field; with another name it is kept, to be saved under a new code or let go.
+
+Moving items to a category or a place goes the same way. The authority code import, the workbook import and a restore do
+not: they write straight over. Only a device with this version compares, so both must be updated.
+When the browser's storage is full, a waiting edit lasts only as long as the app stays open.
 
 ## Store rules (decided 2026-12-21)
 
