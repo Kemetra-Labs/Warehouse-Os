@@ -176,6 +176,7 @@ it('finds a name whatever its dots, letter forms and hidden marks', () => {
     expect(keysOf(filterDocuments(named, null, text))).toEqual(['b-b1'])
   }
   expect(filterDocuments(named, null, '.x.')).toEqual([])
+  expect(filterDocuments(docs, null, '19.80')).toEqual([])
 })
 
 describe('a loan among the documents', () => {
@@ -266,6 +267,14 @@ describe('the ledger lines that have no document', () => {
     expect(new URL(find('3344')[0]!.link, 'http://x').searchParams.has('item')).toBe(false)
     expect(keysOf(find('النيل علبة 3/2026'))).toEqual(['m-imp-r5'])
     expect(records.filter((r) => r.numbers.length === 0)).toHaveLength(3)
+  })
+
+  it('are narrowed by the kind of line, as documents are', () => {
+    for (const text of ['إضافة 3344', 'إذن 3344', 'إضافة النيل']) {
+      expect(keysOf(find(text))).toEqual(['m-imp-r5'])
+    }
+    expect(keysOf(find('تسوية مكسور'))).toEqual(['m-a'])
+    expect(find('صرف 3344')).toEqual([])
   })
 
   it('do not come for nothing typed, a date alone, an item or a kind of movement', () => {

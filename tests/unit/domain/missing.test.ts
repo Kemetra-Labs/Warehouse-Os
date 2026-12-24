@@ -6,6 +6,7 @@ import {
   orphanedSettlements,
   settlementProblems,
   settlementSchema,
+  settlementsOnReceipts,
   type Settlement,
 } from '../../../src/domain/missing'
 import type { ReceiptLine } from '../../../src/domain/types'
@@ -194,4 +195,14 @@ describe('settlementProblems', () => {
   ])('refuses %o', (over, said) => {
     expect(settlementProblems(settled('s', over), ctx).join()).toContain(said)
   })
+})
+
+it('reads a settlement on its own receipt, and on the corrected copy that took it', () => {
+  const receipts = [receipt('r1', { status: 'cancelled' }), receipt('r2')]
+  const on = settlementsOnReceipts(receipts, [settled('a'), settled('b', { receiptId: 'r2' })])
+  expect(on.map((s) => [s.id, s.receiptId])).toEqual([
+    ['a', 'r1'],
+    ['b', 'r2'],
+    ['a', 'r2'],
+  ])
 })

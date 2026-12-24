@@ -272,7 +272,8 @@ const hayOf = (text: string): Hay => ({
 function holds(hay: Hay, word: string): boolean {
   if (hay.plain.includes(plainWord(word))) return true
   const key = nameKey(word)
-  if (key !== '' && hay.name.includes(key)) return true
+  // Without its dot, 4.5 would be 45: a number is compared as it is typed.
+  if (key !== '' && /\p{L}/u.test(word) && hay.name.includes(key)) return true
   const parts = searchWords(word)
   return parts.length > 0 && parts.every((p) => hay.plain.includes(p))
 }
@@ -312,7 +313,7 @@ export function filterDocuments(
 /**
  * The ledger's own lines that a search finds, by who, which number or what note is on them. A date
  * alone brings none, or a month's name would bury the documents under its movements; nor does the
- * title, which says only what kind of line it is.
+ * title, which says only what kind of line it is. Beside another word, both narrow the search.
  */
 export function filterRecords(records: readonly StoreDocument[], text: string): StoreDocument[] {
   const typed = typedWords(text)
@@ -324,10 +325,22 @@ export function filterRecords(records: readonly StoreDocument[], text: string): 
         written = true
         return true
       }
-      return namesDay(w, d.businessDate)
+      return holds(kindHay(d), w) || namesDay(w, d.businessDate)
     })
     return all && written
   })
+}
+
+/** Few titles repeat over many lines: each is folded once. */
+const kinds = new Map<string, Hay>()
+
+/** What a ledger line is called: its title, and the words a number is asked for by. */
+function kindHay(d: StoreDocument): Hay {
+  const known = kinds.get(d.title)
+  if (known) return known
+  const hay = hayOf(`${d.title} إذن فاتورة رقم`)
+  kinds.set(d.title, hay)
+  return hay
 }
 
 const MAX_SHOWN_NOTES = 2

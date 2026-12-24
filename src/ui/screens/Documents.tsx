@@ -14,6 +14,7 @@ import {
 import { formatDay } from '../../domain/fieldInput'
 import { ledgerRecords } from '../../domain/ledgerRecords'
 import { loans } from '../../domain/loan'
+import { settlementsOnReceipts } from '../../domain/missing'
 import { supplierReturns } from '../../domain/supplierReturn'
 import { Bdi } from '../components/Bdi'
 import { Button } from '../components/Button'
@@ -101,7 +102,7 @@ export function DocumentsView({
   let body
   if (status === 'loading') {
     body = <p className={styles.empty}>جاري التحميل...</p>
-  } else if (documents.length === 0 && records.length === 0) {
+  } else if (documents.length === 0 && (records.length === 0 || kind !== null)) {
     body = (
       <p className={styles.empty}>
         لسه مفيش مستندات. أول ما <Link to="/receive">تستلم طلبية</Link> أو{' '}
@@ -111,7 +112,7 @@ export function DocumentsView({
   } else if (documents.length === 0 && text.trim() === '') {
     body = (
       <p className={styles.empty}>
-        لسه مفيش مستندات على البرنامج. اكتب رقم أو اسم فوق تدوّر في حركات ملف الإكسيل القديم.
+        لسه مفيش مستندات على البرنامج. اكتب رقم أو اسم أو كلمة فوق تدوّر في الحركات المتسجّلة.
       </p>
     )
   } else if (shown.length === 0) {
@@ -200,7 +201,7 @@ export default function Documents() {
         counts,
         supplierReturns(movements),
         loans(movements),
-        settlements,
+        settlementsOnReceipts(receipts, settlements),
       ),
     [receipts, issueBatches, counts, movements, settlements],
   )
