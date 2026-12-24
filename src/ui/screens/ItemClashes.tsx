@@ -8,6 +8,7 @@ import {
   FIELD_LABELS,
   needsChoice,
   resolveField,
+  takenKey,
   valueOf,
   type EditField,
   type FieldValue,
@@ -34,7 +35,10 @@ function shownValue(field: EditField, value: FieldValue): ReactNode {
 function Changed({ held, item }: { readonly held: HeldChange; readonly item: Item }) {
   const store = getItemEdits()
   const pick = (field: EditField, who: 'mine' | 'theirs'): void => {
-    store.update(item.code, (now) => now && resolveField(now, field, who, valueOf(item, field)))
+    store.update(
+      item.code,
+      (now) => now && resolveField(now, field, who, valueOf(item, field), Date.now()),
+    )
     itemEditSender.flush()
   }
   const open = (Object.keys(FIELD_LABELS) as EditField[]).filter((f) => held.fields[f]?.clash)
@@ -58,12 +62,13 @@ function Taken({ held }: { readonly held: HeldNew }) {
   const { code } = held.item
   const next = suggestItemCode(stored.items, held.item.category)
   const moved = movements.some((m) => m.itemCode === code && toMillis(m.postedAt) >= held.at)
+  const letGo = (): void => getItemEdits().update(takenKey(code), () => null)
   const recode = (): void => {
     const taken = stored.items.some((i) => i.page === held.item.page)
     const page = taken ? suggestPage(stored.items) : held.item.page
     // Held under its new code first: closing the app in between must not lose it.
     void saveItem({ ...held.item, code: next, page }).catch(() => undefined)
-    getItemEdits().update(code, () => null)
+    letGo()
   }
   return (
     <div className={styles.field}>
@@ -79,7 +84,7 @@ function Taken({ held }: { readonly held: HeldNew }) {
         <Button onClick={recode}>
           سجّل صنفي بكود <Bdi>{next}</Bdi>
         </Button>
-        <Button onClick={() => getItemEdits().update(code, () => null)}>مش محتاج صنفي</Button>
+        <Button onClick={letGo}>مش محتاج صنفي</Button>
       </div>
     </div>
   )
@@ -96,7 +101,8 @@ export function ItemClashes({ only }: { readonly only?: string }) {
   const asked = Object.entries(held).filter(([, h]) => needsChoice(h))
   if (asked.length === 0) return null
   const byCode = new Map(stored.items.map((i) => [i.code, i]))
-  const open = asked.flatMap(([code, h]): [Item, HeldEdit][] => {
+  const open = asked.flatMap(([key, h]): [Item, HeldEdit][] => {
+    const code = h.kind === 'new' ? h.item.code : key
     const item = byCode.get(code)
     return item && (only === undefined || only === code) ? [[item, h]] : []
   })
@@ -111,7 +117,7 @@ export function ItemClashes({ only }: { readonly only?: string }) {
         وتعديلك محفوظ هنا لحد ما تختار.
       </p>
       {open.map(([item, h]) => (
-        <div key={item.code} className={styles.item}>
+        <div key={`${h.kind} ${item.code}`} className={styles.item}>
           <p className={styles.name}>
             {only === undefined ? (
               <Link to={`/items/${item.code}`}>

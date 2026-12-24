@@ -4,7 +4,9 @@ import {
   changeOf,
   decide,
   isUnsent,
+  markTried,
   mergeHeld,
+  newItem,
   needsChoice,
   resolveField,
   withHeld,
@@ -22,13 +24,19 @@ const base = item('SCR-01', { priceMinor: 100, size: '10', gtins: [G1] })
 const change = (patch: Partial<StoredItem>, on = base): HeldChange => changeOf(on, patch, 5)
 const made = (over: Parameters<typeof item>[1] = {}): HeldNew => {
   const { updatedAt: _u, ...stored } = item('SCR-09', { nameAr: 'مسمار جديد', ...over })
-  return { kind: 'new', at: 5, item: stored, taken: false }
+  return newItem(stored, 5)
 }
 
 describe('decide', () => {
   it('writes a field the server still holds as it was', () => {
     const d = decide(change({ priceMinor: 120 }), base)
-    expect(d).toEqual({ write: { priceMinor: 120 }, create: false, left: null, gone: false })
+    expect(d).toEqual({
+      write: { priceMinor: 120 },
+      create: false,
+      left: null,
+      gone: false,
+      priced: { at: 5, over: null },
+    })
   })
 
   it('writes the other fields, and holds the one another device changed', () => {
@@ -67,6 +75,12 @@ describe('decide', () => {
     expect(decide(made(), other)).toMatchObject({ write: null, left: { taken: true } })
   })
 
+  it('knows its own new item, landed with no answer and renamed since', () => {
+    const sent = markTried(made()) as HeldNew
+    const renamed = mergeHeld(sent, changeOf(sent.item, { nameAr: 'اسم أدق' }, 6)) as HeldNew
+    expect(decide(renamed, sent.item)).toMatchObject({ write: { nameAr: 'اسم أدق' }, left: null })
+  })
+
   it('compares the same item made on both devices field by field', () => {
     const mine = made({ priceMinor: 100, size: '12', supplier: '' })
     const theirs = { ...mine.item, priceMinor: 130, size: '', supplier: 'شركة' }
@@ -77,12 +91,32 @@ describe('decide', () => {
 })
 
 describe('mergeHeld', () => {
-  it('does not take an edit of this device for one of another', () => {
+  it('does not take a sent edit of this device for one of another', () => {
     const second = change({ priceMinor: 130 }, { ...base, priceMinor: 120 })
-    const held = mergeHeld(change({ priceMinor: 120 }), second)
+    const held = mergeHeld(markTried(change({ priceMinor: 120 })), second)
     for (const priceMinor of [100, 120]) {
       expect(held && decide(held, { ...base, priceMinor }).write).toEqual({ priceMinor: 130 })
     }
+  })
+
+  it('asks when another device set what was typed here and never sent', () => {
+    const second = change({ size: '14' }, { ...base, size: '12' })
+    const held = mergeHeld(change({ size: '12' }), second)
+    expect(held && decide(held, { ...base, size: '12' }).write).toBeNull()
+  })
+
+  it('has nothing to send for a change that was taken back', () => {
+    const back = change({ active: true }, { ...base, active: false })
+    expect(mergeHeld(change({ active: false }), back)).toBeNull()
+  })
+
+  it('keeps when the price was typed, whatever is edited after it', () => {
+    const priced = changeOf(base, { priceMinor: 120 }, 5, 'r-1')
+    const held = mergeHeld(priced, changeOf(base, { size: '12' }, 9))
+    expect(held && decide(held, base).priced).toEqual({ at: 5, over: 'r-1' })
+    const own = mergeHeld(made(), changeOf(made().item, { priceMinor: 120 }, 9, 'r-2'))
+    expect(own && decide(own, null)).toMatchObject({ create: true, priced: { at: 9, over: 'r-2' } })
+    expect(withHeld([], { 'SCR-09': own as HeldNew })[0]?.priceSetAt).toEqual(new Date(9))
   })
 
   it('edits a new item in place, and takes back a barcode', () => {
@@ -125,13 +159,13 @@ describe('a clash', () => {
   })
 
   it('sends mine over the value that was shown, and asks again about a newer one', () => {
-    const mine = resolveField(clash, 'priceMinor', 'mine', 130) as HeldChange
+    const mine = resolveField(clash, 'priceMinor', 'mine', 130, 9) as HeldChange
     expect(decide(mine, server).write).toEqual({ priceMinor: 120 })
     expect(decide(mine, { ...server, priceMinor: 140 }).write).toBeNull()
   })
 
   it('ends with theirs, or when the server comes to hold mine', () => {
-    expect(resolveField(clash, 'priceMinor', 'theirs', 130)).toBeNull()
+    expect(resolveField(clash, 'priceMinor', 'theirs', 130, 9)).toBeNull()
     expect(withoutEnded({ 'SCR-01': clash }, [{ ...server, priceMinor: 120 }])).toEqual({})
     const held = { 'SCR-01': clash }
     expect(withoutEnded(held, [server])).toBe(held)

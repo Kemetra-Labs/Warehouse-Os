@@ -8,10 +8,11 @@ import {
   writeBatch,
   type DocumentData,
 } from 'firebase/firestore'
+import { postedAtOf } from '../../domain/entry'
 import { changeOf } from '../../domain/itemEdits'
 import type { StoredItem } from '../../domain/items'
-import { itemSchema, type Item } from '../../domain/types'
-import { stripUndefined } from '../convert'
+import { itemSchema, type Entry, type Item } from '../../domain/types'
+import { stripUndefined, toMillis } from '../convert'
 import { getFirebase, waitForWrites } from '../firebase'
 import { createItemEditSender, getItemEdits, RefusedError, type Decide } from '../itemEdits'
 import type { Listener, Unsubscribe } from '../listener'
@@ -70,6 +71,9 @@ function shown(written: Written): Promise<void> {
   })
 }
 
+/** An edit sent this soon was not made offline: the server's clock is the better one. */
+const AT_ONCE_MS = 10_000
+
 const REFUSALS: ReadonlySet<unknown> = new Set(['permission-denied', 'invalid-argument'])
 
 /**
@@ -84,15 +88,27 @@ async function transact(codes: readonly string[], decide: Decide): Promise<void>
       reading = true
       const refs = codes.map((code) => doc(db, 'items', code))
       const snaps = await Promise.all(refs.map((ref) => tx.get(ref)))
+      const decisions = codes.map((code, i) => {
+        const snap = snaps[i]
+        return decide(code, snap?.exists() ? readItem(snap.data()) : null)
+      })
+      // A price typed offline counts from when it was typed, so that a receipt posted after it
+      // still has the last word, but it stays after the receipt it was typed over.
+      const stamps = await Promise.all(
+        decisions.map(async ({ priced }) => {
+          if (priced === null) return {}
+          if (Date.now() - priced.at < AT_ONCE_MS) return { priceSetAt: serverTimestamp() }
+          const under = priced.over === null ? null : await tx.get(doc(db, 'entries', priced.over))
+          const entry = under?.exists() ? (under.data() as Pick<Entry, 'postedAt'>) : null
+          const after = entry ? toMillis(postedAtOf({ originalPostedAt: null, ...entry })) + 1 : 0
+          return { priceSetAt: new Date(Math.max(priced.at, after)) }
+        }),
+      )
       reading = false
-      snaps.forEach((snap, i) => {
-        const ref = refs[i]
-        const code = codes[i]
-        if (!ref || code === undefined) return
-        const { write, create } = decide(code, snap.exists() ? readItem(snap.data()) : null)
+      refs.forEach((ref, i) => {
+        const { write = null, create = false } = decisions[i] ?? {}
         if (write === null) return
-        const priced = !create && write.priceMinor !== undefined
-        const stamp = priced ? { priceSetAt: serverTimestamp() } : {}
+        const stamp = stamps[i]
         const data = stripUndefined({ ...write, ...stamp, updatedAt: serverTimestamp() })
         if (create) tx.set(ref, data)
         else tx.update(ref, data)
@@ -130,10 +146,15 @@ export function saveItem(item: StoredItem): Promise<void> {
 /**
  * Edits an existing item with only the changed fields (see `itemEditPatch`). `base` is the stored
  * item as the form opened on it: a field that another device changed since is asked about. A
- * price set by hand is stamped: it is in use until a later purchase (see `pricesInUse`).
+ * price set by hand is stamped: it is in use until a later purchase (see `pricesInUse`). `over` is
+ * the receipt whose price was in use when it was typed.
  */
-export function updateItem(base: Item, patch: Partial<StoredItem>): Promise<void> {
-  return itemEditSender.hold(new Map([[base.code, changeOf(base, patch, Date.now())]]))
+export function updateItem(
+  base: Item,
+  patch: Partial<StoredItem>,
+  over: string | null = null,
+): Promise<void> {
+  return itemEditSender.hold(new Map([[base.code, changeOf(base, patch, Date.now(), over)]]))
 }
 
 /** Writes one field of many items, nothing else about them. */
@@ -158,7 +179,7 @@ export const setLocation = (items: readonly Item[], location: string): Promise<v
  */
 export function linkGtins(code: string, gtins: readonly string[]): Promise<void> {
   const held = getItemEdits().getState()[code]
-  if (held?.kind === 'new' && !held.taken) {
+  if (held?.kind === 'new') {
     const all = [...new Set([...held.item.gtins, ...gtins])]
     return updateItem({ ...held.item, updatedAt: new Date() }, { gtins: all })
   }
@@ -180,10 +201,17 @@ const AUTHORITY_BATCH_SIZE = 450
  * promise settles when all of them are acknowledged; offline they queue on the device.
  */
 export function setAuthorityCodes(
-  updates: readonly { readonly itemCode: string; readonly authorityCode: string }[],
+  all: readonly { readonly itemCode: string; readonly authorityCode: string }[],
 ): Promise<void> {
   const { db } = getFirebase()
-  const commits: Promise<void>[] = []
+  // An item still waiting on this device is not on the server yet, and would fail its whole batch.
+  const held = getItemEdits().getState()
+  const commits = all.flatMap(({ itemCode, authorityCode }) => {
+    const h = held[itemCode]
+    if (h?.kind !== 'new') return []
+    return [updateItem({ ...h.item, updatedAt: new Date() }, { authorityCode })]
+  })
+  const updates = all.filter((u) => held[u.itemCode]?.kind !== 'new')
   for (let i = 0; i < updates.length; i += AUTHORITY_BATCH_SIZE) {
     const batch = writeBatch(db)
     for (const u of updates.slice(i, i + AUTHORITY_BATCH_SIZE)) {

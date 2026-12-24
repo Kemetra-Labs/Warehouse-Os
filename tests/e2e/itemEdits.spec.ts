@@ -15,7 +15,7 @@ import {
   seedItems,
   signInAsOwner,
 } from './emulatorApi'
-import { pill } from './flows'
+import { backHome, pill, receiveOneLine, warmLazyScreens } from './flows'
 
 /** One item edited on both devices while they are offline (#51): asked about, never wiped. */
 const OWNER_UID = 'test-owner'
@@ -29,7 +29,10 @@ interface Device {
 }
 
 async function openDevice(browser: Browser): Promise<Device> {
-  const context = await browser.newContext(devices['Pixel 7'])
+  const context = await browser.newContext({
+    ...devices['Pixel 7'],
+    permissions: ['camera'],
+  })
   const page = await context.newPage()
   await signInAsOwner(page, OWNER_UID)
   return { context, page }
@@ -106,6 +109,27 @@ test.describe('one item edited on two offline devices', () => {
     await expect.poll(() => stored(request), SYNC).toMatchObject({ price: '13000', size: '12' })
     await expect(phone.page.getByTestId('item-price')).toContainText('130', SYNC)
     await expect(pill(laptop.page, 'synced')).toBeVisible(SYNC)
+  })
+
+  test('a price typed after an offline receipt stays in use once both arrive', async () => {
+    const { page, context } = phone
+    await context.setOffline(false)
+    await warmLazyScreens(page)
+    await context.setOffline(true)
+    await receiveOneLine(page, { deliveryNo: 'EDT-1', pageNo: 501, itemName: NAME, qty: 6 })
+    await backHome(page)
+    await tab(page, 'الأصناف').click()
+    await editItem(page, { 'السعر (جنيه)': '130' })
+    await expect(page.getByTestId('item-price')).toContainText('130')
+    // Long enough offline that the edit is stamped with when it was typed, not when it arrived.
+    await page.waitForTimeout(11_000)
+    await context.setOffline(false)
+    await expect(pill(page, 'synced')).toBeVisible(SYNC)
+    await laptop.context.setOffline(false)
+    await laptop.page.goto(`/items/${CODE}`)
+    await expect(laptop.page.getByTestId('item-balance')).toHaveText('6', SYNC)
+    await expect(laptop.page.getByTestId('item-price')).toContainText('130', SYNC)
+    await expect(page.getByTestId('item-price')).toContainText('130')
   })
 
   test('two new items under one code: the second is kept, and gets a code of its own', async ({

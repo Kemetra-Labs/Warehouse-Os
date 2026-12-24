@@ -3,7 +3,10 @@ import {
   afterSend,
   decide,
   isUnsent,
+  markTried,
   mergeHeld,
+  newItem,
+  takenKey,
   withoutEnded,
   type Decision,
   type HeldChange,
@@ -21,12 +24,16 @@ import { syncStore, type SyncStore } from './sync'
 const KEY = 'warehouse.itemEdits.v1'
 
 const fieldValue = z.union([z.string(), z.number(), z.boolean(), z.null()])
+const itemHeld = itemSchema.omit({ updatedAt: true })
+const priced = z.object({ at: z.number(), over: z.string().nullable() }).nullable()
+
 const heldSchema = z.record(
   z.string(),
   z.discriminatedUnion('kind', [
     z.object({
       kind: z.literal('change'),
       at: z.number(),
+      priced,
       fields: z.record(
         z.string(),
         z.object({ from: z.array(fieldValue), to: fieldValue, clash: z.boolean() }),
@@ -37,7 +44,9 @@ const heldSchema = z.record(
     z.object({
       kind: z.literal('new'),
       at: z.number(),
-      item: itemSchema.omit({ updatedAt: true }),
+      item: itemHeld,
+      priced,
+      tried: z.array(itemHeld),
       taken: z.boolean(),
     }),
   ]),
@@ -125,6 +134,11 @@ export interface SenderDeps {
 export class RefusedError extends Error {}
 
 const CHUNK = 50
+/**
+ * How long to wait for the earlier writes before asking again. A tab that did not send them itself
+ * is not always told when they land, but is when it asks anew.
+ */
+const EARLIER_WITHIN_MS = 10_000
 const RETRY_MS = [2_000, 5_000, 15_000, 30_000] as const
 
 export interface ItemEditSender {
@@ -134,6 +148,13 @@ export interface ItemEditSender {
   flush(): void
   /** Sends what an earlier session left, and keeps trying while something waits. */
   start(target: Pick<EventTarget, 'addEventListener' | 'removeEventListener'>): () => void
+}
+
+function within(wait: Promise<void>, ms: number): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('timeout')), ms)
+    wait.then(resolve, reject).finally(() => clearTimeout(timer))
+  })
 }
 
 interface Waiter {
@@ -172,7 +193,18 @@ export function createItemEditSender(deps: SenderDeps): ItemEditSender {
     answered(codes, true)
   }
 
+  /** Whoever waits for something that is not waiting any more, whoever sent it, has the answer. */
+  const answerRest = (): void => {
+    const waiting = new Set(unsent())
+    const asked = [...waiters].flatMap((w) => [...w.codes])
+    answered(
+      asked.filter((c) => !waiting.has(c)),
+      false,
+    )
+  }
+
   const send = async (codes: readonly string[]): Promise<void> => {
+    for (const code of codes) store.update(code, (h) => h && markTried(h))
     const held = store.getState()
     const sent = new Map(codes.flatMap((c) => (held[c] ? [[c, held[c]] as const] : [])))
     const decisions = new Map<string, Decision>()
@@ -194,7 +226,15 @@ export function createItemEditSender(deps: SenderDeps): ItemEditSender {
     const gone = [...decisions].flatMap(([code, d]) => (d.gone ? [code] : []))
     for (const [code, d] of decisions) {
       if (d.gone) continue
-      store.update(code, (now) => afterSend(now, sent.get(code) as HeldEdit, d.left))
+      const after = (now: HeldEdit | null): HeldEdit | null =>
+        afterSend(now, sent.get(code) as HeldEdit, d.left)
+      store.updateAll((all) => {
+        const { [code]: now = null, ...rest } = all
+        const held = after(now)
+        if (!held) return rest
+        const key = held.kind === 'new' && held.taken ? takenKey(code) : code
+        return { ...rest, [key]: held }
+      })
     }
     if (gone.length > 0) drop(gone)
     answered(
@@ -215,11 +255,12 @@ export function createItemEditSender(deps: SenderDeps): ItemEditSender {
     try {
       do {
         again = false
-        await earlierWrites()
+        await within(earlierWrites(), EARLIER_WITHIN_MS)
         const codes = unsent()
         for (let i = 0; i < codes.length; i += CHUNK) await send(codes.slice(i, i + CHUNK))
       } while (again || unsent().length > 0)
       failures = 0
+      answerRest()
     } catch {
       const wait = RETRY_MS[Math.min(failures, RETRY_MS.length - 1)]
       failures += 1
@@ -238,18 +279,14 @@ export function createItemEditSender(deps: SenderDeps): ItemEditSender {
         const next = { ...all }
         for (const [code, edit] of edits) {
           const held: HeldEdit | null =
-            'kind' in edit
-              ? mergeHeld(all[code] ?? null, edit)
-              : { kind: 'new', at: Date.now(), item: edit, taken: false }
+            'kind' in edit ? mergeHeld(all[code] ?? null, edit) : newItem(edit, Date.now())
           if (held) next[code] = held
+          else delete next[code]
         }
         return next
       })
       // An edit that changed nothing has nothing to wait for.
-      answered(
-        [...edits.keys()].filter((c) => !store.getState()[c]),
-        false,
-      )
+      answerRest()
       void pass()
       return answer
     },

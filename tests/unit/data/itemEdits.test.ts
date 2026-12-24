@@ -25,7 +25,7 @@ function setup() {
     ['SCR-01', base],
     ['SCR-02', second],
   ])
-  const net = { online: true, reachable: true }
+  const net = { online: true, reachable: true, told: true }
   const refuses = new Set<string>()
   const store = createItemEditStore(localStorage)
   const sync = createSyncStore()
@@ -41,7 +41,7 @@ function setup() {
     store,
     transact,
     sync,
-    earlierWrites: () => Promise.resolve(),
+    earlierWrites: () => (net.told ? Promise.resolve() : new Promise(() => undefined)),
     shown: () => Promise.resolve(),
     online: () => net.online,
   })
@@ -111,6 +111,35 @@ describe('the item edit sender', () => {
     expect(t.price('SCR-02')).toBe(220)
     expect(t.store.getState()).toEqual({})
     expect(t.sync.rejectedCount()).toBe(1)
+  })
+
+  it('asks again when it is not told that the earlier writes landed', async () => {
+    const t = setup()
+    t.net.told = false
+    void t.edit(base, 120)
+    await vi.advanceTimersByTimeAsync(5_000)
+    t.net.told = true
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(t.price('SCR-01')).toBe(120)
+  })
+
+  it('keeps a new item whose code was taken apart from edits of the other item', async () => {
+    const t = setup()
+    const { updatedAt: _u, ...mine } = { ...base, nameAr: 'صنفي' }
+    await t.sender.hold(new Map([['SCR-01', mine]]))
+    expect(t.price('SCR-01')).toBe(100)
+    await t.edit(base, 120)
+    expect(t.price('SCR-01')).toBe(120)
+    expect(t.store.getState()).toMatchObject({
+      'taken:SCR-01': { item: { nameAr: 'صنفي', priceMinor: 100 }, taken: true },
+    })
+  })
+
+  it('answers an edit that changes nothing while the item waits for a choice', async () => {
+    const t = setup()
+    t.server.set('SCR-01', { ...base, priceMinor: 130 })
+    await t.edit(base, 120)
+    await t.sender.hold(new Map([['SCR-01', changeOf(base, {}, 1)]]))
   })
 
   it('has nothing to wait for when nothing changed', async () => {

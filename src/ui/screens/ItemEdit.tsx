@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router'
 import { useData } from '../../data/DataProvider'
 import { saveItem, updateItem } from '../../data/repos/items'
 import { settleQuickly } from '../../data/settle'
+import { lastPurchases } from '../../domain/entry'
 import { formatPriceInput, parsePriceInput } from '../../domain/fieldInput'
 import {
   buildItem,
@@ -72,6 +73,7 @@ function ItemForm({ items, ...opened }: FormProps) {
   const [{ original, stored }] = useState(opened)
   usePageBar(original ? 'تعديل الصنف' : 'صنف جديد')
   const navigate = useNavigate()
+  const { movements } = useData()
   const [typed, setTyped] = useState<ItemDraft>(() =>
     original ? draftFromItem(original) : emptyDraft(items),
   )
@@ -102,7 +104,11 @@ function ItemForm({ items, ...opened }: FormProps) {
     // An edit writes only what changed, so a price a receipt wrote meanwhile is kept.
     const code = original ? original.code : buildItem(draft).code
     const write = original
-      ? updateItem(stored ?? original, itemEditPatch(original, draft))
+      ? updateItem(
+          stored ?? original,
+          itemEditPatch(original, draft),
+          lastPurchases(movements).get(original.code)?.receiptId ?? null,
+        )
       : saveItem(buildItem(draft))
     const outcome = await settleQuickly(write)
     if (outcome === 'failed') {
