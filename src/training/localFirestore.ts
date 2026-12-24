@@ -90,8 +90,8 @@ function withField(before: unknown, path: readonly string[], value: unknown, now
 
 // ---------- the store ----------
 
-/** Large pictures stay in memory: a tab may keep some 5 MB, and the documents come first. */
-const MEMORY_ONLY = /^(photoFiles|invoiceFiles)\//
+/** Large pictures. A tab may keep some 5 MB, and the documents come first. */
+const PICTURE = /^(photoFiles|invoiceFiles)\//
 const DOC = 'doc:'
 const SEEDED = 'seeded'
 
@@ -112,16 +112,25 @@ const fromKept = (v: unknown): unknown => {
   return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, fromKept(x)]))
 }
 
-/** Kept in the tab, so a reload goes on where it was. A full tab keeps it until the reload. */
+/** Kept in the tab, so a reload goes on where it was. What a full tab cannot take lasts until then. */
 function keep(path: string, data: Data | null): void {
-  if (MEMORY_ONLY.test(path)) return
   const tab = deviceStorage()
-  try {
-    tab?.removeItem(DOC + path)
-    if (data) tab?.setItem(DOC + path, JSON.stringify(toKept(data)))
-  } catch {
-    // Full or blocked.
+  tab?.removeItem(DOC + path)
+  if (!tab || !data) return
+  const text = JSON.stringify(toKept(data))
+  const put = (): boolean => {
+    try {
+      tab.setItem(DOC + path, text)
+      return true
+    } catch {
+      return false
+    }
   }
+  if (put() || PICTURE.test(path)) return
+  // Full: the pictures make room for a document.
+  const keys = Array.from({ length: tab.length }, (_, i) => tab.key(i) ?? '')
+  for (const key of keys) if (PICTURE.test(key.slice(DOC.length))) tab.removeItem(key)
+  put()
 }
 
 function open(): Map<string, Data> {

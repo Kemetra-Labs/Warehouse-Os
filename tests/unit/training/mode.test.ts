@@ -40,7 +40,7 @@ describe('training mode', () => {
     expect(real.currentMode()).toBe('real')
     expect(real.outboxName()).toBe('warehouse-outbox')
     expect(real.deviceStorage()?.getItem('warehouse.itemEdits')).toBe('real')
-    expect(sessionStorage.length).toBe(0)
+    expect(Object.keys(sessionStorage)).toEqual(['warehouse.training.real'])
   })
 
   it('asks when training was open in a page that is gone', async () => {
@@ -61,6 +61,55 @@ describe('training mode', () => {
     expect(real.startTraining(load)).toBe(false)
     expect(load).not.toHaveBeenCalled()
     blocked.mockRestore()
+  })
+
+  it('leaves no mark when the start failed half way', async () => {
+    const real = await page()
+    const set = Storage.prototype.setItem
+    for (const full of [localStorage, sessionStorage]) {
+      const blocked = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (
+        this: Storage,
+        k: string,
+        v: string,
+      ) {
+        if (this === full) throw new Error('full')
+        set.call(this, k, v)
+      })
+      expect(real.startTraining(load)).toBe(false)
+      blocked.mockRestore()
+      expect((await page()).currentMode()).toBe('real')
+    }
+  })
+
+  it('loads again a page that comes back alive in a tab of the other mode', async () => {
+    const reload = vi.fn()
+    const back = (persisted: boolean) =>
+      window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted }))
+    const real = await page()
+    real.keepToMode(reload)
+    back(true)
+    expect(reload).not.toHaveBeenCalled()
+    real.startTraining(load)
+    back(false)
+    expect(reload).not.toHaveBeenCalled()
+    back(true)
+    expect(reload).toHaveBeenCalledOnce()
+  })
+
+  it('still asks after another tab chose the real store', async () => {
+    ;(await page()).startTraining(load)
+    const training = await page()
+    training.keepToMode(vi.fn())
+    localStorage.clear() // The other tab.
+    window.dispatchEvent(new Event('pagehide'))
+    const session = sessionStorage.getItem('warehouse.training.on')
+    expect(localStorage.getItem('warehouse.training.leftOpen')).toBe(session)
+    // Nor does a tab that is told once ask at each reload.
+    sessionStorage.clear()
+    ;(await page()).leaveTraining(load)
+    expect(indexedDB.deleteDatabase).toHaveBeenCalledWith(`warehouse-outbox-training-${session}`)
+    localStorage.setItem('warehouse.training.leftOpen', 'x')
+    expect((await page()).currentMode()).toBe('real')
   })
 
   it('marks what leaves the app', async () => {

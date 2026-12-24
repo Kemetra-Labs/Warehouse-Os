@@ -59,6 +59,25 @@ describe('the made-up store', () => {
     expect(size).toBe(5)
   })
 
+  it('gives up kept pictures, never documents, when the tab is full', async () => {
+    const fs = await open()
+    await fs.setDoc(fs.doc(DB, 'invoiceFiles', 'f'), { image: 'jpeg' })
+    const set = Storage.prototype.setItem
+    const full = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (
+      this: Storage,
+      k: string,
+      v: string,
+    ) {
+      if (Object.keys(sessionStorage).some((x) => x.includes('invoiceFiles'))) throw new Error()
+      set.call(this, k, v)
+    })
+    await fs.setDoc(fs.doc(DB, 'kits', 'k'), { id: 'k' })
+    full.mockRestore()
+    const after = await open()
+    expect((await after.getDoc(after.doc(DB, 'kits', 'k'))).exists()).toBe(true)
+    expect((await after.getDoc(after.doc(DB, 'invoiceFiles', 'f'))).exists()).toBe(false)
+  })
+
   it('still works when the tab is full', async () => {
     const fs = await open()
     await fs.getDocs(fs.collection(DB, 'items'))

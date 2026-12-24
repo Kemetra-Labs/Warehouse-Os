@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { chromium, expect, test, type Page } from '@playwright/test'
 import { addRequest, approveIssue, backHome, fillBatchHeader, receiveOneLine } from './flows'
 
 /**
@@ -6,7 +6,8 @@ import { addRequest, approveIssue, backHome, fillBatchHeader, receiveOneLine } f
  * going in from the real store is in `trainingReal.spec.ts`.
  */
 async function openTraining(page: Page): Promise<void> {
-  await page.goto('/')
+  // A picture of the app's own, not the app: the real store is never opened here.
+  await page.goto('/icons/icon-192.png')
   await page.evaluate(() => {
     sessionStorage.setItem('warehouse.training.on', 'e2e')
     localStorage.setItem('warehouse.training.leftOpen', '1')
@@ -73,8 +74,31 @@ test('leaving wipes it, and a page closed in training asks first', async ({ page
   await expect(page.getByText('إنت في وضع التدريب')).toHaveCount(0)
   await expect(page.locator('html')).not.toHaveAttribute('data-training')
   const left = await page.evaluate(() => [
-    Object.keys(sessionStorage).filter((k) => k.includes('training')),
+    Object.keys(sessionStorage).filter((k) => k.includes('training.data') || k.endsWith('.on')),
     localStorage.getItem('warehouse.training.leftOpen'),
   ])
   expect(left).toEqual([[], null])
+})
+
+test('the way back never revives the real page in a tab that is in training', async ({
+  launchOptions,
+  baseURL,
+}) => {
+  // Playwright turns the back/forward cache off; phones have it on.
+  const browser = await chromium.launch({
+    ...launchOptions,
+    ignoreDefaultArgs: ['--disable-back-forward-cache'],
+  })
+  const page = await browser.newPage({ baseURL: baseURL! })
+  await page.goto('/smoke')
+  await page.evaluate(() => {
+    Object.assign(window, { before: true })
+    sessionStorage.setItem('warehouse.training.on', 'e2e')
+    window.location.assign('/')
+  })
+  await expect(page.getByText('إنت في وضع التدريب')).toBeVisible()
+  await page.goBack()
+  await expect(page.locator('html')).toHaveAttribute('data-training', 'true')
+  expect(await page.evaluate(() => 'before' in window)).toBe(false)
+  await browser.close()
 })

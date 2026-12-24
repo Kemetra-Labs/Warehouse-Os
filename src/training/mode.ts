@@ -8,6 +8,8 @@
 const SESSION_KEY = 'warehouse.training.on'
 /** On the device: training was opened and not left. The tab can be gone without a word on a phone. */
 const LEFT_OPEN_KEY = 'warehouse.training.leftOpen'
+/** In the tab: the person said this one is the real store, while training is open somewhere. */
+const REAL_KEY = 'warehouse.training.real'
 /** What training keeps in the tab is under this, apart from everything else. */
 const DATA_PREFIX = 'warehouse.training.data:'
 
@@ -17,6 +19,7 @@ export type Mode = 'real' | 'training' | 'ask'
 function readMode(): Mode {
   try {
     if (sessionStorage.getItem(SESSION_KEY) !== null) return 'training'
+    if (sessionStorage.getItem(REAL_KEY) !== null) return 'real'
     return localStorage.getItem(LEFT_OPEN_KEY) === null ? 'real' : 'ask'
   } catch {
     // Without storage training cannot have been opened.
@@ -77,19 +80,37 @@ export const outboxName = (): string =>
 
 /** Forgets everything of the training that was. */
 function wipe(): void {
-  const session = sessionStorage.getItem(SESSION_KEY)
-  // Its page still holds it open: the browser deletes it once that page is gone.
-  if (session !== null) indexedDB.deleteDatabase(trainingOutbox(session))
+  // This tab's, and the one of a page that was closed in training. A page that still holds its
+  // outbox keeps it: the browser deletes it once that page is gone.
+  for (const session of [
+    sessionStorage.getItem(SESSION_KEY),
+    localStorage.getItem(LEFT_OPEN_KEY),
+  ]) {
+    if (session !== null) indexedDB.deleteDatabase(trainingOutbox(session))
+  }
   tabStorage().clear()
+}
+
+function clearMarks(): void {
+  try {
+    sessionStorage.removeItem(SESSION_KEY)
+    localStorage.removeItem(LEFT_OPEN_KEY)
+  } catch {
+    // Blocked: nothing was written.
+  }
 }
 
 /** A fresh made-up store. False when the browser keeps nothing for a tab: training cannot run. */
 export function startTraining(load: () => void = reopen): boolean {
   try {
     wipe()
-    sessionStorage.setItem(SESSION_KEY, crypto.randomUUID())
-    localStorage.setItem(LEFT_OPEN_KEY, '1')
+    const session = crypto.randomUUID()
+    localStorage.setItem(LEFT_OPEN_KEY, session)
+    sessionStorage.setItem(SESSION_KEY, session)
+    sessionStorage.removeItem(REAL_KEY)
   } catch {
+    // Half a start would open training on the next reload, in the middle of real work.
+    clearMarks()
     return false
   }
   load()
@@ -99,7 +120,34 @@ export function startTraining(load: () => void = reopen): boolean {
 /** Back to the real store. What was done in training is gone. */
 export function leaveTraining(load: () => void = reopen): void {
   wipe()
-  sessionStorage.removeItem(SESSION_KEY)
-  localStorage.removeItem(LEFT_OPEN_KEY)
+  clearMarks()
+  sessionStorage.setItem(REAL_KEY, '1')
   load()
+}
+
+/** Another tab can have cleared the note while this one goes on in training. */
+function noteOpen(): void {
+  try {
+    const session = sessionStorage.getItem(SESSION_KEY)
+    if (session !== null) localStorage.setItem(LEFT_OPEN_KEY, session)
+  } catch {
+    // Without it the next start does not ask.
+  }
+}
+
+/**
+ * Holds the page to its tab. The way back can bring a page alive from before the mode was changed:
+ * a real one in a tab that is in training would take practice as real, so it is loaded again. And
+ * a page in training leaves its note whenever it can be the last time it is seen.
+ */
+export function keepToMode(reload: () => void = () => window.location.reload()): void {
+  window.addEventListener('pageshow', (e) => {
+    if (!e.persisted) return
+    const now = readMode()
+    if ((now === 'training') !== isTraining() || (mode === 'ask' && now !== 'ask')) reload()
+  })
+  if (!isTraining()) return
+  noteOpen()
+  window.addEventListener('pagehide', noteOpen)
+  document.addEventListener('visibilitychange', noteOpen)
 }

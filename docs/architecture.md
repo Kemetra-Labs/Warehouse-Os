@@ -321,7 +321,8 @@ it needs no rules change. One is offered a day.
 but the bottom layer:
 
 - The mode is read once when the page loads and changed only by loading it again (`mode.ts`), so a page
-  is real or training for its whole life. It belongs to the browser tab.
+  is real or training for its whole life. It belongs to the browser tab. A page the way back brings
+  alive in a tab of the other mode is loaded again (`keepToMode`).
 - In training Firebase never starts. `src/data/firestore.ts` hands out the functions of
   `localFirestore.ts`, a small Firestore in the tab that refuses what the rules refuse of the journal.
   **Repos import Firestore from there, and what a device keeps goes through `deviceStorage()`**: a lint
