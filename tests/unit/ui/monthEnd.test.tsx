@@ -101,6 +101,17 @@ it('never adds what we lent to what we borrowed', async () => {
   expect(totals.map((t) => t.querySelector('td')?.textContent)).toEqual(['4', '2'])
 })
 
+it('says how much came back on a loan that was cancelled, with no empty table', async () => {
+  const given = loan('ln-x', -4)
+  const paid = mov({ ...given, id: 'ln-x-B-p-1', qty: 4 })
+  const undone = mov({ ...given, id: 'rev-ln-x-L1', qty: 4, reverses: given.id })
+  mocks.data = { ...mocks.data, movements: [given, paid, undone] }
+  await mount()
+  const paper = papers().find((p) => p.textContent?.includes('السلف المفتوحة'))
+  expect(paper?.textContent).toContain('4 قطع في إذن 3 (مستشفى النور)')
+  expect(paper?.querySelector('table')).toBeNull()
+})
+
 it('says on the paper that what the companies closed is not known yet', async () => {
   await mount()
   expect(papers().at(-1)?.textContent).toContain('لسه ما عرفناش اللي اتقفل قبل كده')

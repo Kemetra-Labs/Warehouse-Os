@@ -110,6 +110,38 @@ describe('the month-end file', () => {
     expect(out.counts.map((c) => c.id)).toEqual(['after'])
   })
 
+  it('dates a cancel by its reversals, not by when the server got it', () => {
+    const own = mov({ id: 'c-1', type: 'تسوية', qty: -1, source: { kind: 'count', id: 'c' } })
+    const back = mov({ ...own, id: 'rev-c-1', qty: 1, reverses: 'c-1' })
+    const cancelled = count('c', {
+      status: 'cancelled',
+      cancelledAt: ts(Date.UTC(2026, 10, 1, 9)),
+    })
+    const on = (businessDate: string) =>
+      file({ counts: [cancelled], movements: [own, { ...back, businessDate }] }).counts
+    expect(on('2026-10-31')).toEqual([])
+    expect(on('2026-11-01')).toHaveLength(1)
+  })
+
+  it('keeps what a receipt cancelled after the month was short of, once', () => {
+    const cancelled = receiptDoc({
+      status: 'cancelled',
+      cancelledAt: ts(Date.UTC(2026, 10, 5)),
+    })
+    expect(file({ receipts: [cancelled] }).missing).toMatchObject([{ remaining: 2 }])
+    const copied = file({ receipts: [cancelled, receiptDoc({ id: 'r2' })] })
+    expect(copied.missing).toMatchObject([{ receiptId: 'r2', remaining: 2 }])
+    expect(copied.twice).toEqual([])
+    const inMonth = { ...cancelled, cancelledAt: ts(Date.UTC(2026, 9, 25)) }
+    expect(file({ receipts: [inMonth] }).missing).toEqual([])
+  })
+
+  it('names the items that two counts settled from one balance', () => {
+    const same = { postedAt: ts(Date.UTC(2026, 9, 21)) }
+    expect(file({ counts: [count('a', same), count('b', same)] }).settledTwice).toEqual(['SCR-01'])
+    expect(file({ counts: [count('a', same)] }).settledTwice).toEqual([])
+  })
+
   it('gives the shortages the balance of the last day, not of now', () => {
     const batch = issueDoc()
     const out = file({

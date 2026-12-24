@@ -4,7 +4,6 @@ import { useData } from '../../../data/DataProvider'
 import { useSettlements } from '../../../data/SettlementsProvider'
 import { countOf } from '../../../domain/arabicCount'
 import { countSummary, scopeLabel, variance } from '../../../domain/count'
-import { cairoToday, toMillis } from '../../../domain/dates'
 import type { CountRow } from '../../../domain/entry'
 import { formatDay } from '../../../domain/fieldInput'
 import { itemLabel } from '../../../domain/itemLabel'
@@ -42,6 +41,8 @@ function LoansTable({ loans, items }: { readonly loans: readonly Loan[]; readonl
     // More came back than went: it has nothing left, and still has to be seen to.
     loan.owed.filter((o) => o.left > 0 || loan.over > 0).map((owed) => ({ loan, owed })),
   )
+  // A cancelled loan that something came back on: the notice above says it all.
+  if (rows.length === 0) return null
   return (
     <table className={styles.table} aria-label="السلف المفتوحة">
       <thead>
@@ -170,15 +171,11 @@ function DailyTable({ of, items }: { readonly of: readonly DailyLine[]; readonly
 
 function CountPaper({ count, items }: { readonly count: CountRow; readonly items: Items }) {
   const summary = countSummary(count.lines)
-  const at = toMillis(count.cancelledAt)
-  const cancelled =
-    count.status === 'cancelled'
-      ? ` · اتلغى${at > 0 ? ` يوم ${formatDay(cairoToday(new Date(at)))}` : ''} بعد ما الشهر خلص`
-      : ''
+  const cancelled = count.status === 'cancelled'
   return (
     <ReportPaper
-      title={cancelled === '' ? 'محضر جرد' : 'محضر جرد (ملغي)'}
-      subtitle={`${scopeLabel(count.scope)} · ${formatDay(count.businessDate)} · ${summary.counted} صنف اتعدّ، ${summary.differences} فيهم فرق${cancelled}`}
+      title={cancelled ? 'محضر جرد (ملغي)' : 'محضر جرد'}
+      subtitle={`${scopeLabel(count.scope)} · ${formatDay(count.businessDate)} · ${summary.counted} صنف اتعدّ، ${summary.differences} فيهم فرق${cancelled ? ' · اتلغى بعد ما الشهر خلص' : ''}`}
       signatures={COUNT_SIGNATURES}
     >
       <CountTable
@@ -318,6 +315,13 @@ export default function MonthEnd() {
             كده، اطبعه تاني.
           </p>
         ) : null}
+        {file.settledTwice.length > 0 ? (
+          <p className={styles.notice}>
+            فرق الأصناف دي اتحسب مرتين في جردين:{' '}
+            {file.settledTwice.map((code) => nameOf(byCode, code)).join('، ')}. اعمل{' '}
+            <Link to="/count">جرد جديد</Link> ليهم عشان رصيدهم يتظبط.
+          </p>
+        ) : null}
         <HowCounted>
           كل ورقة في صفحة لوحدها بتوقيعاتها. السلف والناقص زي ما كانوا آخر يوم في الشهر، حتى لو
           اتقفلوا بعده.
@@ -398,9 +402,11 @@ export default function MonthEnd() {
         <ReportPaper title="السلف المفتوحة مع المستشفيات" subtitle={asOf} signatures={TWO_SIGN}>
           {over.length > 0 ? (
             <p className={`${styles.notice} ${styles.keep}`}>
-              الكشف مش نهائي: متسجّل رجوع أكتر من المطلوب في{' '}
-              {over.map((l) => `إذن ${l.number} (${l.hospital})`).join('، ')}. راجعه من «السلف مع
-              المستشفيات».
+              الكشف مش نهائي: متسجّل رجوع زيادة:{' '}
+              {over
+                .map((l) => `${countOf(l.over, 'piece')} في إذن ${l.number} (${l.hospital})`)
+                .join('، ')}
+              . راجعه من «السلف مع المستشفيات».
             </p>
           ) : null}
           <LoansTable loans={loans} items={byCode} />
