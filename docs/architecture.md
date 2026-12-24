@@ -85,8 +85,9 @@ that compares field by field:
 - A new item never lands on a code that is taken. With the same name it is one item, compared by
   field; with another name it is kept, to be saved under a new code or let go.
 
-Moving items to a category or a place goes the same way. The authority code import, the workbook import and a restore do
-not: they write straight over. Only a device with this version compares, so both must be updated.
+Moving items to a category or a place goes the same way, and so does what a person takes from a
+file over the program's value. The items a workbook import adds, the authority codes of items that
+have none, and a restore are written directly. Only a device with this version compares, so both must be updated.
 When the browser's storage is full, a waiting edit lasts only as long as the app stays open.
 
 ## Store rules (decided 2026-12-21)
@@ -323,6 +324,15 @@ it needs no rules change. One is offered a day.
 - Rows of a document still in the outbox are held back from the Excel rows, and a backup taken then
   does not reset the reminder.
 
+## Taking an item's details from a file
+
+`src/domain/itemDiffs.ts`. The workbook import never changes an item that exists. Where the two
+differ, the screen shows the program's value beside the file's, and the program's stays unless a
+person picks the other. Before the import the choices go with it; afterwards the same file can be
+chosen again, for the comparison and for these choices only. An empty cell is no difference, the
+price compared is the one in use, and a barcode is added to the ones the item has. The authority
+code file works the same way for an item that already has another code.
+
 ## Backup
 
 A batch of an import or a restore that gets no answer neither fails nor ends: Firestore keeps it and
@@ -340,3 +350,11 @@ item, entry and draft as JSON (split over rows when long), and the settings: the
 mark and the ledger rows already pasted into Excel. A restore reads only that sheet, keeps each
 entry's first posting time in `originalPostedAt`, writes cancels after their targets, and fills in
 only the settings the database lacks.
+
+The first row of that sheet says when the file was made and how many documents of each kind it
+holds, and every row has a mark made from its text (`backupCheck.ts`). Missing rows and edited ones
+are named on the screen, and the rest is restored only once the person accepts that. A document
+that cannot be read still refuses the whole file. An older app ignores the counts and the marks; a
+file it made cannot tell whether it is whole, and the screen says so. Before the button, the screen
+also lists the items, documents, balances and prices that will change (`restoreChanges.ts`), and
+the items that differ from the backup, which stay as they are.

@@ -157,6 +157,23 @@ export function updateItem(
   return itemEditSender.hold(new Map([[base.code, changeOf(base, patch, Date.now(), over)]]))
 }
 
+export interface ItemEdit {
+  /** The stored item, as this device showed it. */
+  readonly base: Item
+  readonly patch: Partial<StoredItem>
+  /** As in `updateItem`. */
+  readonly over?: string | null
+}
+
+/** Edits many items at once, each as `updateItem` does. */
+export function updateItems(edits: readonly ItemEdit[]): Promise<void> {
+  if (edits.length === 0) return Promise.resolve()
+  const at = Date.now()
+  return itemEditSender.hold(
+    new Map(edits.map((e) => [e.base.code, changeOf(e.base, e.patch, at, e.over ?? null)])),
+  )
+}
+
 /** Writes one field of many items, nothing else about them. */
 function setOnItems(
   items: readonly Item[],

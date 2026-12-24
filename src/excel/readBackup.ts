@@ -12,6 +12,7 @@ import { orderSchema, type Order } from '../domain/orders'
 import { settlementSchema, type Settlement } from '../domain/missing'
 import { smallPhotoSchema, type SmallPhoto } from '../domain/photos'
 import { DATA_FORMAT, DATA_SHEET } from './backup'
+import { manifestSchema, rowMark, type Manifest } from './backupCheck'
 import { cellAt, lastRow, textOf } from './cells'
 
 /** An item as the backup keeps it: every stored field, the hand-set price time in ms. */
@@ -61,6 +62,13 @@ export interface BackupRead {
   readonly settings: BackupSettings | null
   /** Everything wrong with the file, in Arabic. A backup with any error is not restored. */
   readonly errors: readonly string[]
+  /**
+   * What is missing from the file or was changed in it, in Arabic. What is left can be restored,
+   * once a person has read this.
+   */
+  readonly doubts: readonly string[]
+  /** Null for a backup made before files said what they hold: whether it is whole is not known. */
+  readonly manifest: Manifest | null
 }
 
 interface Part {
@@ -68,18 +76,23 @@ interface Part {
   readonly id: string
   readonly part: number
   readonly text: string
+  /** See `rowMark`. Null in a backup made before rows had one. */
+  readonly mark: string | null
 }
 
 function readParts(ws: XLSX.WorkSheet): Part[] {
   const out: Part[] = []
   for (let row = 2; row <= lastRow(ws); row += 1) {
+    // Exactly as written: a long text is cut anywhere, also beside a space that belongs to it.
+    const text = cellAt(ws, 'D', row)
     const type = (textOf(cellAt(ws, 'A', row)) ?? '').trim()
     if (type === '') continue
     out.push({
       type,
       id: (textOf(cellAt(ws, 'B', row)) ?? '').trim(),
       part: Number(cellAt(ws, 'C', row) ?? 1),
-      text: textOf(cellAt(ws, 'D', row)) ?? '',
+      text: text === null ? '' : String(text),
+      mark: textOf(cellAt(ws, 'E', row)),
     })
   }
   return out
@@ -121,6 +134,46 @@ const describe = (type: string, id: string): string =>
                 ? `تسوية ناقص ${id}`
                 : `المسودة ${id}`
 
+const KINDS: Readonly<Record<string, string>> = {
+  item: 'الأصناف',
+  entry: 'المستندات',
+  draft: 'المسودات',
+  photo: 'الصور',
+  order: 'الطلبات',
+  kit: 'الأطقم',
+  settlement: 'تسويات الناقص',
+  settings: 'الإعدادات',
+}
+
+function manifestOf(parts: readonly Part[]): Manifest | null {
+  const row = parts.find((p) => p.type === 'format')
+  try {
+    return manifestSchema.safeParse(JSON.parse(row?.text ?? '')).data ?? null
+  } catch {
+    return null
+  }
+}
+
+/** Rows that went missing, and rows whose text is not what the program wrote. */
+function doubtsOf(parts: readonly Part[], manifest: Manifest | null): string[] {
+  const ids = new Map<string, Set<string>>()
+  for (const { type, id } of parts) ids.set(type, (ids.get(type) ?? new Set()).add(id))
+  const counts = Object.entries(manifest?.counts ?? {}).flatMap(([type, expected]) => {
+    const found = ids.get(type)?.size ?? 0
+    if (found === expected) return []
+    const kind = KINDS[type] ?? type
+    return [`${kind}: المفروض ${expected}، والموجود في الملف ${found}.`]
+  })
+  // One marked row is enough to tell that the file was made with marks.
+  const marked = manifest !== null || parts.some((p) => p.mark !== null)
+  const changed = new Set(
+    parts
+      .filter((p) => marked && p.mark !== rowMark(p.type, p.id, p.part, p.text))
+      .map((p) => (p.type === 'format' ? 'بيان محتويات الملف' : describe(p.type, p.id))),
+  )
+  return [...counts, ...[...changed].map((what) => `${what}: اتغيّر بعد ما النسخة اتعملت.`)]
+}
+
 /**
  * Reads the backup's data sheet. Every document is checked against the same schemas the app
  * reads with; a file with any error is reported, never half restored.
@@ -135,6 +188,8 @@ export function readBackup(bytes: ArrayBuffer): BackupRead {
     kits: [],
     settlements: [],
     settings: null,
+    doubts: [],
+    manifest: null,
   }
   let book: XLSX.WorkBook
   try {
@@ -214,5 +269,24 @@ export function readBackup(bytes: ArrayBuffer): BackupRead {
       errors.push(`إلغاء ${e.id}: المستند اللي بيلغيه مش موجود في النسخة.`)
     }
   }
-  return { items, entries, drafts, photos, orders, kits, settlements, settings, errors }
+  const manifest = manifestOf(parts)
+  const doubts = doubtsOf(parts, manifest)
+  const codes = new Set(items.map((i) => i.code))
+  const strays = entries.flatMap((e) => e.movements.map((m) => m.itemCode))
+  for (const code of new Set(strays)) {
+    if (!codes.has(code)) doubts.push(`الصنف ${code}: عليه حركات، وبياناته مش في النسخة.`)
+  }
+  return {
+    items,
+    entries,
+    drafts,
+    photos,
+    orders,
+    kits,
+    settlements,
+    settings,
+    errors,
+    doubts,
+    manifest,
+  }
 }
