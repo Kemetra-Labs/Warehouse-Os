@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { HOSPITAL_NAME, STORE_NAME } from '../../../app/nav'
 import { isRealDay } from '../../../domain/dates'
 import { parseQtyInput } from '../../../domain/fieldInput'
-import { MAX_LINK, orderMessage, whatsappLink } from '../../../domain/orderMessage'
+import { orderMessage } from '../../../domain/orderMessage'
 import { MAX_ORDER_QTY, type StillToCome } from '../../../domain/orders'
 import type { ReorderRow } from '../../../domain/reports'
 import type { Item } from '../../../domain/types'
@@ -10,6 +10,7 @@ import { BottomSheet } from '../../components/BottomSheet'
 import { Button } from '../../components/Button'
 import { ItemName } from '../../components/ItemName'
 import { replaceOnType } from '../../components/replaceOnType'
+import { SendRequest } from './SendRequest'
 import styles from './OrderSheets.module.css'
 
 /** A quantity that can be on order; null for anything else. */
@@ -89,7 +90,6 @@ export function OrderSheet({ rows, today, onSave, onClose }: OrderSheetProps) {
   const picked = lines.filter((l) => l.on)
   const wrong = picked.find(badQty)
   const dayOk = isRealDay(day) && day <= today
-  const [copied, setCopied] = useState<string | null>(null)
   const ready = picked.length > 0 && wrong === undefined && dayOk
   // A message goes to one company: another's items are not for its eyes.
   const companies = new Set(picked.map((l) => l.row.item.supplier.trim()))
@@ -104,14 +104,6 @@ export function OrderSheet({ rows, today, onSave, onClose }: OrderSheetProps) {
         qty: orderQty(l.text) ?? 0,
       })),
     })
-  const tooLong = ready && whatsappLink(message()).length > MAX_LINK
-  const copy = (): void => {
-    const text = message()
-    Promise.resolve()
-      .then(() => navigator.clipboard.writeText(text))
-      .then(() => setCopied(text))
-      .catch(() => setCopied(''))
-  }
   const save = (): void =>
     onSave(
       picked.map((l) => ({ itemCode: l.row.item.code, qty: orderQty(l.text) ?? 0 })),
@@ -174,25 +166,7 @@ export function OrderSheet({ rows, today, onSave, onClose }: OrderSheetProps) {
         ) : (
           <>
             <p className={styles.note}>ابعت الرسالة للشركة الأول، وبعدين سجّل اللي اتطلب.</p>
-            {tooLong ? (
-              <p className={styles.note}>
-                الطلب طويل على لينك واتساب. انسخ الرسالة والزقها في المحادثة.
-              </p>
-            ) : null}
-            <Button
-              disabled={!ready || tooLong}
-              onClick={() => window.open(whatsappLink(message()), '_blank', 'noopener')}
-            >
-              ابعت الطلب على واتساب
-            </Button>
-            <Button disabled={!ready} onClick={copy}>
-              انسخ الرسالة
-            </Button>
-            {copied === null || (copied !== '' && (!ready || copied !== message())) ? null : (
-              <p className={styles.note} role="status">
-                {copied === '' ? 'ما قدرناش ننسخ. استخدم زرار واتساب.' : 'الرسالة اتنسخت.'}
-              </p>
-            )}
+            <SendRequest ready={ready} message={message} />
           </>
         )}
       </div>

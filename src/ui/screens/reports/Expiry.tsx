@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { Link } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { useData } from '../../../data/DataProvider'
 import { useLedger } from '../../../data/useLedger'
 import { countOf } from '../../../domain/arabicCount'
@@ -12,6 +12,7 @@ import {
   type ExpiryLevel,
 } from '../../../domain/reports'
 import { Bdi } from '../../components/Bdi'
+import { Button } from '../../components/Button'
 import { ReportShell } from './ReportShell'
 import { ItemName } from '../../components/ItemName'
 import { SizeText } from '../../components/SizeText'
@@ -108,6 +109,7 @@ export default function Expiry() {
   const { movements } = useData()
   const { rows } = useLedger()
   const today = useCairoToday()
+  const navigate = useNavigate()
   const alerts = useMemo(() => expiryAlerts(rows, movements, today), [rows, movements, today])
   return (
     <ReportShell
@@ -116,6 +118,11 @@ export default function Expiry() {
       empty={alerts.length === 0}
       signatures={['أمين المخزن']}
       portrait
+      controls={
+        alerts.length === 0 ? undefined : (
+          <Button onClick={() => void navigate('/reports/replacement')}>اطلب استبدالها</Button>
+        )
+      }
     >
       {alerts.length === 0 ? (
         <p className={styles.empty}>
