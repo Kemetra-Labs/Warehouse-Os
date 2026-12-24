@@ -43,7 +43,7 @@ service cloud.firestore {
       return d.keys().hasAll(['code', 'page', 'category', 'nameAr', 'unit', 'gtins', 'priceMinor', 'active', 'updatedAt'])
         && d.keys().hasOnly(['code', 'page', 'category', 'nameAr', 'nameEn', 'material', 'size',
                              'unit', 'supplier', 'gtins', 'authorityCode', 'priceMinor', 'priceSetAt',
-                             'reorderManual', 'active', 'updatedAt'])
+                             'reorderManual', 'location', 'active', 'updatedAt'])
         && d.code is string
         && d.page is int && d.page >= 1
         && d.category is string
@@ -55,7 +55,7 @@ service cloud.firestore {
         && d.active is bool
         && d.updatedAt is timestamp
         && optString(d, 'nameEn') && optString(d, 'material') && optString(d, 'size')
-        && optString(d, 'supplier')
+        && optString(d, 'supplier') && optString(d, 'location')
         && (d.get('authorityCode', null) == null
             || (d.authorityCode is string && d.authorityCode.matches('^[0-9]{8,9}$')))
         && (d.get('reorderManual', null) == null || d.get('reorderManual', null) is int);

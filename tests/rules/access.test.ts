@@ -156,6 +156,14 @@ describe('rules test 9: items', () => {
     await assertFails(updateDoc(doc(db, 'items/SCR-07'), { somethingElse: 'x' }))
   })
 
+  it('takes the place of an item as text only', async () => {
+    const db = ownerDb(env)
+    await setDoc(doc(db, 'items/SCR-08'), validItem('SCR-08'))
+    await assertSucceeds(updateDoc(doc(db, 'items/SCR-08'), { location: 'رف 3' }))
+    await assertSucceeds(updateDoc(doc(db, 'items/SCR-08'), { location: '' }))
+    await assertFails(updateDoc(doc(db, 'items/SCR-08'), { location: 3 }))
+  })
+
   it('accepts the exact write of the authority-code import: a batch of {authorityCode, updatedAt}', async () => {
     const db = ownerDb(env)
     await env.withSecurityRulesDisabled(async (ctx) => {

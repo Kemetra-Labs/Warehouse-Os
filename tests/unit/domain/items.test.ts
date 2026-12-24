@@ -251,6 +251,15 @@ describe('an edit writes only the fields the user changed', () => {
     })
   })
 
+  it('writes a place only when it changed, and an empty one takes it off', () => {
+    expect(itemEditPatch(SCR_2, editing(SCR_2, { location: ' رف  ٣ ' }))).toEqual({
+      location: 'رف 3',
+    })
+    const placed = { ...SCR_2, location: 'رف 3' }
+    expect(itemEditPatch(placed, editing(placed))).toEqual({})
+    expect(itemEditPatch(placed, editing(placed, { location: '' }))).toEqual({ location: '' })
+  })
+
   it('never carries the code', () => {
     expect('code' in itemEditPatch(SCR_2, editing(SCR_2, { code: 'XXX-99' }))).toBe(false)
   })

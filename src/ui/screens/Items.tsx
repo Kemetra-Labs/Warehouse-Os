@@ -168,6 +168,7 @@ export function ItemsView({
             <h2>الفئات</h2>
             {allCategories}
             <Link to="/items/categories">نظّم الفئات</Link>
+            <Link to="/items/locations">أماكن الأصناف</Link>
           </div>
           {tiles}
         </div>
@@ -177,6 +178,7 @@ export function ItemsView({
           <div className={`${styles.categories} ${styles.sheet}`}>
             <div className={styles.categoriesHead}>
               <Link to="/items/categories">نظّم الفئات</Link>
+              <Link to="/items/locations">أماكن الأصناف</Link>
               {allCategories}
             </div>
             {tiles}
