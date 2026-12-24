@@ -1,4 +1,5 @@
 import { createDetector } from './detector'
+import { inView } from './inView'
 import type { CodeDetector, ScanCode, ScanSession, ScanSource } from './types'
 
 export interface CameraDeps {
@@ -49,7 +50,7 @@ function startLoop(
     if (!paused && video.readyState >= HAVE_CURRENT_DATA) {
       try {
         const codes = await detector.detect(video)
-        if (!stopped && !paused) for (const code of codes) onCode(code)
+        if (!stopped && !paused) for (const code of inView(codes, video)) onCode(code)
       } catch {
         // An unreadable frame is normal (motion blur, a closing lens). Try the next one.
       }

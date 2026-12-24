@@ -20,7 +20,9 @@ import {
   approveIssue,
   backHome,
   fillBatchHeader,
+  installFakeDetector,
   postedSeal,
+  scan,
   startIssue,
 } from './flows'
 
@@ -203,5 +205,34 @@ test.describe('issue to the representative', () => {
     await expect(sheet.getByRole('list', { name: 'الأطقم' })).toContainText('طقم تجربة')
     const shots = process.env.KIT_SHOTS
     if (shots) await page.screenshot({ path: `${shots}/kits.png` })
+  })
+
+  test('reads the printed cards with the camera, one piece for each read', async ({ page }) => {
+    await installFakeDetector(page)
+    await signInAsOwner(page, OWNER_UID)
+    await page.getByRole('link', { name: 'صرف لمندوب' }).click()
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('دفعة')
+    await fillBatchHeader(page, 'مندوب الكاميرا')
+    await page.getByRole('button', { name: 'اقرا بالكاميرا' }).click()
+    await expect(page.locator('video')).toBeVisible()
+
+    const qty = page
+      .getByTestId('issue-item')
+      .filter({ hasText: 'ISS-01' })
+      .getByLabel(/الكمية المطلوبة/)
+    await scan(page, 'ISS-01', 'code_128')
+    await expect(qty).toHaveValue('1')
+    await page.waitForTimeout(1_800) // the same card counts again only after it left the view
+    await scan(page, 'ISS-01', 'code_128')
+    await expect(qty).toHaveValue('2')
+    await expect(page.getByTestId('last-read')).toContainText('المطلوب 2')
+
+    // The docked bar never covers the item that was just read.
+    await page.waitForTimeout(400) // the camera rests for a moment after each read
+    await scan(page, 'ISS-03', 'code_128')
+    const card = page.getByTestId('issue-item').filter({ hasText: 'ISS-03' })
+    await expect(card).toBeInViewport({ ratio: 1 })
+    const bar = await page.locator('[data-task-bar]').boundingBox()
+    expect((await card.boundingBox())!.y).toBeGreaterThanOrEqual(bar!.y + bar!.height - 1)
   })
 })

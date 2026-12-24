@@ -32,6 +32,7 @@ import { InvoicePageView } from '../../components/InvoicePageView'
 import { SizeText } from '../../components/SizeText'
 import { replaceOnType } from '../../components/replaceOnType'
 import { useCairoToday } from '../../useCairoToday'
+import { Claim, ClaimNotices, ClaimTotal, papersOf } from './Claim'
 import styles from './Missing.module.css'
 import { ReportShell } from './ReportShell'
 import report from './Reports.module.css'
@@ -47,9 +48,6 @@ function since(day: string, today: string): string {
   const days = Math.round((Date.parse(today) - Date.parse(day)) / 86_400_000)
   return days <= 0 ? 'النهارده' : `من ${countOf(days, 'day')}`
 }
-
-const papersOf = (s: { readonly deliveryNo: string; readonly invoiceNo: string }): string =>
-  `إذن ${s.deliveryNo || '—'} · فاتورة ${s.invoiceNo || '—'}`
 
 export interface CloseFormProps {
   readonly shortage: Shortage
@@ -316,68 +314,6 @@ function Cards(props: CardsProps) {
   )
 }
 
-/** The claim as it prints: what is still owed, line by line. */
-function Claim(props: {
-  readonly rows: readonly Shortage[]
-  readonly itemsByCode: ReadonlyMap<string, Item>
-  readonly company: boolean
-}) {
-  const { rows, itemsByCode, company } = props
-  return (
-    <table className={`${report.table} ${styles.paper}`} aria-label="الناقص المطلوب">
-      <thead>
-        <tr>
-          <th scope="col">م</th>
-          {company ? null : <th scope="col">الشركة</th>}
-          <th scope="col">الكود</th>
-          <th scope="col" className={report.nameCol}>
-            الصنف
-          </th>
-          <th scope="col">الإذن والفاتورة</th>
-          <th scope="col">التاريخ</th>
-          <th scope="col">الناقص</th>
-          <th scope="col">الباقي</th>
-          <th scope="col">قيمة الباقي (ج)</th>
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map((s, i) => (
-          <tr key={s.key}>
-            <td>{i + 1}</td>
-            {company ? null : <td>{s.supplier || NO_SUPPLIER}</td>}
-            <td>
-              <Bdi>{s.itemCode}</Bdi>
-            </td>
-            <td className={report.nameCol}>
-              {itemsByCode.get(s.itemCode)?.nameAr ?? s.itemCode}
-              {itemsByCode.get(s.itemCode)?.size ? (
-                <>
-                  {' '}
-                  · <SizeText size={itemsByCode.get(s.itemCode)?.size ?? ''} />
-                </>
-              ) : null}
-            </td>
-            <td>{papersOf(s)}</td>
-            <td>{formatDay(s.day)}</td>
-            <td>{s.short}</td>
-            <td className={report.strong}>{s.remaining}</td>
-            <td className={report.strong}>{formatMoney(s.remainingMinor)}</td>
-          </tr>
-        ))}
-      </tbody>
-      <tfoot>
-        <tr>
-          <th scope="row" colSpan={company ? 6 : 7}>
-            الإجمالي
-          </th>
-          <td>{rows.reduce((n, s) => n + s.remaining, 0)}</td>
-          <td>{formatMoney(rows.reduce((n, s) => n + s.remainingMinor, 0))}</td>
-        </tr>
-      </tfoot>
-    </table>
-  )
-}
-
 /** متابعة الناقص: what the companies still owe, until each piece is closed. */
 export default function Missing() {
   const { receipts, items } = useData()
@@ -412,8 +348,6 @@ export default function Missing() {
   )
   const tooMany = shown.some((s) => s.settled > s.short || s.settlements.some((w) => w.overdrawn))
   const ready = loaded && !denied
-  const value = open.reduce((n, s) => n + s.remainingMinor, 0)
-  const pieces = open.reduce((n, s) => n + s.remaining, 0)
   // Offline the write waits; a refusal shows in the sync pill.
   const remove = (id: string): void => void removeSettlement(id).catch(() => undefined)
   const cards = { receipts, itemsByCode, today, onRemove: remove }
@@ -451,37 +385,12 @@ export default function Missing() {
           عشان تقفل الناقص لازم نشر النسخة الجديدة من البرنامج على السيرفر الأول.
         </p>
       ) : null}
-      {!loaded && !denied ? (
-        <p className={`${report.notice} ${report.keep}`}>
-          لسه ما عرفناش اللي اتقفل قبل كده (محتاج نت)، فممكن يكون في ناقص هنا اتقفل خلاص.
-        </p>
-      ) : null}
-      {twice.length > 0 ? (
-        <p className={`${report.notice} ${report.keep}`}>
-          الكشف مش نهائي: إذن متسجّل أكتر من مرة، فالناقص بتاعه ممكن يكون محسوب مرتين (
-          {twice.map((d, i) => (
-            <span key={d.receipts.map((r) => r.id).join()}>
-              {i > 0 ? '، ' : ''}
-              إذن <Bdi>{d.deliveryNo}</Bdi>
-            </span>
-          ))}
-          ). الغي الزيادة من الصفحة الرئيسية قبل ما حد يوقّع.
-        </p>
-      ) : null}
-      {tooMany ? (
-        <p className={`${report.notice} ${report.keep}`}>
-          الكشف مش نهائي: في تقفيل متسجّل زيادة عن اللي حصل (غالباً من جهازين). راجع «اتقفل» وامسح
-          الزيادة.
-        </p>
-      ) : null}
+      <ClaimNotices unknown={!loaded && !denied} twice={twice} oversettled={tooMany} />
       {open.length === 0 ? (
         <p className={report.empty}>مفيش ناقص مستني{key === null ? '' : ` من ${shownName}`}.</p>
       ) : (
         <>
-          <p className={`${report.explain} ${report.keep}`}>
-            لسه ناقص {countOf(pieces, 'piece')}، قيمتها <Bdi>{formatMoney(value)}</Bdi> ج بسعر
-            الفاتورة.
-          </p>
+          <ClaimTotal rows={open} />
           <Cards
             label="ناقص مستني"
             rows={open}

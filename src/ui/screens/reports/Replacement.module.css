@@ -1,0 +1,40 @@
+/* On screen the request is a list to correct; on paper, a table of what was ticked. */
+.editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  inline-size: 100%;
+  max-inline-size: 640px;
+}
+
+.text {
+  display: grid;
+  min-inline-size: 0;
+}
+
+.text small {
+  color: var(--muted);
+  font-size: var(--text-xs);
+  font-weight: 400;
+}
+
+.text .expired {
+  color: var(--short-ink);
+  font-weight: 700;
+}
+
+@media screen {
+  .paper {
+    display: none;
+  }
+}
+
+@media print {
+  .editor {
+    display: none;
+  }
+
+  .paper p {
+    margin: 0 0 3mm;
+  }
+}
