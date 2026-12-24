@@ -33,6 +33,14 @@ export async function clearStore(request: APIRequestContext): Promise<void> {
   if (!res.ok()) throw new Error(`clearing the store failed: ${res.status()}`)
 }
 
+/** Swaps the emulator's security rules, as a deploy would. */
+export async function loadRules(request: APIRequestContext, content: string): Promise<void> {
+  const res = await request.put(`${FIRESTORE}/emulator/v1/projects/${PROJECT}:securityRules`, {
+    data: { rules: { files: [{ name: 'firestore.rules', content }] } },
+  })
+  if (!res.ok()) throw new Error(`loading rules failed: ${res.status()} ${await res.text()}`)
+}
+
 export interface SeedItem {
   readonly code: string
   readonly page: number

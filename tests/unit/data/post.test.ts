@@ -7,6 +7,7 @@ import {
   queueEntry,
   reattachPending,
   retryEntry,
+  wasUnanswered,
   type EntryPayload,
   type PostDeps,
 } from '../../../src/data/post'
@@ -97,6 +98,23 @@ describe('queueEntry', () => {
     )
     expect(await committed).toBe('failed')
     expect((await outbox.list())[0]?.error).toContain('جهاز تاني')
+  })
+
+  it('stays pending when the network goes before the server says what it holds', async () => {
+    const { committed } = await queueEntry(
+      payload,
+      deps({
+        commit: () => Promise.reject(denied()),
+        check: () => Promise.reject(offline()),
+      }),
+    )
+    expect(await committed).toBe('pending')
+    const [row] = await outbox.list()
+    expect(row?.status).toBe('pending')
+    expect(wasUnanswered(row?.error ?? null)).toBe(true)
+    // Asked again, the server has it after all.
+    await reattachPending({ ...deps({ check: () => Promise.resolve(true) }), outbox })
+    expect(await outbox.list()).toEqual([])
   })
 })
 

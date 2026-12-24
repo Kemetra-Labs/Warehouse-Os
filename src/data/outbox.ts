@@ -3,28 +3,27 @@
  * check is injected, so this module is testable with fake-indexeddb.
  */
 
-/** `reviewed`: a failed entry a person has dealt with. Kept to look at, no longer counted. */
-export type OutboxStatus = 'pending' | 'failed' | 'reviewed'
+/**
+ * A person closes a failed entry: `reviewed` (the server holds another version of it) or `dropped`
+ * (they do not want it sent). Both are kept to look at and no longer counted.
+ */
+export type OutboxStatus = 'pending' | 'failed' | 'reviewed' | 'dropped'
 
 export interface OutboxEntry {
   readonly id: string
   readonly kind: string
   readonly payload: unknown
   readonly status: OutboxStatus
+  /** On a pending entry: it was sent, and what the server made of it is not known yet. */
   readonly error: string | null
   readonly createdAt: number
 }
 
 export type NewOutboxEntry = Pick<OutboxEntry, 'id' | 'kind' | 'payload'>
 
-/**
- * Resolves true when the server already holds the posted/cancelled document for `id`. `expected`
- * is what this device meant to post (its commit plan, or the stored payload after a restart): a
- * check that can tell throws when the server holds the document with other content.
- */
-export type ServerCheck = (id: string, expected?: unknown) => Promise<boolean>
-
-export type ReconcileResult = 'cleared' | 'failed'
+/** Still waiting for the server or for a person. */
+export const isOpenEntry = (e: Pick<OutboxEntry, 'status'>): boolean =>
+  e.status !== 'reviewed' && e.status !== 'dropped'
 
 export interface Outbox {
   put(entry: NewOutboxEntry): Promise<void>
@@ -32,10 +31,15 @@ export interface Outbox {
   putAll(entries: readonly NewOutboxEntry[]): Promise<void>
   markAcked(id: string): Promise<void>
   markFailed(id: string, error: string): Promise<void>
+  /** The server could not be asked what became of it: it stays pending, with the reason. */
+  markUnanswered(id: string, error: string): Promise<void>
   /** Failed -> reviewed: the payload stays. Any other status is left alone. */
   markReviewed(id: string): Promise<void>
+  /** Failed -> dropped, all in one transaction: the payloads stay. Any other status is left alone. */
+  markDropped(ids: readonly string[]): Promise<void>
+  /** Dropped -> failed, with the reason it had. Any other status is left alone. */
+  restore(id: string): Promise<void>
   list(): Promise<OutboxEntry[]>
-  reconcile(id: string, checkServer: ServerCheck, error?: string): Promise<ReconcileResult>
   subscribe(listener: () => void): () => void
   close(): void
 }
@@ -67,10 +71,6 @@ function openDb(factory: IDBFactory, name: string): Promise<IDBDatabase> {
   })
 }
 
-function messageOf(err: unknown): string {
-  return err instanceof Error ? err.message : String(err)
-}
-
 export function createOutbox(options: OutboxOptions = {}): Outbox {
   const factory = options.factory ?? indexedDB
   const now = options.now ?? Date.now
@@ -96,17 +96,34 @@ export function createOutbox(options: OutboxOptions = {}): Outbox {
   const get = async (id: string): Promise<OutboxEntry | undefined> =>
     requestToPromise((await store('readonly')).get(id)) as Promise<OutboxEntry | undefined>
 
-  const markFailed = async (id: string, error: string): Promise<void> => {
-    const current = await get(id)
-    if (!current) return
-    await write({ ...current, status: 'failed', error })
-    notify()
-  }
+  const mark =
+    (status: OutboxStatus) =>
+    async (id: string, error: string): Promise<void> => {
+      const current = await get(id)
+      if (!current) return
+      await write({ ...current, status, error })
+      notify()
+    }
 
-  const markReviewed = async (id: string): Promise<void> => {
-    const current = await get(id)
-    if (current?.status !== 'failed') return
-    await write({ ...current, status: 'reviewed' })
+  /** Moves the entries that are still `from`, read and written in one transaction. */
+  const move = async (
+    ids: readonly string[],
+    from: OutboxStatus,
+    to: OutboxStatus,
+  ): Promise<void> => {
+    const tx = (await db()).transaction(STORE, 'readwrite')
+    const done = new Promise<void>((resolve, reject) => {
+      tx.oncomplete = () => resolve()
+      tx.onabort = () => reject(tx.error ?? new Error('IndexedDB write failed'))
+    })
+    const entries = tx.objectStore(STORE)
+    for (const id of ids) {
+      const req = entries.get(id) as IDBRequest<OutboxEntry | undefined>
+      req.onsuccess = () => {
+        if (req.result?.status === from) entries.put({ ...req.result, status: to })
+      }
+    }
+    await done
     notify()
   }
 
@@ -145,23 +162,14 @@ export function createOutbox(options: OutboxOptions = {}): Outbox {
       notify()
     },
     markAcked,
-    markFailed,
-    markReviewed,
+    markFailed: mark('failed'),
+    markUnanswered: mark('pending'),
+    markReviewed: (id) => move([id], 'failed', 'reviewed'),
+    markDropped: (ids) => move(ids, 'failed', 'dropped'),
+    restore: (id) => move([id], 'dropped', 'failed'),
     async list() {
       const all = (await requestToPromise((await store('readonly')).getAll())) as OutboxEntry[]
       return [...all].sort((a, b) => a.createdAt - b.createdAt)
-    },
-    async reconcile(id, checkServer, error = 'rejected') {
-      try {
-        if (await checkServer(id)) {
-          await markAcked(id)
-          return 'cleared'
-        }
-        await markFailed(id, error)
-      } catch (err) {
-        await markFailed(id, `${error}: ${messageOf(err)}`)
-      }
-      return 'failed'
     },
     subscribe(listener) {
       listeners.add(listener)

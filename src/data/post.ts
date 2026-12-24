@@ -9,7 +9,7 @@
  */
 import type { GtinLink } from '../domain/receipt'
 import type { NewEntry } from '../domain/types'
-import type { Outbox, OutboxEntry, ReconcileResult } from './outbox'
+import type { Outbox, OutboxEntry } from './outbox'
 
 /** The outbox `kind` of every entry. */
 export const ENTRY_KIND = 'entry'
@@ -31,15 +31,24 @@ export interface EntryPayload {
  */
 export type EntryCheck = (payload: EntryPayload) => Promise<boolean>
 
+/** What posting needs of the outbox. */
+export type PostOutbox = Pick<
+  Outbox,
+  'put' | 'putAll' | 'markAcked' | 'markFailed' | 'markUnanswered'
+>
+
 export interface PostDeps {
-  readonly outbox: Pick<Outbox, 'put' | 'putAll' | 'markAcked' | 'markFailed'>
+  readonly outbox: PostOutbox
   /** Sends the entry. Resolves when the server acknowledges it. */
   readonly commit: (payload: EntryPayload) => Promise<void>
   readonly check: EntryCheck
 }
 
-/** `acked`: the server confirmed. `cleared`: it already held it. `failed`: kept in the outbox. */
-export type PostOutcome = 'acked' | ReconcileResult
+/**
+ * `acked`: the server confirmed. `cleared`: it already held it. `failed`: refused, and kept in the
+ * outbox. `pending`: the server could not be reached to know; ask again later.
+ */
+export type PostOutcome = 'acked' | 'cleared' | 'failed' | 'pending'
 
 /** Shown to the user, and kept in the outbox row's error: it is how the unsent screen knows. */
 export const CONFLICT_MESSAGE = 'المستند ده اتعتمد من جهاز تاني بمحتوى مختلف'
@@ -64,6 +73,15 @@ export function isTransientError(err: unknown): boolean {
   return typeof code === 'string' && TRANSIENT_CODES.has(code.replace(/^firestore\//, ''))
 }
 
+/** The error codes a stored reason holds (see `messageOf`). */
+export function codesIn(error: string | null): readonly string[] {
+  return [...(error ?? '').matchAll(/(?:^|[\s/])([a-z]+(?:-[a-z]+)*):/g)].map((m) => m[1] ?? '')
+}
+
+/** A stored reason that says the server was never heard: the document may have landed. */
+export const wasUnanswered = (error: string | null): boolean =>
+  codesIn(error).some((code) => TRANSIENT_CODES.has(code))
+
 export function messageOf(err: unknown): string {
   const code = typeof err === 'object' && err !== null ? (err as { code?: unknown }).code : null
   const text = err instanceof Error ? err.message : String(err)
@@ -78,7 +96,13 @@ async function decide(payload: EntryPayload, deps: PostDeps, error: string): Pro
     }
     await deps.outbox.markFailed(payload.id, error)
   } catch (err) {
-    await deps.outbox.markFailed(payload.id, `${error}: ${messageOf(err)}`)
+    const reason = `${error}: ${messageOf(err)}`
+    // The network went before the answer: not a refusal, so it is asked again, not given up.
+    if (isTransientError(err)) {
+      await deps.outbox.markUnanswered(payload.id, reason)
+      return 'pending'
+    }
+    await deps.outbox.markFailed(payload.id, reason)
   }
   return 'failed'
 }
@@ -130,8 +154,7 @@ export async function queueEntries(
   }
 }
 
-/** `pending`: the server could not be asked yet (offline); ask again later. */
-export type ReattachResult = ReconcileResult | 'pending'
+export type ReattachResult = Exclude<PostOutcome, 'acked'>
 
 /** Reads a stored payload back; null when it is not an entry payload. */
 export function payloadOf(row: Pick<OutboxEntry, 'kind' | 'payload'>): EntryPayload | null {

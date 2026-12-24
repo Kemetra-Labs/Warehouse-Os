@@ -1,12 +1,14 @@
 import { useMemo, useState } from 'react'
-import { Link, useParams } from 'react-router'
+import { Link, useParams, useSearchParams } from 'react-router'
 import { useAuth } from '../../app/AuthProvider'
 import type { ManualAttempt } from '../../data/posting'
 import type { ItemRow } from '../../data/deriveLedger'
 import { useData } from '../../data/DataProvider'
 import { getDeviceId } from '../../data/deviceId'
 import { postManualMovement } from '../../data/repos/movements'
+import { payloadOf } from '../../data/post'
 import { useLedger } from '../../data/useLedger'
+import { useOutboxEntries } from '../../data/useOutboxEntries'
 import { validateManual, type ManualInput, type ManualProblem } from '../../domain/adjust'
 import { cairoToday } from '../../domain/dates'
 import { formatMoney } from '../../domain/money'
@@ -16,6 +18,7 @@ import { Button } from '../components/Button'
 import styles from './Adjust.module.css'
 import { ItemName } from '../components/ItemName'
 import {
+  formOfMovement,
   initialForm,
   shelfForm,
   toManualInput,
@@ -174,6 +177,8 @@ export interface AdjustViewProps {
   readonly draftsKnown: boolean
   /** Today in Cairo, `YYYY-MM-DD`. */
   readonly today: string
+  /** What the form opens with; empty when absent. */
+  readonly initial?: AdjustFormState
   /** Queues the movement. It works offline: the answer comes as soon as the outbox holds it. */
   readonly onSave: (input: ManualInput) => Promise<ManualAttempt>
 }
@@ -206,9 +211,9 @@ function Done({ saved, code }: { readonly saved: ManualInput; readonly code: str
 }
 
 /** A return (مرتجع) or a signed adjustment (تسوية) of one item: a new movement, with a reason. */
-export function AdjustView({ row, trail, draftsKnown, today, onSave }: AdjustViewProps) {
+export function AdjustView({ row, trail, draftsKnown, today, initial, onSave }: AdjustViewProps) {
   usePageBar('مرتجع وتسوية', { to: `/items/${row.item.code}`, label: 'كارت الصنف' })
-  const [typed, setForm] = useState(() => initialForm(today))
+  const [typed, setForm] = useState(() => initial ?? initialForm(today))
   const [cause, setCause] = useState<Cause | null>(null)
   const [count, setCount] = useState<ShelfCount>(() => ({
     shelfText: '',
@@ -341,9 +346,42 @@ export function AdjustView({ row, trail, draftsKnown, today, onSave }: AdjustVie
   )
 }
 
-/** The route `/items/:code/adjust`. */
+/** The route `/items/:code/adjust`. `?fix=` corrects a movement the server refused. */
 export function Adjust() {
   const { code = '' } = useParams()
+  const [params] = useSearchParams()
+  const fixing = params.get('fix')
+  return fixing === null ? (
+    <AdjustItem code={code} />
+  ) : (
+    <FixRefused key={fixing} code={code} id={fixing} />
+  )
+}
+
+/** The form with what was refused in it. Saved, it goes under the same id and takes its place. */
+function FixRefused({ code, id }: { readonly code: string; readonly id: string }) {
+  const { entries, loaded } = useOutboxEntries(useData().outbox)
+  // As it was when the screen opened: once saved, the entry is no longer a refused one.
+  const [refused, setRefused] = useState<AdjustFormState | null>(null)
+  if (refused) return <AdjustItem code={code} refused={{ id, form: refused }} />
+  if (!loaded) return <p className={styles.meta}>جاري التحميل...</p>
+  const row = entries.find((e) => e.id === id && e.status === 'failed')
+  const movement = row && payloadOf(row)?.entry.movements[0]
+  if (movement?.itemCode === code) setRefused(formOfMovement(movement))
+  return (
+    <p className={styles.meta} role="alert">
+      الحركة دي مش محتاجة تصليح دلوقتي. <Link to="/unsent">شوف المستندات اللي ما اتبعتتش</Link>
+    </p>
+  )
+}
+
+interface AdjustItemProps {
+  readonly code: string
+  /** A refused movement being corrected, by its id. */
+  readonly refused?: { readonly id: string; readonly form: AdjustFormState }
+}
+
+function AdjustItem({ code, refused }: AdjustItemProps) {
   const ledger = useLedger()
   const { outbox, movements, receipts, issueBatches, issueBatchesLoaded, stale } = useData()
   const { state } = useAuth()
@@ -368,7 +406,12 @@ export function Adjust() {
     if (state.status !== 'signedIn') return Promise.reject(new Error('not signed in'))
     // One id per press of "save": a retry of the same call writes the movement at most once.
     return postManualMovement(
-      { id: crypto.randomUUID(), form, uid: state.user.uid, deviceId: getDeviceId() },
+      {
+        id: refused?.id ?? crypto.randomUUID(),
+        form,
+        uid: state.user.uid,
+        deviceId: getDeviceId(),
+      },
       outbox,
     )
   }
@@ -380,6 +423,7 @@ export function Adjust() {
       trail={trail}
       draftsKnown={issueBatchesLoaded && !stale}
       today={cairoToday()}
+      {...(refused ? { initial: refused.form } : {})}
       onSave={save}
     />
   )

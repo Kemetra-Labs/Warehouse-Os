@@ -40,7 +40,20 @@ Nothing about a price is ever written when posting or cancelling, so nothing can
 `src/data/post.ts`: the entry goes into the IndexedDB outbox, then it is sent. When the
 server refuses it, the server is asked: if it already holds the entry, the outbox entry is
 cleared; otherwise it is kept as failed for the unsent screen. On start and when the network
-comes back, pending entries are checked and sent again.
+comes back, pending entries are checked and sent again. If the network goes before the answer, it stays pending and is
+asked about again.
+
+A refused entry stays failed until a person settles it on the unsent screen
+(`src/data/refused.ts`). The server gives no reason, so the likely one is worked out from what the
+rules ask for and what the device knows. Then:
+
+- **Fix.** A receipt, an issue or a count goes back to its draft, and posting it again replaces the
+  entry under the same id. When the draft differs from what was refused, the storekeeper picks, and
+  the refused content can no longer be sent again as it is. A return or an adjustment opens its form
+  filled in; saved, it replaces the entry. A cancel or a return from a batch opens its document.
+- **Cancel.** The entry is `dropped`: never sent, no longer counted, kept with its content, and it can
+  be brought back. Its draft is deleted only if it holds the same. The refused lines of one permit
+  go together.
 
 The sync pill (`src/data/sync.ts`) says synced only after the server itself has answered since the
 app opened. Deletes count as waiting too, though no snapshot shows them. A refused edit (no outbox

@@ -1,5 +1,6 @@
 import type { ManualInput, ManualKind, ManualProblem } from '../../domain/adjust'
 import { parseQtyInput } from '../../domain/fieldInput'
+import { MOVEMENT_TYPES, type NewMovement } from '../../domain/types'
 
 export type Direction = 'up' | 'down'
 
@@ -20,6 +21,17 @@ export const initialForm = (today: string): AdjustFormState => ({
   qtyText: '',
   reason: '',
   businessDate: today,
+})
+
+/** The form that writes this movement again. */
+export const formOfMovement = (
+  m: Pick<NewMovement, 'type' | 'qty' | 'reason' | 'businessDate'>,
+): AdjustFormState => ({
+  kind: m.type === MOVEMENT_TYPES.RETURN ? 'return' : 'adjust',
+  direction: m.qty < 0 ? 'down' : 'up',
+  qtyText: String(Math.abs(m.qty)),
+  reason: m.reason ?? '',
+  businessDate: m.businessDate,
 })
 
 /** What was counted on the shelf of an item that the book has below zero. */

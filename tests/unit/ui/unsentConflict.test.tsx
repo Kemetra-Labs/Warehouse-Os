@@ -1,5 +1,6 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
+import { MemoryRouter, useLocation } from 'react-router'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { OutboxEntry } from '../../../src/data/outbox'
 import { CONFLICT_MESSAGE } from '../../../src/data/post'
@@ -9,14 +10,38 @@ import { buttonByText, click, flush } from '../../helpers/dom'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
-const mocks = vi.hoisted(() => ({ rows: [] as unknown[], markReviewed: vi.fn() }))
+const mocks = vi.hoisted(() => ({
+  rows: [] as unknown[],
+  drafts: [] as unknown[],
+  markReviewed: vi.fn(),
+  markDropped: vi.fn(),
+  restore: vi.fn(),
+  draftFromRefused: vi.fn(),
+  deleteRefusedDraft: vi.fn(),
+  retryOutboxEntry: vi.fn(),
+}))
+vi.mock('../../../src/data/repos/unsent', () => mocks)
+vi.mock('../../../src/app/AuthProvider', () => ({
+  useAuth: () => ({ state: { status: 'signedIn', user: { uid: 'owner' } } }),
+}))
 vi.mock('../../../src/data/DataProvider', () => {
   const outbox = {
     list: () => Promise.resolve(mocks.rows),
     subscribe: () => () => undefined,
     markReviewed: mocks.markReviewed,
+    markDropped: mocks.markDropped,
+    restore: mocks.restore,
   }
-  return { useData: () => ({ outbox, items: [], invalidDocs: [] }) }
+  return {
+    useData: () => ({
+      outbox,
+      items: [],
+      movements: [],
+      invalidDocs: [],
+      issueBatchesLoaded: true,
+      stored: { entries: [], drafts: mocks.drafts },
+    }),
+  }
 })
 
 const row = (over: Partial<OutboxEntry>): OutboxEntry => ({
@@ -24,7 +49,7 @@ const row = (over: Partial<OutboxEntry>): OutboxEntry => ({
   kind: 'entry',
   payload: {},
   status: 'failed',
-  error: 'permission-denied',
+  error: 'permission-denied: no',
   createdAt: 1,
   ...over,
 })
@@ -32,7 +57,12 @@ const row = (over: Partial<OutboxEntry>): OutboxEntry => ({
 let host: HTMLDivElement
 let root: Root
 beforeEach(() => {
-  mocks.markReviewed.mockReset().mockResolvedValue(undefined)
+  vi.resetAllMocks()
+  for (const m of [mocks.markReviewed, mocks.markDropped, mocks.restore]) {
+    m.mockResolvedValue(undefined)
+  }
+  mocks.retryOutboxEntry.mockResolvedValue({ ok: true, outcome: Promise.resolve('acked') })
+  mocks.drafts = []
   host = document.createElement('div')
   document.body.append(host)
   root = createRoot(host)
@@ -41,9 +71,19 @@ afterEach(() => {
   act(() => root.unmount())
   host.remove()
 })
+const Where = () => <output>{useLocation().pathname}</output>
+const where = () => host.querySelector('output')?.textContent
+
 async function mount(rows: OutboxEntry[]) {
   mocks.rows = rows
-  await act(async () => root.render(<Unsent />))
+  await act(async () =>
+    root.render(
+      <MemoryRouter>
+        <Unsent />
+        <Where />
+      </MemoryRouter>,
+    ),
+  )
   await flush()
 }
 
@@ -55,8 +95,41 @@ it('a conflict explains itself and is closed by reviewing it, not by a retry', a
   expect(mocks.markReviewed).toHaveBeenCalledWith('r1')
 })
 
+const receipt = {
+  supplier: 'الأمل',
+  deliveryNo: '55',
+  invoiceNo: '',
+  invoiceDate: null,
+  supplyRequestNo: null,
+  supplyOrderNo: null,
+  businessDate: '2026-10-12',
+  lines: [],
+}
+const entry = {
+  kind: 'receipt',
+  businessDate: '2026-10-12',
+  createdBy: 'owner',
+  deviceId: 'dev',
+  movements: [],
+  receipt,
+  issue: null,
+  target: null,
+  reason: null,
+}
+const refused = row({ payload: { id: 'r1', entry, label: 'استلام إذن 55', gtinLinks: [] } })
+const draft = (over: object) => ({
+  ...receipt,
+  id: 'r1',
+  kind: 'receipt',
+  status: 'draft',
+  ...over,
+})
+
 it('an ordinary refusal keeps its retry', async () => {
-  await mount([row({})])
+  await mount([refused])
+  click(buttonByText(host, 'إعادة المحاولة'))
+  expect(mocks.retryOutboxEntry).toHaveBeenCalledWith(refused, expect.anything())
+  expect(host.textContent).toContain('قواعد السيرفر أقدم')
   expect(buttonByText(host, 'إعادة المحاولة')).toBeTruthy()
   expect(buttonByText(host, 'تمام، راجعت')).toBeFalsy()
 })
@@ -86,4 +159,59 @@ it('says edits still wait, and not that all was sent', async () => {
   expect(host.textContent).not.toContain('كل المستندات اتبعتت')
   act(() => syncStore.clearRejected())
   act(() => syncStore.reportPending('test', 0))
+})
+
+it('fixing writes the refused document back as its draft and opens it', async () => {
+  await mount([refused])
+  click(buttonByText(host, 'صلّحه'))
+  expect(mocks.draftFromRefused).toHaveBeenCalledWith(refused)
+  expect(where()).toBe('/receive/r1')
+})
+
+it('a draft that is still there is opened, not written over', async () => {
+  mocks.drafts = [draft({})]
+  await mount([refused])
+  click(buttonByText(host, 'صلّحه'))
+  expect(mocks.draftFromRefused).not.toHaveBeenCalled()
+  expect(where()).toBe('/receive/r1')
+})
+
+it('asks which one to go on from when the draft differs, and offers no blind retry', async () => {
+  mocks.drafts = [draft({ deliveryNo: '56' })]
+  await mount([refused])
+  expect(buttonByText(host, 'إعادة المحاولة')).toBeFalsy()
+  click(buttonByText(host, 'صلّحه'))
+  expect(where()).toBe('/')
+  click(buttonByText(host, 'المستند اللي اترفض (ياخد مكان المسودة)'))
+  expect(mocks.draftFromRefused).toHaveBeenCalledWith(refused)
+  expect(where()).toBe('/receive/r1')
+})
+
+it('cancelling asks first, then closes the document and deletes its draft', async () => {
+  mocks.drafts = [draft({})]
+  await mount([refused])
+  click(buttonByText(host, 'الغيه'))
+  expect(mocks.markDropped).not.toHaveBeenCalled()
+  click(buttonByText(host, 'أيوه، الغيه'))
+  await flush()
+  expect(mocks.markDropped).toHaveBeenCalledWith(['r1'])
+  expect(mocks.deleteRefusedDraft).toHaveBeenCalledWith('r1')
+})
+
+it('cancelling keeps a draft that was edited since', async () => {
+  mocks.drafts = [draft({ deliveryNo: '56' })]
+  await mount([refused])
+  click(buttonByText(host, 'الغيه'))
+  expect(host.textContent).toContain('هتفضل زي ما هي')
+  click(buttonByText(host, 'أيوه، الغيه'))
+  await flush()
+  expect(mocks.markDropped).toHaveBeenCalledWith(['r1'])
+  expect(mocks.deleteRefusedDraft).not.toHaveBeenCalled()
+})
+
+it('a cancelled document is out of the count and can be brought back', async () => {
+  await mount([{ ...refused, status: 'dropped' }])
+  expect(host.textContent).toContain('مفيش حاجة متعلّقة')
+  click(buttonByText(host, 'رجّعه'))
+  expect(mocks.restore).toHaveBeenCalledWith('r1')
 })

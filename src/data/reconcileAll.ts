@@ -14,18 +14,24 @@ export interface ReconcileOptions {
 
 const DEFAULT_RETRY_MS = 30_000
 
+export interface Reconciling {
+  /** Something sent since then was not answered: ask about it too, after `retryMs`. */
+  readonly note: () => void
+  readonly stop: () => void
+}
+
 /**
  * Re-checks the documents that were waiting when the app started. One pass at once; while any
  * could not be checked (the server was unreachable, so the ack may or may not have landed), it
  * passes again when the browser says it is online and every `retryMs` anyway, because `online`
  * does not fire when the device thinks it has a network that does not reach the server.
- * Returns a function that stops it.
  */
 export function startReconciling(
   runs: readonly ReconcileRun[],
   { target, report, retryMs = DEFAULT_RETRY_MS }: ReconcileOptions,
-): () => void {
+): Reconciling {
   let stopped = false
+  let noted = false
   let running = false
   let again = false
   let unverified = 0
@@ -50,6 +56,9 @@ export function startReconciling(
           runs.map((run) => run().catch((): readonly ReattachResult[] => [])),
         )
         unverified = results.flat().filter((r) => r === 'pending').length
+        // Noted during the pass: it may not have been on the pass's list.
+        if (noted) unverified = Math.max(unverified, 1)
+        noted = false
         if (!stopped) report(unverified)
       } while (again && !stopped)
     } finally {
@@ -66,9 +75,18 @@ export function startReconciling(
   target.addEventListener('online', onOnline)
   void pass()
 
-  return () => {
-    stopped = true
-    clearTimer()
-    target.removeEventListener('online', onOnline)
+  return {
+    note() {
+      if (running) noted = true
+      if (running || stopped || unverified > 0) return
+      unverified = 1
+      report(unverified)
+      timer = setTimeout(() => void pass(), retryMs)
+    },
+    stop() {
+      stopped = true
+      clearTimer()
+      target.removeEventListener('online', onOnline)
+    },
   }
 }

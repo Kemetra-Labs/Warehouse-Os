@@ -18,6 +18,10 @@ function canonical(value: unknown): unknown {
 const movementIds = (list: unknown): unknown[] =>
   Array.isArray(list) ? list.map((m) => (m as { id?: unknown } | null)?.id ?? null) : []
 
+/** Whether two values are one content, whatever the order of their keys. */
+export const sameContent = (a: unknown, b: unknown): boolean =>
+  JSON.stringify(canonical(a)) === JSON.stringify(canonical(b))
+
 /**
  * Whether the entry the server holds is the one this device meant to post. Movement ids are not
  * enough: they are only `{draft id}-L{n}`, so the same draft posted from two devices with other
@@ -29,6 +33,5 @@ export function sameEntry(held: Readonly<Record<string, unknown>>, mine: NewEntr
     mine.kind === 'cancel'
       ? [e.kind, e.target, movementIds(e.movements)]
       : [e.kind, e.businessDate, e.movements, e.receipt, e.issue, e.count]
-  const same = (v: unknown): string => JSON.stringify(canonical(v))
-  return same(pick(held)) === same(pick({ ...mine }))
+  return sameContent(pick(held), pick({ ...mine }))
 }
