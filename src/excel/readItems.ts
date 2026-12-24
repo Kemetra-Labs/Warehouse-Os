@@ -12,10 +12,15 @@ const NOT_SET = new Set(['غير محددة', '—', '-'])
 
 const importedItemSchema = itemSchema.omit({ updatedAt: true })
 
+/** Fields that get a value of their own when their cell is empty. */
+export type DefaultedField = 'unit' | 'active'
+
 export interface ItemsRead {
   readonly items: ImportedItem[]
   readonly rejectedGtins: RejectedGtin[]
   readonly openingBalances: Record<string, number>
+  /** By item code: which of those cells were empty. */
+  readonly blanks: Record<string, readonly DefaultedField[]>
 }
 
 function badRow(row: number, what: string): ImportError {
@@ -77,6 +82,7 @@ export function readItems(ws: XLSX.WorkSheet): ItemsRead {
   const items: ImportedItem[] = []
   const rejectedGtins: RejectedGtin[] = []
   const openingBalances: Record<string, number> = {}
+  const blanks: Record<string, readonly DefaultedField[]> = {}
   const seen = new Set<string>()
   const end = lastRow(ws)
   for (let row = ITEMS_FIRST_ROW; row <= end; row += 1) {
@@ -90,11 +96,15 @@ export function readItems(ws: XLSX.WorkSheet): ItemsRead {
     }
     seen.add(item.code)
     items.push(item)
+    blanks[item.code] = [
+      ...(textOf(cellAt(ws, 'H', row)) === null ? (['unit'] as const) : []),
+      ...(textOf(cellAt(ws, 'P', row)) === null ? (['active'] as const) : []),
+    ]
     const opening = numberOf(cellAt(ws, 'I', row))
     if (opening !== null) openingBalances[item.code] = opening
   }
   if (items.length === 0) {
     throw new ImportError('no-items', 'القائمة الاساسية فاضية: مفيش أصناف تتستورد')
   }
-  return { items, rejectedGtins, openingBalances }
+  return { items, rejectedGtins, openingBalances, blanks }
 }

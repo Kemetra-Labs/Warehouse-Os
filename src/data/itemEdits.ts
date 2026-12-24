@@ -5,6 +5,7 @@ import {
   isUnsent,
   markTried,
   mergeHeld,
+  needsChoice,
   newItem,
   takenKey,
   followItems,
@@ -324,6 +325,13 @@ export function getItemEdits(): ItemEditStore {
   deviceStore ??= createItemEditStore(deviceStorage())
   return deviceStore
 }
+
+/** How many of these items wait for a person to pick between this device's value and another's. */
+export const clashesAmong = (codes: readonly string[], store = getItemEdits()): number =>
+  codes.filter((code) => {
+    const held = store.getState()[code]
+    return held !== undefined && needsChoice(held)
+  }).length
 
 /** To be called with the server's items whenever they change. */
 export const followServer = (items: readonly Item[], store = getItemEdits()): void =>

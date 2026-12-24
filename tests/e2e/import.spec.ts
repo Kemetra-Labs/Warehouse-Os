@@ -5,6 +5,7 @@ import {
   EMULATORS,
   ensureOwnerAccount,
   NEEDS_EMULATORS,
+  seedItems,
   signInAsOwner,
 } from './emulatorApi'
 
@@ -39,6 +40,38 @@ test.describe('import the workbook', () => {
     await page.reload()
     await expect(page.getByText(/اتستورد قبل كده بتاريخ \d{2}\/\d{2}\/\d{4}/)).toBeVisible()
     await expect(page.getByRole('button', { name: 'استورد', exact: true })).toHaveCount(0)
+  })
+
+  test('an item written by hand keeps its values, except the ones taken from the file', async ({
+    page,
+    request,
+  }) => {
+    await clearStore(request)
+    // In the fixture: "صنف تجريبي باء", 8 pounds.
+    await seedItems(request, [
+      { code: 'AAA-02', page: 2, nameAr: 'اسم كتبته بإيدي', priceMinor: 900 },
+    ])
+    await signInAsOwner(page, 'test-owner')
+    await expect(page.getByText('المخزن لسه فاضي')).toHaveCount(0)
+    await page.goto('/import')
+    await page.locator('input[type="file"]').first().setInputFiles(FIXTURE)
+
+    const name = page.getByRole('group', { name: 'الاسم بالعربي' })
+    await expect(name.getByRole('radio', { name: /في البرنامج/ })).toBeChecked()
+    await name.getByText('صنف تجريبي باء').click()
+    await expect(page.getByRole('group', { name: 'السعر' })).toContainText('9.00')
+    await page.getByRole('button', { name: 'استورد', exact: true }).click()
+    await expect(page.getByText('تم الاستيراد')).toBeVisible({ timeout: 30_000 })
+    await expect(page.getByTestId('picks-saved')).toContainText('صنف واحد')
+
+    // The rest can still be taken later, from the same file.
+    await page.reload()
+    await page.locator('input[type="file"]').first().setInputFiles(FIXTURE)
+    await expect(name).toHaveCount(0)
+    await page.getByRole('group', { name: 'السعر' }).getByText('8.00').click()
+    await page.getByTestId('save-picks').click()
+    await expect(page.getByTestId('picks-saved')).toBeVisible()
+    await expect(page.getByRole('group', { name: 'السعر' })).toHaveCount(0)
   })
 })
 

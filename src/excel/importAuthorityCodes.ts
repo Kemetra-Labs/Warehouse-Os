@@ -25,12 +25,16 @@ const CONFIRMED = new Set(CONFIRM_MARKS.map((m) => normalizeArabic(m)))
 const HEADER_SCAN_ROWS = 20
 const NO_CODE = '—'
 
-export type RejectReason =
-  'invalid-code' | 'duplicate-in-file' | 'held-by-other-item' | 'already-different'
+export type RejectReason = 'invalid-code' | 'duplicate-in-file' | 'held-by-other-item'
 
 export interface AuthorityUpdate {
   readonly itemCode: string
   readonly authorityCode: string
+}
+
+/** A confirmed row whose item already has another code: applied only if a person picks it. */
+export interface AuthorityChange extends AuthorityUpdate {
+  readonly current: string
 }
 
 export interface AuthorityRejection {
@@ -45,6 +49,7 @@ export interface AuthorityRejection {
 
 export interface AuthorityImport {
   readonly updates: readonly AuthorityUpdate[]
+  readonly changes: readonly AuthorityChange[]
   /** Confirmed rows whose item already holds exactly that code. */
   readonly unchanged: number
   readonly skippedUnconfirmed: number
@@ -184,6 +189,7 @@ export function planAuthorityImport(
   const codesOfItem = groupBy(unique, 'itemCode')
   const itemsOfCode = groupBy(unique, 'authorityCode')
   const updates: AuthorityUpdate[] = []
+  const changes: AuthorityChange[] = []
   let unchanged = 0
 
   for (const c of unique) {
@@ -205,12 +211,16 @@ export function planAuthorityImport(
       reject('duplicate-in-file')
     } else if (holder) reject('held-by-other-item', holder.code)
     else if (current === c.authorityCode) unchanged += 1
-    else if (current !== null) reject('already-different')
-    else updates.push({ itemCode: c.itemCode, authorityCode: c.authorityCode })
+    else {
+      const update = { itemCode: c.itemCode, authorityCode: c.authorityCode }
+      if (current === null) updates.push(update)
+      else changes.push({ ...update, current })
+    }
   }
 
   return {
     updates,
+    changes,
     unchanged,
     skippedUnconfirmed,
     unknownCodes,

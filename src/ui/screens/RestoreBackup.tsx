@@ -9,6 +9,7 @@ import {
 } from '../../data/restoreWriter'
 import { readBackup, type BackupRead } from '../../excel/readBackup'
 import { Button } from '../components/Button'
+import { RestorePreview } from './RestorePreview'
 import { STALLED, useStalled } from '../useStalled'
 import shared from './ImportParity.module.css'
 import styles from './Exports.module.css'
@@ -37,6 +38,7 @@ export function RestoreBackup({ makeStore = createRestoreStore }: RestoreBackupP
   const { state } = useAuth()
   const [stage, setStage] = useState<Stage>({ kind: 'idle' })
   const [errors, setErrors] = useState<readonly string[]>([])
+  const [accepted, setAccepted] = useState(false)
 
   const uid = state.status === 'signedIn' ? state.user.uid : null
   const busy = stage.kind === 'checking' || stage.kind === 'writing'
@@ -46,6 +48,7 @@ export function RestoreBackup({ makeStore = createRestoreStore }: RestoreBackupP
     e.target.value = ''
     if (!file || uid === null) return
     setErrors([])
+    setAccepted(false)
     setStage({ kind: 'checking' })
     try {
       const read = readBackup(await file.arrayBuffer())
@@ -148,90 +151,21 @@ export function RestoreBackup({ makeStore = createRestoreStore }: RestoreBackupP
       {stage.kind === 'checking' ? <p className={styles.note}>بيراجع الملف...</p> : null}
       {ready ? (
         <>
-          <ul className={styles.list} aria-label="ملخص الاستعادة" data-testid="restore-summary">
-            <li>
-              أصناف هتتضاف: <b>{ready.summary.itemsToWrite}</b> (موجود قبل كده:{' '}
-              {ready.summary.itemsSkipped})
-            </li>
-            <li>
-              حركات هتتضاف: <b>{ready.summary.movementsToWrite}</b> (موجود قبل كده:{' '}
-              {ready.summary.movementsSkipped})
-            </li>
-            <li>
-              مستندات هتتضاف: <b>{ready.summary.entriesToWrite}</b>
-            </li>
-            {ready.summary.draftsToWrite > 0 ? (
-              <li>
-                مسودات هتتضاف: <b>{ready.summary.draftsToWrite}</b>
-              </li>
-            ) : null}
-            {ready.summary.photosToWrite > 0 ? (
-              <li>
-                صور هتتضاف: <b>{ready.summary.photosToWrite}</b> (الحجم الصغير)
-              </li>
-            ) : null}
-            {ready.summary.ordersToWrite > 0 ? (
-              <li>
-                سجلات طلبات هتتضاف: <b>{ready.summary.ordersToWrite}</b>
-              </li>
-            ) : null}
-            {ready.summary.pastOrdersToWrite > 0 ? (
-              <li>
-                طلبات قديمة هتتضاف: <b>{ready.summary.pastOrdersToWrite}</b>
-              </li>
-            ) : null}
-            {ready.summary.kitsToWrite > 0 ? (
-              <li>
-                أطقم هتتضاف: <b>{ready.summary.kitsToWrite}</b>
-              </li>
-            ) : null}
-            {ready.summary.settlementsToWrite > 0 ? (
-              <li>
-                تسويات ناقص هتتضاف: <b>{ready.summary.settlementsToWrite}</b>
-              </li>
-            ) : null}
-            {ready.summary.settings ? <li>الإعدادات وسجل اللصق في الإكسيل هيرجعوا.</li> : null}
-          </ul>
-          {ready.read.settings === null ? (
-            <p className={styles.warning} role="alert">
-              النسخة دي قديمة ومفيهاش سجل السطور اللي اتلصقت في الإكسيل. بعد الاستعادة، السطور دي
-              هتظهر تاني في التصدير. راجعها قبل ما تلصق عشان ما تتكررش.
-            </p>
-          ) : null}
-          {ready.summary.photosRefused > 0 ? (
-            <p className={styles.warning} role="alert">
-              في النسخة {ready.summary.photosRefused} صورة مش هترجع دلوقتي، لأن قواعد السيرفر قديمة.
-              انشر نسخة البرنامج الجديدة واعمل الاستعادة تاني، ومفيش حاجة هتتكرر.
-            </p>
-          ) : null}
-          {ready.summary.pastOrdersRefused > 0 ? (
-            <p className={styles.warning} role="alert">
-              في النسخة {ready.summary.pastOrdersRefused} طلب قديم مش هيرجع دلوقتي، لأن قواعد
-              السيرفر قديمة. انشر نسخة البرنامج الجديدة واعمل الاستعادة تاني، ومفيش حاجة هتتكرر.
-            </p>
-          ) : null}
-          {ready.summary.kitsRefused > 0 ? (
-            <p className={styles.warning} role="alert">
-              في النسخة {ready.summary.kitsRefused} طقم مش هيرجع دلوقتي، لأن قواعد السيرفر قديمة.
-              انشر نسخة البرنامج الجديدة واعمل الاستعادة تاني، ومفيش حاجة هتتكرر.
-            </p>
-          ) : null}
-          {ready.summary.settlementsRefused > 0 ? (
-            <p className={styles.warning} role="alert">
-              في النسخة {ready.summary.settlementsRefused} تسوية ناقص مش هترجع دلوقتي، لأن قواعد
-              السيرفر قديمة. انشر نسخة البرنامج الجديدة واعمل الاستعادة تاني، ومفيش حاجة هتتكرر.
-            </p>
-          ) : null}
-          {ready.summary.ordersRefused > 0 ? (
-            <p className={styles.warning} role="alert">
-              في النسخة {ready.summary.ordersRefused} طلب في الطريق مش هيرجع دلوقتي، لأن قواعد
-              السيرفر قديمة. انشر نسخة البرنامج الجديدة واعمل الاستعادة تاني، ومفيش حاجة هتتكرر.
-            </p>
+          <RestorePreview read={ready.read} summary={ready.summary} />
+          {ready.read.doubts.length > 0 && !nothing ? (
+            <label className={shared.accept}>
+              <input
+                type="checkbox"
+                checked={accepted}
+                onChange={(e) => setAccepted(e.target.checked)}
+              />
+              <span>عرفت إن الملف مش سليم بالكامل، وموافق أرجّع الموجود فيه.</span>
+            </label>
           ) : null}
           <div className={styles.actions}>
             <Button
               variant="secondary"
-              disabled={nothing}
+              disabled={nothing || (ready.read.doubts.length > 0 && !accepted)}
               onClick={() => void apply(ready.read, ready.summary)}
             >
               {nothing ? 'مفيش حاجة تتستعاد' : 'استعد دلوقتي'}

@@ -1,0 +1,35 @@
+.lead {
+  margin: 0;
+}
+
+.changes {
+  display: grid;
+  gap: var(--space-2);
+}
+
+/* A folded list on the card: its count is the button that opens it. */
+.more {
+  padding-inline: var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--panel-2);
+  font-size: var(--text-sm);
+}
+
+.more summary {
+  display: list-item;
+  padding-block: var(--space-3);
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.more ul {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0 var(--space-4) var(--space-3);
+}
+
+.field {
+  display: block;
+  color: var(--muted);
+}

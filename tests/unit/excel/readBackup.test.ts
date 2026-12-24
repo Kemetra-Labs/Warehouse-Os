@@ -6,7 +6,13 @@ import { selectExportable } from '../../../src/excel/ledgerPlan'
 import { project, type StoredDraft, type StoredEntry } from '../../../src/domain/entry'
 import { toDraftDoc } from '../../../src/domain/receipt'
 import { entrySchema, type Item } from '../../../src/domain/types'
-import { backupFile, DATA_PART_CHARS, DATA_SHEET, type BackupData } from '../../../src/excel/backup'
+import {
+  backupFile,
+  buildBackupWorkbook,
+  DATA_PART_CHARS,
+  DATA_SHEET,
+  type BackupData,
+} from '../../../src/excel/backup'
 import { readBackup } from '../../../src/excel/readBackup'
 import { item, ts } from '../../helpers/exportFixtures'
 import { draftWith } from '../../helpers/receiptFixtures'
@@ -288,6 +294,91 @@ describe('readBackup', () => {
     expect(JSON.stringify(big).length).toBeGreaterThan(DATA_PART_CHARS)
     expect(back.errors).toEqual([])
     expect(back.entries[0]?.movements).toHaveLength(300)
+  })
+
+  it('says when it was made, and has no doubt about a file as it was written', async () => {
+    const back = readBackup(
+      toBuffer(new Uint8Array(await buildBackupWorkbook(FULL, 77).xlsx.writeBuffer())),
+    )
+    expect(back.manifest).toEqual({
+      madeAtMs: 77,
+      counts: { item: 2, entry: 2, draft: 1, settings: 1 },
+    })
+    expect(back.doubts).toEqual([])
+  })
+
+  it('keeps a space at the very place where a long text is cut', async () => {
+    const at = JSON.stringify({ ...item('SCR-01'), note: '' }).length
+    const long = item('SCR-01', { nameEn: 'a '.repeat(DATA_PART_CHARS + at) })
+    const back = await read(data({ items: [long], entries: [], drafts: [] }))
+    expect(back.errors).toEqual([])
+    expect(back.doubts).toEqual([])
+    expect(back.items[0]?.nameEn).toBe(long.nameEn)
+  })
+
+  it('names what is missing, and what was edited though it can still be read', async () => {
+    const back = await read(FULL, (book) => {
+      const sheet = book.getWorksheet(DATA_SHEET)!
+      sheet.eachRow((row) => {
+        const cell = row.getCell(4)
+        if (row.getCell(2).value === 'r1')
+          cell.value = String(cell.value).replace('"qty":5', '"qty":9')
+      })
+      sheet.spliceRows(3, 1)
+    })
+    expect(back.errors).toEqual([])
+    expect(back.doubts).toEqual([
+      'الأصناف: المفروض 2، والموجود في الملف 1.',
+      'المستند r1: اتغيّر بعد ما النسخة اتعملت.',
+    ])
+    expect(back.itemless).toEqual(['SCR-01'])
+  })
+
+  it('refuses a document that lost a middle part, though the rest reads as JSON', async () => {
+    // Every movement has a long note, so that the cuts fall inside the notes.
+    const many = Array.from({ length: 12 }, (_, i) =>
+      movement(`big-L${i + 1}`, { note: 'ن'.repeat(DATA_PART_CHARS) }),
+    )
+    const big = entry('big', { movements: many })
+    const back = await read(data({ items: ITEMS, entries: [big], drafts: [] }), (book) => {
+      const sheet = book.getWorksheet(DATA_SHEET)!
+      sheet.eachRow((row) => {
+        if (row.getCell(2).value === 'big' && row.getCell(3).value === 5)
+          row.getCell(1).value = null
+      })
+    })
+    expect(back.errors).toEqual(['المستند big: البيانات مقطوعة أو متعدّلة.'])
+  })
+
+  it('leaves out a cancel whose document is among the lost rows, and says so', async () => {
+    const back = await read(FULL, (book) => {
+      const sheet = book.getWorksheet(DATA_SHEET)!
+      sheet.eachRow((row) => {
+        if (row.getCell(2).value === 'r1') row.getCell(1).value = null
+      })
+    })
+    expect(back.errors).toEqual([])
+    expect(back.entries).toEqual([])
+    expect(back.doubts.join()).toContain('المستندات: المفروض 2، والموجود في الملف 1')
+    expect(back.doubts.join()).toContain('cancel-r1')
+  })
+
+  it('gives back text that a cell would change', async () => {
+    const nameEn = `_x0041_ \u007f ${'😀'.repeat(DATA_PART_CHARS)}`
+    const back = await read(data({ items: [item('SCR-01', { nameEn })], entries: [], drafts: [] }))
+    expect(back.doubts).toEqual([])
+    expect(back.items[0]?.nameEn).toBe(nameEn)
+  })
+
+  it('does not know whether a file made before this is whole, and doubts nothing in it', async () => {
+    const back = await read(FULL, (book) => {
+      const sheet = book.getWorksheet(DATA_SHEET)!
+      sheet.getCell('D2').value = '{}'
+      sheet.eachRow((row) => (row.getCell(5).value = null))
+    })
+    expect(back.errors).toEqual([])
+    expect(back.doubts).toEqual([])
+    expect(back.manifest).toBeNull()
   })
 
   it('refuses a file that is not a backup of this app', async () => {

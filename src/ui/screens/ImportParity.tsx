@@ -4,17 +4,24 @@ import { useAuth } from '../../app/AuthProvider'
 import { toMillis } from '../../data/convert'
 import { useData } from '../../data/DataProvider'
 import { getDeviceId } from '../../data/deviceId'
+import { clashesAmong } from '../../data/itemEdits'
 import { createImportStore } from '../../data/repos/importStore'
+import { updateItems, type ItemEdit } from '../../data/repos/items'
+import { settleQuickly } from '../../data/settle'
+import { lastPurchases } from '../../domain/entry'
+import { pageClashes, pickedPatch, workbookDiffs, type Picks } from '../../domain/itemDiffs'
 import { AlreadyImportedError, runImport, type ImportProgress } from '../../data/importWriter'
 import { ImportError } from '../../excel/errors'
 import { importWorkbook } from '../../excel/importWorkbook'
 import { computeParity, type ParityReport } from '../../excel/parity'
 import type { ImportResult } from '../../excel/types'
+import { countOf } from '../../domain/arabicCount'
 import { Button } from '../components/Button'
 import { STALLED, useStalled } from '../useStalled'
 import { AuthorityImport } from './AuthorityImport'
 import { alreadyImportedMessage } from './importView'
 import { ParityResult } from './ParityResult'
+import { WorkbookDiffs } from './WorkbookDiffs'
 import styles from './ImportParity.module.css'
 import { usePageBar } from '../components/PageBar'
 
@@ -29,6 +36,8 @@ function openingTotal(result: ImportResult): number {
   return Object.values(result.openingBalances).reduce((sum, n) => sum + n, 0)
 }
 
+const NO_PICKS: Picks = new Set()
+const PICKS_REFUSED = 'اختياراتك من الملف ما اتسجلتش. راجعها وسجّلها تاني.'
 const GENERIC_ERROR = 'حصلت مشكلة غير متوقعة. جرّب تاني.'
 
 function messageOf(err: unknown): string {
@@ -43,10 +52,12 @@ function messageOf(err: unknown): string {
 export default function ImportParity() {
   usePageBar('استيراد ملف الإكسيل')
   const { state } = useAuth()
-  const { items, movements, settings } = useData()
+  const { items, movements, settings, stored } = useData()
   const [stage, setStage] = useState<Stage>({ kind: 'idle' })
   const [error, setError] = useState<string | null>(null)
   const [accepted, setAccepted] = useState(false)
+  const [picks, setPicks] = useState<Picks>(NO_PICKS)
+  const [saved, setSaved] = useState<string | null>(null)
   const fileName = useRef('')
 
   const imported = settings.workbookImport
@@ -70,12 +81,54 @@ export default function ImportParity() {
     return { report: preview, source: 'معاينة قبل الحفظ' }
   }, [result, imported, items, movements])
 
+  const diffs = useMemo(
+    () => (result ? workbookDiffs(result.items, items, result.blanks) : []),
+    [result, items],
+  )
+  const blocked = pageClashes(diffs, picks, items).length > 0
+
+  /** The picked values, over the stored items they were shown against. */
+  const pickedEdits = (): ItemEdit[] => {
+    const byCode = new Map(stored.items.map((i) => [i.code, i]))
+    const bought = lastPurchases(movements)
+    return diffs.flatMap((d) => {
+      const base = byCode.get(d.item.code)
+      const patch = pickedPatch(d, picks)
+      if (!base || Object.keys(patch).length === 0) return []
+      return [{ base, patch, over: bought.get(base.code)?.receiptId ?? null }]
+    })
+  }
+
+  const savePicks = async (edits: readonly ItemEdit[]): Promise<boolean> => {
+    const outcome = await settleQuickly(updateItems(edits))
+    if (outcome === 'failed') {
+      setError(PICKS_REFUSED)
+      return false
+    }
+    // Only what was saved: another value may have been picked meanwhile.
+    setPicks((now) => new Set([...now].filter((key) => !picks.has(key))))
+    if (edits.length > 0) {
+      const what = countOf(edits.length, 'item')
+      const clashes = clashesAmong(edits.map((e) => e.base.code))
+      setSaved(
+        clashes > 0
+          ? `اختيارك اتسجّل، بس فيه أصناف الجهاز التاني غيّرها في نفس الوقت (${clashes}). افتح الرئيسية واختار.`
+          : outcome === 'pending'
+            ? `اتعدّل ${what} على الجهاز، والتعديل لسه بيتبعت للسيرفر.`
+            : `اتعدّل ${what} من الملف.`,
+      )
+    }
+    return true
+  }
+
   const onFile = async (e: ChangeEvent<HTMLInputElement>): Promise<void> => {
     const file = e.target.files?.[0]
     e.target.value = ''
     if (!file) return
     setError(null)
     setAccepted(false)
+    setPicks(NO_PICKS)
+    setSaved(null)
     setStage({ kind: 'reading' })
     try {
       fileName.current = file.name
@@ -96,6 +149,8 @@ export default function ImportParity() {
   const start = async (): Promise<void> => {
     if (!result || state.status !== 'signedIn') return
     setError(null)
+    // Worked out now: the import brings the items it adds, and these are about the ones before it.
+    const edits = pickedEdits()
     setStage({ kind: 'writing', progress: null })
     try {
       await runImport({
@@ -105,7 +160,8 @@ export default function ImportParity() {
         ctx: { uid: state.user.uid, deviceId: getDeviceId(), fileName: fileName.current },
         onProgress: (progress) => setStage({ kind: 'writing', progress }),
       })
-      setStage({ kind: 'done' })
+      const ok = await savePicks(edits)
+      setStage(ok ? { kind: 'done' } : { kind: 'ready', fileName: fileName.current, result })
     } catch (err) {
       setError(messageOf(err))
       setStage({ kind: 'ready', fileName: fileName.current, result })
@@ -165,6 +221,30 @@ export default function ImportParity() {
 
       {report ? <ParityResult report={report.report} source={report.source} /> : null}
 
+      <WorkbookDiffs
+        diffs={diffs}
+        items={items}
+        picks={picks}
+        disabled={busy}
+        onPicks={(next) => {
+          setPicks(next)
+          setSaved(null)
+        }}
+        onSave={
+          imported
+            ? () => {
+                setError(null)
+                void savePicks(pickedEdits())
+              }
+            : null
+        }
+      />
+      {saved ? (
+        <p className={styles.done} role="status" data-testid="picks-saved">
+          {saved}
+        </p>
+      ) : null}
+
       {result && result.warnings.length > 0 ? (
         <details className={styles.warnings}>
           <summary>تنبيهات ({result.warnings.length})</summary>
@@ -217,7 +297,7 @@ export default function ImportParity() {
           <Button
             variant="primary"
             size="main"
-            disabled={busy || (mismatched > 0 && !accepted)}
+            disabled={busy || blocked || (mismatched > 0 && !accepted)}
             onClick={() => void start()}
           >
             {stage.kind === 'writing' ? 'بيستورد...' : 'استورد'}

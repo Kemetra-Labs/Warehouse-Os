@@ -7,6 +7,7 @@ import type { Order, PastOrder } from '../domain/orders'
 import type { Settlement } from '../domain/missing'
 import type { SmallPhoto } from '../domain/photos'
 import type { IssueBatch, Item, Receipt, Settings } from '../domain/types'
+import { rowMark, type Manifest } from './backupCheck'
 import { backupFileName, workbookBytes, type XlsxFile } from './bytes'
 import { PAGE_SETUP, withArial } from './sheetSetup'
 
@@ -345,9 +346,17 @@ export interface BackupData {
 
 type DataRow = readonly [type: string, id: string, part: number, json: string]
 
+/**
+ * What an .xlsx cell does not give back as it was: half of a pair where a text is cut, a control
+ * character, and `_x`, which starts an escape there. Written the JSON way they all survive.
+ */
+const FRAGILE = /[\u007f-\u009f\ud800-\udfff\ufffe\uffff]|_(?=x)/g
+const cellSafe = (json: string): string =>
+  json.replace(FRAGILE, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`)
+
 /** One stored document as JSON rows; timestamps become milliseconds. */
 function dataRows(type: string, id: string, value: unknown): DataRow[] {
-  const json = JSON.stringify(value)
+  const json = cellSafe(JSON.stringify(value))
   const rows: DataRow[] = []
   for (let i = 0, part = 1; i < json.length || part === 1; i += DATA_PART_CHARS, part += 1) {
     rows.push([type, id, part, json.slice(i, i + DATA_PART_CHARS)])
@@ -375,13 +384,20 @@ function settingsJson(s: Settings, ms: (ts: unknown) => number | null) {
   }
 }
 
+/** First of all rows: when the file was made and how many documents of each kind follow. */
+function manifestRow(rows: readonly DataRow[], madeAtMs: number): DataRow {
+  const counts: Record<string, number> = {}
+  for (const [type, , part] of rows) if (part === 1) counts[type] = (counts[type] ?? 0) + 1
+  const manifest: Manifest = { madeAtMs, counts }
+  return ['format', DATA_FORMAT, 1, JSON.stringify(manifest)]
+}
+
 function storedRows(stored: BackupData['stored']): DataRow[] {
   const ms = (ts: unknown): number | null => {
     const v = toMillis(ts)
     return v > 0 ? v : null
   }
   return [
-    ['format', DATA_FORMAT, 1, '{}'],
     ...stored.items.flatMap(({ updatedAt: _u, priceSetAt, ...item }) =>
       dataRows('item', item.code, { ...item, priceSetAtMs: ms(priceSetAt) }),
     ),
@@ -403,15 +419,21 @@ function storedRows(stored: BackupData['stored']): DataRow[] {
   ]
 }
 
-function addDataSheet(workbook: ExcelJS.Workbook, stored: BackupData['stored']): void {
+function addDataSheet(
+  workbook: ExcelJS.Workbook,
+  stored: BackupData['stored'],
+  madeAtMs: number,
+): void {
   const sheet = workbook.addWorksheet(DATA_SHEET, { views: [{ rightToLeft: true }] })
   sheet.columns = [
     { header: 'النوع', width: 10 },
     { header: 'المعرّف', width: 30 },
     { header: 'الجزء', width: 8 },
     { header: 'البيانات', width: 80 },
+    { header: 'علامة التأكد', width: 12 },
   ]
-  for (const row of storedRows(stored)) sheet.addRow([...row])
+  const rows = storedRows(stored)
+  for (const row of [manifestRow(rows, madeAtMs), ...rows]) sheet.addRow([...row, rowMark(...row)])
 }
 
 function addSheet<T>(
@@ -436,7 +458,7 @@ function addSheet<T>(
  * FR-062: three readable sheets (every field, plain values, no formulas), and the exact data a
  * restore reads (every item, entry and draft, with their times, and the settings).
  */
-export function buildBackupWorkbook(data: BackupData): ExcelJS.Workbook {
+export function buildBackupWorkbook(data: BackupData, madeAtMs = Date.now()): ExcelJS.Workbook {
   const workbook = new ExcelJS.Workbook()
   const documents = [
     ...data.receipts.flatMap(receiptRows),
@@ -446,7 +468,7 @@ export function buildBackupWorkbook(data: BackupData): ExcelJS.Workbook {
   addSheet(workbook, ITEMS_SHEET, ITEM_COLUMNS, data.items)
   addSheet(workbook, MOVEMENTS_SHEET, MOVEMENT_COLUMNS, data.movements)
   addSheet(workbook, DOCUMENTS_SHEET, DOCUMENT_COLUMNS, documents)
-  addDataSheet(workbook, data.stored)
+  addDataSheet(workbook, data.stored, madeAtMs)
   return workbook
 }
 

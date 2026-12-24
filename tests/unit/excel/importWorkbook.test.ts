@@ -9,7 +9,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { ImportError } from '../../../src/excel/errors'
-import { importWorkbook } from '../../../src/excel/importWorkbook'
+import { importWorkbook, ITEMS_SHEET } from '../../../src/excel/importWorkbook'
 import { serialToIso } from '../../../src/excel/serial'
 import { fixtureBuffer, getCell, mutateFixture, setCell, sheet } from '../../helpers/workbook'
 
@@ -382,5 +382,19 @@ describe('serialToIso', () => {
     expect(serialToIso(0)).toBeNull()
     expect(serialToIso(Number.NaN)).toBeNull()
     expect(serialToIso(5_000_000)).toBeNull()
+  })
+})
+
+describe('empty unit and status cells', () => {
+  it('are named, though the item gets the usual values', () => {
+    const res = importWorkbook(
+      mutateFixture((wb) => {
+        setCell(sheet(wb, ITEMS_SHEET), 'H', 6, null)
+        setCell(sheet(wb, ITEMS_SHEET), 'P', 6, null)
+      }),
+    )
+    expect(res.items[1]).toMatchObject({ unit: 'قطعة', active: true })
+    expect(res.blanks['AAA-02']).toEqual(['unit', 'active'])
+    expect(res.blanks['AAA-01']).toEqual([])
   })
 })
