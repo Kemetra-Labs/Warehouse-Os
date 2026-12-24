@@ -71,11 +71,13 @@ export function InvoicePhotos({ receiptId, invoiceNo, differs, cancelled }: Invo
 
   if (cancelled && pages.length === 0) return null
 
-  const close = (): void => {
-    setOpenId(null)
+  /** Each page opens without the delete question, also after a page that went while it was asked. */
+  const show = (id: string | null): void => {
+    setOpenId(id)
     setConfirming(false)
     setAsked(false)
   }
+  const close = (): void => show(null)
 
   const run = async (work: () => Promise<string | null>): Promise<void> => {
     setBusy(true)
@@ -135,7 +137,7 @@ export function InvoicePhotos({ receiptId, invoiceNo, differs, cancelled }: Invo
         <ul className={styles.pages} aria-label="ورق الفاتورة">
           {pages.map((p, i) => (
             <li key={p.id}>
-              <Thumb page={p} label={`ورقة ${i + 1}`} onOpen={() => setOpenId(p.id)} />
+              <Thumb page={p} label={`ورقة ${i + 1}`} onOpen={() => show(p.id)} />
             </li>
           ))}
         </ul>

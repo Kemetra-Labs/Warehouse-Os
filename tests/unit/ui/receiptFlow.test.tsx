@@ -14,6 +14,7 @@ const h = vi.hoisted(() => ({
   getReceipt: vi.fn(),
   deleteDraftDoc: vi.fn(() => Promise.resolve()),
   receipts: [] as unknown[],
+  waiting: [] as { id: string }[],
   copyPages: vi.fn((_from: string, _to: string) => Promise.resolve()),
   deletePages: vi.fn(() => Promise.resolve()),
 }))
@@ -33,7 +34,12 @@ vi.mock('../../../src/app/AuthProvider', () => ({
   useAuth: () => ({ state: { status: 'signedIn', user: { uid: 'u' } } }),
 }))
 vi.mock('../../../src/data/DataProvider', () => ({
-  useData: () => ({ items: ITEMS, receipts: h.receipts, outbox: {}, movements: [] }),
+  useData: () => ({
+    items: ITEMS,
+    receipts: h.receipts,
+    outbox: { list: () => Promise.resolve(h.waiting) },
+    movements: [],
+  }),
 }))
 vi.mock('../../../src/data/deviceId', () => ({ getDeviceId: () => 'dev' }))
 vi.mock('../../../src/domain/dates', async (orig) => ({
@@ -55,6 +61,7 @@ beforeEach(() => {
   h.getReceipt.mockReset()
   h.deleteDraftDoc.mockClear()
   h.receipts = []
+  h.waiting = []
   h.copyPages.mockClear()
   h.deletePages.mockClear()
 })
@@ -313,10 +320,14 @@ describe('ReceiptFlow', () => {
     expect(h.copyPages).toHaveBeenCalledExactlyOnceWith('D', copyId)
   })
 
-  it('leaves the photos when the other device posted the draft', async () => {
+  it.each([
+    ['the other device posted the draft', 'posted', []],
+    ['its refused posting can still be sent again', 'draft', [{ id: 'D' }]],
+  ])('leaves the photos when %s', async (_why, status, waiting) => {
+    h.waiting = waiting
     const draft = { id: 'D', status: 'draft', ...draftWith([goodLine(1, ITEM_A)]) }
     h.getReceipt.mockResolvedValue(draft)
-    h.receipts = [{ ...draft, status: 'posted' }]
+    h.receipts = [{ ...draft, status }]
     mountAt('/receive/D')
     await flush()
     await flush()

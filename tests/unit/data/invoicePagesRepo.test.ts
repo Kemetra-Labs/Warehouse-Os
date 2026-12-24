@@ -13,6 +13,7 @@ const m = vi.hoisted(() => ({
   tx: { get: vi.fn(), delete: vi.fn() },
   read: vi.fn(),
   list: vi.fn(),
+  cached: vi.fn(),
 }))
 vi.mock('../../../src/data/firebase', () => ({ getFirebase: () => ({ db: {} }) }))
 vi.mock('firebase/firestore', async (original) => ({
@@ -23,6 +24,7 @@ vi.mock('firebase/firestore', async (original) => ({
   query: (...parts: string[]) => parts.join('?'),
   getDoc: m.read,
   getDocs: m.list,
+  getDocsFromCache: m.cached,
   getDocsFromServer: m.list,
   runTransaction: (_db: unknown, run: (tx: unknown) => Promise<void>) => run(m.tx),
   writeBatch: () => m.batch,
@@ -32,9 +34,10 @@ const own: InvoicePage = { id: 'a', receiptId: 'r1', fileId: 'a', at: 5 }
 const borrowed: InvoicePage = { id: 'z', receiptId: 'r1', fileId: 'x', at: 6 }
 
 beforeEach(() => {
-  for (const fn of [...Object.values(m.batch), ...Object.values(m.tx), m.read, m.list])
+  for (const fn of [...Object.values(m.batch), ...Object.values(m.tx), m.read, m.list, m.cached])
     fn.mockReset()
   m.batch.commit.mockResolvedValue(undefined)
+  m.cached.mockResolvedValue({ docs: [] })
   m.list.mockResolvedValue({ docs: [own, borrowed].map((p) => ({ data: () => p })) })
 })
 
@@ -61,6 +64,13 @@ it('gives a corrected copy pages of its own on the same pictures', async () => {
   ])
   expect(new Set(['a', 'z', ...copies.map((c) => c.id)]).size).toBe(4)
   expect(m.batch.commit).toHaveBeenCalledTimes(2)
+})
+
+it('copies the pages this device holds without waiting for the network', async () => {
+  m.cached.mockResolvedValue({ docs: [{ data: () => own }] })
+  await copyInvoicePages('r1', 'r2')
+  expect(m.list).not.toHaveBeenCalled()
+  expect(m.batch.commit).toHaveBeenCalledOnce()
 })
 
 it('deletes a picture with its own page, never with one that borrows it', async () => {

@@ -125,6 +125,17 @@ describe('InvoicePhotos', () => {
     expect(mocks.remove).toHaveBeenCalledExactlyOnceWith(page('b', 2))
   })
 
+  it('asks anew for each page, also after one that went while it was asked', async () => {
+    mocks.pages = [page('a', 1), page('b', 2)]
+    await mount()
+    click(buttonByText(host, 'ورقة 1'))
+    click(buttonByText(host, 'امسح الصورة'))
+    mocks.pages = [page('b', 2)]
+    await mount()
+    click(buttonByText(host, 'ورقة 1'))
+    expect(buttonByText(host, 'أيوه، امسحها')).toBeNull()
+  })
+
   it('reads a page again when the network is back', async () => {
     mocks.pages = [page('a', 1)]
     mocks.read.mockResolvedValueOnce('offline')

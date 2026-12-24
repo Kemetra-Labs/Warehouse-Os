@@ -272,19 +272,22 @@ service cloud.firestore {
 
     // The photos of a cancelled receipt stay: its corrected copy shows the same pictures. The rules
     // hold this, since a device that has not heard of the cancel could still send a delete.
+    // Deleting what is gone already is no refusal: both devices may delete the same page.
     function invoiceOpen(receiptId) {
       return !exists(entryPath('cancel-' + receiptId));
     }
 
     match /invoicePages/{id} {
       allow read: if isOwner();
-      allow delete: if isOwner() && invoiceOpen(resource.data.receiptId);
+      allow delete: if isOwner()
+        && (resource == null || invoiceOpen(resource.data.receiptId));
       allow create: if isOwner() && validInvoicePage(request.resource.data, id);
     }
 
     match /invoiceFiles/{id} {
       allow read: if isOwner();
-      allow delete: if isOwner() && invoiceOpen(resource.data.receiptId);
+      allow delete: if isOwner()
+        && (resource == null || invoiceOpen(resource.data.receiptId));
       allow create: if isOwner()
         && request.resource.data.keys().hasOnly(['id', 'receiptId', 'image', 'updatedAt'])
         && request.resource.data.id == id

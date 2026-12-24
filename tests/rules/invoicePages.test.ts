@@ -52,6 +52,12 @@ describe('photos of an invoice', () => {
     await assertSucceeds(deleteDoc(doc(db, 'invoiceFiles/p1')))
   })
 
+  it('takes a delete of what the other device deleted already', async () => {
+    const db = ownerDb(env)
+    await assertSucceeds(deleteDoc(doc(db, 'invoicePages/none')))
+    await assertSucceeds(deleteDoc(doc(db, 'invoiceFiles/none')))
+  })
+
   it('keeps the photos of a cancelled receipt, and lets its copy borrow only what exists', async () => {
     const db = ownerDb(env)
     await env.withSecurityRulesDisabled(async (ctx) => {

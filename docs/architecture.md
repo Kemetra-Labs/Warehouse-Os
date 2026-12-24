@@ -224,7 +224,8 @@ all its items are of one company. No number is stored: the person picks the cont
   cancelled receipt keeps its pages and pictures: the rules refuse to delete them, also for a device
   that has not heard of the cancel. Deleting a copied page leaves the picture.
 - Deleting a draft deletes its pages in a transaction that first asks the server whether it was posted:
-  they are then the receipt's. Offline they are left behind, where nothing shows them. A posting that
+  they are then the receipt's. A posting of it that waits in this device's outbox, also a refused one,
+  keeps them too. Offline they are left behind, where nothing shows them. A posting that
   still waits on the other, offline device cannot be known: its receipt loses the photos.
 - They are not in the backup file: a page is some 400 KB. The backup card says so.
 - Deploy the rules before adding the first one.

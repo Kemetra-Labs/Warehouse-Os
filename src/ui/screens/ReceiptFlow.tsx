@@ -120,11 +120,17 @@ function ReceiptEditor({ id, initial, sealed, isNew, onNew }: EditorProps) {
   }
 
   const posted = receipts.find((r) => r.id === id && r.status !== 'draft')
+  /** A posting the server refused can be sent again from the unsent list: it keeps its photos. */
+  const dropPages = async (): Promise<void> => {
+    const waiting = (await outbox.list()).some((e) => e.id === id)
+    if (!waiting) await deleteDraftPages(id)
+  }
+
   const remove = (): void => {
     autosave.pause()
     // Offline the delete waits in the queue like any write; a refusal shows in the sync pill.
     deleteDraftDoc(id).catch(() => undefined)
-    if (!posted) deleteDraftPages(id).catch(() => undefined)
+    if (!posted) void dropPages().catch(() => undefined)
     void navigate('/', { replace: true })
   }
 

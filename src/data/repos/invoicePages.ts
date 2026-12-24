@@ -3,6 +3,7 @@ import {
   doc,
   getDoc,
   getDocs,
+  getDocsFromCache,
   getDocsFromServer,
   query,
   runTransaction,
@@ -82,7 +83,9 @@ const readPages = (snap: QuerySnapshot): InvoicePage[] =>
  */
 export async function copyInvoicePages(fromReceipt: string, toReceipt: string): Promise<void> {
   const { db } = getFirebase()
-  const pages = readPages(await getDocs(pagesOf(fromReceipt)))
+  // The device holds them all, once heard: a weak network must not hold the copy back.
+  const cached = readPages(await getDocsFromCache(pagesOf(fromReceipt)))
+  const pages = cached.length > 0 ? cached : readPages(await getDocs(pagesOf(fromReceipt)))
   await Promise.all(
     pages.map((page) => {
       const id = crypto.randomUUID()
