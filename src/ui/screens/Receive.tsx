@@ -198,6 +198,8 @@ export function Receive(props: ReceiveProps) {
   const onLineKey = (e: KeyboardEvent<HTMLDivElement>): void => {
     const from = e.target
     if (e.defaultPrevented || e.key !== 'Enter' || !(from instanceof HTMLInputElement)) return
+    // This Enter only ends a word the keyboard is still putting together.
+    if (e.nativeEvent.isComposing) return
     e.preventDefault()
     if (!desk) return from.blur()
     if (from.getAttribute('aria-invalid') === 'true') return

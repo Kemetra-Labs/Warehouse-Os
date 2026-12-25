@@ -19,6 +19,9 @@ it('marks only the numbers of papers that are written in parts', () => {
   expect(paperNo(undefined)).toBe('—')
   expect(paperNo('77/2')).toBe('\u200F\u200E77/2\u200E\u200F')
   expect(ltrNumbers('استلام إذن 2026-118')).toBe('استلام إذن \u200F\u200E2026-118\u200E\u200F')
+  expect(ltrNumbers('فاتورة INV-2026-118، سليم/تالف')).toBe(
+    'فاتورة \u200F\u200EINV-2026-118\u200E\u200F، سليم/تالف',
+  )
   expect(unmarked(docNo('2026-118'))).toBe('2026-118')
   expect(ltrNumbers('أذون 1001، 1002')).toBe('أذون 1001، 1002')
 })

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { z } from 'zod'
-import { dropForm, formText, keepForm, readKeptForm } from '../data/keptForms'
+import { dropForm, formText, keepForm, keptText, readKeptForm } from '../data/keptForms'
 
 export interface KeptFormOptions<T> {
   /** Which form this is; null keeps nothing. It does not change while the form is open. */
@@ -31,7 +31,7 @@ interface Held<T> {
   /** The form as it opened, before anything was typed. */
   readonly untouched: string
   readonly notice: 'kept' | 'wiped' | null
-  readonly wiped: T | null
+  readonly wiped: Pick<Held<T>, 'form' | 'openedOn'> | null
   readonly epoch: number
   /** The day the form was opened, which a date nobody typed still holds. */
   readonly openedOn: string
@@ -64,14 +64,23 @@ export function useKeptForm<T>(options: KeptFormOptions<T>): KeptFormState<T> {
     }
   })
   const dirty = formText(held.form) !== held.untouched
+  /** The kept copy as this screen found or wrote it: another tab's is not ours to drop. */
+  const [found] = useState(() => (formKey === null ? null : keptText(formKey)))
+  const mine = useRef(found)
+  const [opened] = useState(held.form)
+  /** As it came back, with nothing typed since: the copy stays with whoever wrote it. */
+  const asFound = held.notice === 'kept' && held.epoch === 0 && held.form === opened
   /** Once saved, the last render of the form must not keep it again. */
   const done = useRef(false)
 
   useEffect(() => {
     if (formKey === null || done.current) return
-    if (dirty) keepForm(formKey, { form: held.form, day: held.openedOn })
-    else dropForm(formKey)
-  }, [formKey, held.form, held.openedOn, dirty])
+    if (asFound) return
+    if (dirty) {
+      // A copy that could not be written over is still the one to drop.
+      mine.current = keepForm(formKey, { form: held.form, day: held.openedOn }) ?? mine.current
+    } else dropForm(formKey, mine.current)
+  }, [formKey, held.form, held.openedOn, dirty, asFound])
 
   useEffect(() => (dirty ? holdReload() : undefined), [dirty])
 
@@ -85,7 +94,7 @@ export function useKeptForm<T>(options: KeptFormOptions<T>): KeptFormState<T> {
     }))
   }, [])
 
-  const restart = (form: T, notice: Held<T>['notice'], wiped: T | null): void =>
+  const restart = (form: T, notice: Held<T>['notice'], wiped: Held<T>['wiped']): void =>
     setHeld((h) => ({
       form,
       untouched: formText(form),
@@ -99,15 +108,15 @@ export function useKeptForm<T>(options: KeptFormOptions<T>): KeptFormState<T> {
     form: held.form,
     change,
     notice: held.notice,
-    wipe: () => restart(fresh(), 'wiped', held.form),
+    wipe: () => restart(fresh(), 'wiped', { form: held.form, openedOn: held.openedOn }),
     undoWipe: () => {
       const { wiped } = held
       if (wiped === null) return
-      setHeld((h) => ({ ...h, form: wiped, wiped: null, notice: 'kept', epoch: h.epoch + 1 }))
+      setHeld((h) => ({ ...h, ...wiped, wiped: null, notice: 'kept', epoch: h.epoch + 1 }))
     },
     saved: (next) => {
       done.current = true
-      if (formKey !== null) dropForm(formKey)
+      if (formKey !== null) dropForm(formKey, mine.current)
       if (next !== undefined) return restart(next, null, null)
       // Nothing waits any more, though the screen may go on showing what was saved.
       setHeld((h) => ({ ...h, untouched: formText(h.form), notice: null }))

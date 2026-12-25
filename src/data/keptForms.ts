@@ -41,25 +41,42 @@ export function readKeptForm<T>(
   }
 }
 
+/** What is kept under the key now, as written: how a screen tells its own copy from another tab's. */
+export function keptText(key: string, storage: Storage | null = deviceStorage()): string | null {
+  try {
+    return storage?.getItem(PREFIX + key) ?? null
+  } catch {
+    return null
+  }
+}
+
+/** Returns what was written, for `dropForm`; null when it could not be kept. */
 export function keepForm(
   key: string,
   { form, day }: KeptForm<unknown>,
   storage: Storage | null = deviceStorage(),
   now: number = Date.now(),
-): void {
+): string | null {
+  const text = `{"at":${now},"day":${JSON.stringify(day)},"form":${formText(form)}}`
   try {
-    storage?.setItem(
-      PREFIX + key,
-      `{"at":${now},"day":${JSON.stringify(day)},"form":${formText(form)}}`,
-    )
+    storage?.setItem(PREFIX + key, text)
+    return text
   } catch {
     // Storage full or blocked: held for as long as the screen stays open.
+    return null
   }
 }
 
-export function dropForm(key: string, storage: Storage | null = deviceStorage()): void {
+/** Drops the copy `written`, and leaves one that another tab has put in its place since. */
+export function dropForm(
+  key: string,
+  written: string | null,
+  storage: Storage | null = deviceStorage(),
+): void {
   try {
-    storage?.removeItem(PREFIX + key)
+    if (written !== null && storage?.getItem(PREFIX + key) === written) {
+      storage.removeItem(PREFIX + key)
+    }
   } catch {
     // Nothing could have been kept either.
   }

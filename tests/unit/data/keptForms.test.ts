@@ -25,7 +25,13 @@ it('gives back what was kept, with its day, until it is dropped', () => {
   keepForm('a', { form: { qty: '3' }, day: '2026-10-12' }, s)
   expect(readKeptForm('a', schema, s)).toEqual({ form: { qty: '3' }, day: '2026-10-12' })
   expect(readKeptForm('b', schema, s)).toBeNull()
-  dropForm('a', s)
+  const mine = keepForm('a', { form: { qty: '3' }, day: '2026-10-12' }, s, Date.now() - 5)
+  const other = keepForm('a', { form: { qty: '4' }, day: '2026-10-12' }, s)
+  // Another tab has kept its own since: only that tab may drop it.
+  dropForm('a', mine, s)
+  dropForm('a', null, s)
+  expect(readKeptForm('a', schema, s)?.form).toEqual({ qty: '4' })
+  dropForm('a', other, s)
   expect(readKeptForm('a', schema, s)).toBeNull()
 })
 
@@ -49,8 +55,8 @@ it('does without storage, or with one that is full', () => {
     },
     getItem: () => '{broken',
   }
-  keepForm('a', { form: {}, day: '' }, full)
-  dropForm('a', full)
+  expect(keepForm('a', { form: {}, day: '' }, full)).toBeNull()
+  dropForm('a', '{broken', full)
   expect(readKeptForm('a', schema, full)).toBeNull()
   expect(readKeptForm('a', schema, null)).toBeNull()
 })

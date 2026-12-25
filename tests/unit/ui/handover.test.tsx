@@ -3,6 +3,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import Handover from '../../../src/ui/screens/reports/Handover'
+import { syncStore } from '../../../src/data/sync'
 import { flush } from '../../helpers/dom'
 import { item, mov, receiptDoc, ts } from '../../helpers/exportFixtures'
 
@@ -218,6 +219,28 @@ it('says on the screen and on every paper that a document has not been sent yet'
   const feet = [...host.querySelectorAll('footer')]
   expect(feet.length).toBeGreaterThan(1)
   for (const foot of feet) expect(foot.textContent).toContain('قبل ما كل المستندات')
+  act(() => root.unmount())
+  root = createRoot(host)
+  mocks.waiting = [{ status: 'failed' }]
+  await mount()
+  // It does not go by itself: waiting is no advice.
+  expect(doubt()?.textContent).toContain('راجعه الأول')
+  act(() => root.unmount())
+  root = createRoot(host)
+  mocks.waiting = []
+  mocks.data = {
+    ...mocks.data,
+    outbox: { ...outbox, list: () => Promise.reject(new Error('blocked')) },
+  }
+  await mount()
+  expect(doubt()?.textContent).toContain('مش قادرين نعرف')
+  act(() => root.unmount())
+  root = createRoot(host)
+  mocks.data = { ...mocks.data, outbox }
+  syncStore.reportPending('itemEdits', 1)
+  await mount()
+  expect(doubt()?.textContent).toContain('تعديلات')
+  act(() => syncStore.reportPending('itemEdits', 0))
   act(() => root.unmount())
   root = createRoot(host)
   mocks.data = { ...mocks.data, serverConfirmed: false }

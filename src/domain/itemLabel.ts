@@ -23,8 +23,9 @@ export const unmarked = (text: string): string => text.replace(/[\u200E\u200F]/g
 /** The same, and a dash while the paper has none. */
 export const paperNo = (no: string | null | undefined): string => docNo(no ?? '') || '—'
 
-/** A number written with dashes or slashes, wherever it stands in a ready-made sentence. */
-export const ltrNumbers = (text: string): string => text.replace(/\d+(?:[-/]\d+)+/g, isolated)
+/** A number written with dashes or slashes (`2026-118`, `INV-9`), wherever it stands in a sentence. */
+export const ltrNumbers = (text: string): string =>
+  text.replace(/(?=[A-Za-z/-]*\d)[A-Za-z\d]+(?:[-/][A-Za-z\d]+)+/g, isolated)
 
 /** An item's name and size in plain text: a control's name, a sheet's title, a printed line. */
 export const itemLabel = (item: Pick<Item, 'nameAr' | 'size'>): string =>
