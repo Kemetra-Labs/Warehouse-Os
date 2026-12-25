@@ -6,109 +6,24 @@ import { countOf } from '../../../domain/arabicCount'
 import { countSummary, scopeLabel, variance } from '../../../domain/count'
 import type { CountRow } from '../../../domain/entry'
 import { formatDay } from '../../../domain/fieldInput'
-import { itemLabel } from '../../../domain/itemLabel'
-import type { Loan } from '../../../domain/loan'
-import { formatMoney, lineTotalMinor } from '../../../domain/money'
+import { formatMoney } from '../../../domain/money'
 import { monthEnd, type DailyLine } from '../../../domain/monthEnd'
-import type { Item } from '../../../domain/types'
 import { Bdi } from '../../components/Bdi'
 import { useCairoToday } from '../../useCairoToday'
 import { COUNT_SIGNATURES, CountTable, recordLines, UNCOUNTED_NOTE } from '../count/CountTable'
 import { signed } from '../count/scope'
-import { Claim, ClaimNotices, ClaimTotal } from './Claim'
+import { ClaimNotices } from './Claim'
 import { HowCounted } from './HowCounted'
 import { askedMonth, MonthField } from './MonthField'
 import { MonthlyTable } from './MonthlyTable'
+import { LoansPaper, MissingPaper, nameOf, type Items } from './OwedPapers'
 import styles from './Reports.module.css'
 import { ReportPaper, ReportShell } from './ReportShell'
 import { HOW_SHORTAGES, ShortagesTable } from './ShortagesTable'
 import { monthLabel } from './text'
 
-type Items = ReadonlyMap<string, Item>
-
 const TWO_SIGN = ['أمين المخزن', 'المراجع']
 const keptNote = `${styles.explain} ${styles.keep}`
-const SIDE = { lent: 'سلّفناه', borrowed: 'استلفناه' } as const
-
-const nameOf = (items: Items, code: string): string => {
-  const item = items.get(code)
-  return item ? itemLabel(item) : code
-}
-
-/** What is still owed of each open loan, item by item. */
-function LoansTable({ loans, items }: { readonly loans: readonly Loan[]; readonly items: Items }) {
-  const rows = loans.flatMap((loan) =>
-    // More came back than went: it has nothing left, and still has to be seen to.
-    loan.owed.filter((o) => o.left > 0 || loan.over > 0).map((owed) => ({ loan, owed })),
-  )
-  // A cancelled loan that something came back on: the notice above says it all.
-  if (rows.length === 0) return null
-  return (
-    <table className={styles.table} aria-label="السلف المفتوحة">
-      <thead>
-        <tr>
-          <th scope="col">م</th>
-          <th scope="col">النوع</th>
-          <th scope="col">المستشفى</th>
-          <th scope="col">الإذن</th>
-          <th scope="col">التاريخ</th>
-          <th scope="col">الكود</th>
-          <th scope="col" className={styles.nameCol}>
-            الصنف
-          </th>
-          <th scope="col">الكمية</th>
-          <th scope="col">رجع</th>
-          <th scope="col">الباقي</th>
-          <th scope="col">قيمة الباقي (ج)</th>
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map(({ loan, owed }, i) => (
-          <tr key={`${loan.id}|${owed.itemCode}`}>
-            <td>{i + 1}</td>
-            <td>{SIDE[loan.side]}</td>
-            <td>{loan.hospital}</td>
-            <td>{loan.number}</td>
-            <td className={styles.whole}>{formatDay(loan.day)}</td>
-            <td className={styles.whole}>
-              <Bdi>{owed.itemCode}</Bdi>
-            </td>
-            <td className={styles.nameCol}>{nameOf(items, owed.itemCode)}</td>
-            <td>{owed.qty}</td>
-            <td>{owed.back}</td>
-            <td className={styles.strong}>{owed.left}</td>
-            <td className={styles.money}>
-              <Bdi>{formatMoney(lineTotalMinor(owed.left, owed.priceMinor))}</Bdi>
-            </td>
-          </tr>
-        ))}
-      </tbody>
-      <tfoot>
-        {/* What the store is owed and what it owes are never added together. */}
-        {(['lent', 'borrowed'] as const).map((side) => {
-          const own = rows.filter((r) => r.loan.side === side)
-          if (own.length === 0) return null
-          return (
-            <tr key={side}>
-              <th scope="row" colSpan={9}>
-                إجمالي اللي {SIDE[side]}
-              </th>
-              <td>{own.reduce((n, r) => n + r.owed.left, 0)}</td>
-              <td className={styles.money}>
-                <Bdi>
-                  {formatMoney(
-                    own.reduce((n, r) => n + lineTotalMinor(r.owed.left, r.owed.priceMinor), 0),
-                  )}
-                </Bdi>
-              </td>
-            </tr>
-          )
-        })}
-      </tfoot>
-    </table>
-  )
-}
-
 /** The short daily counts of the month, one after the other. */
 function DailyTable({ of, items }: { readonly of: readonly DailyLine[]; readonly items: Items }) {
   return (
@@ -223,7 +138,6 @@ export default function MonthEnd() {
   const { until } = monthly
   const asOf = `لحد ${formatDay(until)}`
   const running = until === today && until.startsWith(month)
-  const over = loans.filter((l) => l.over > 0)
   const pieces = loans.reduce((n, l) => n + l.left, 0)
   const owedMinor = missing.reduce((n, s) => n + s.remainingMinor, 0)
 
@@ -398,35 +312,14 @@ export default function MonthEnd() {
           <DailyTable of={file.daily} items={byCode} />
         </ReportPaper>
       ) : null}
-      {loans.length > 0 ? (
-        <ReportPaper title="السلف المفتوحة مع المستشفيات" subtitle={asOf} signatures={TWO_SIGN}>
-          {over.length > 0 ? (
-            <p className={`${styles.notice} ${styles.keep}`}>
-              الكشف مش نهائي: متسجّل رجوع زيادة:{' '}
-              {over
-                .map((l) => `${countOf(l.over, 'piece')} في إذن ${l.number} (${l.hospital})`)
-                .join('، ')}
-              . راجعه من «السلف مع المستشفيات».
-            </p>
-          ) : null}
-          <LoansTable loans={loans} items={byCode} />
-        </ReportPaper>
-      ) : null}
-      {missing.length > 0 ? (
-        <ReportPaper
-          title="الناقص من الشركات"
-          subtitle={`كل الشركات · ${asOf}`}
-          signatures={TWO_SIGN}
-        >
-          <ClaimNotices
-            unknown={!loaded && !denied}
-            twice={file.twice}
-            oversettled={file.oversettled}
-          />
-          <ClaimTotal rows={missing} />
-          <Claim rows={missing} itemsByCode={byCode} company={false} />
-        </ReportPaper>
-      ) : null}
+      <LoansPaper loans={loans} items={byCode} asOf={asOf} signatures={TWO_SIGN} />
+      <MissingPaper
+        of={file}
+        items={byCode}
+        asOf={asOf}
+        signatures={TWO_SIGN}
+        unknown={!loaded && !denied}
+      />
     </>
   )
 }

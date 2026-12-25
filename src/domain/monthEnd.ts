@@ -3,14 +3,14 @@
  * agree with the month's statement whenever they are printed. A loan paid back since, or a missing
  * piece that came since, is still open in the file of the month it was open in.
  */
+import { storeAsOf } from './asOf'
 import { countDay, countedLines, dailyCodes, type CountedLine } from './count'
 import { settledTwice } from './countCheck'
-import { cairoToday, toMillis } from './dates'
 import type { CountRow, IssueRow, MovementRow, ReceiptRow } from './entry'
 import { itemBalances } from './ledger'
-import { loans, type Loan } from './loan'
-import { followShortages, type Settlement, type Shortage } from './missing'
-import { repeatedDeliveries, type RepeatedDelivery } from './receipt'
+import type { Loan } from './loan'
+import type { Settlement, Shortage } from './missing'
+import type { RepeatedDelivery } from './receipt'
 import { monthlyReport, type MonthlyReport } from './reports'
 import { shortages, type ShortageRow } from './shortages'
 import type { Item } from './types'
@@ -56,59 +56,14 @@ export interface MonthEnd {
   readonly drafts: number
 }
 
-/**
- * The day each document was cancelled, by its id, as the statement has it: the day written on its
- * reversals. The server's stamp can be a day later, when the device had no network.
- */
-function reversalDays(movements: readonly MovementRow[]): ReadonlyMap<string, string> {
-  const byId = new Map(movements.map((m) => [m.id, m]))
-  const out = new Map<string, string>()
-  for (const m of movements) {
-    const source = m.reverses === null ? null : (byId.get(m.reverses)?.source.id ?? null)
-    if (source !== null) out.set(source, m.businessDate)
-  }
-  return out
-}
-
-/**
- * The receipts as they stood on `until`: one cancelled later was still posted, as it still is in
- * the statement. When a corrected copy took its place, the copy alone speaks for the delivery, or
- * its missing pieces would be claimed twice.
- */
-function receiptsAt(
-  receipts: readonly ReceiptRow[],
-  cancelledLater: (r: ReceiptRow) => boolean,
-): ReceiptRow[] {
-  const later = new Set(receipts.filter(cancelledLater).map((r) => r.id))
-  const stood = receipts.map((r) => (later.has(r.id) ? { ...r, status: 'posted' as const } : r))
-  const replaced = new Set(
-    repeatedDeliveries(stood)
-      .filter((d) => d.receipts.some((r) => !later.has(r.id)))
-      .flatMap((d) => d.receipts.filter((r) => later.has(r.id)).map((r) => r.id)),
-  )
-  return stood.filter((r) => !replaced.has(r.id))
-}
-
 export function monthEnd(input: MonthEndInput): MonthEnd {
   const { items, issueBatches, month, today } = input
   const monthly = monthlyReport({ items, movements: input.movements, month, today })
   const { until } = monthly
-  const movements = input.movements.filter((m) => m.businessDate <= until)
-  const cancelDays = reversalDays(input.movements)
-  const cancelledLater = (d: {
-    readonly id: string
-    readonly status: string
-    readonly cancelledAt: object | null
-  }): boolean => {
-    if (d.status !== 'cancelled') return false
-    // A count with no differences wrote nothing to reverse; an unstamped cancel is of just now.
-    const ms = toMillis(d.cancelledAt)
-    return (cancelDays.get(d.id) ?? (ms > 0 ? cairoToday(new Date(ms)) : today)) > until
-  }
-  const receipts = receiptsAt(
-    input.receipts.filter((r) => r.businessDate <= until),
-    cancelledLater,
-  )
+  const { movements, receipts, cancelledLater, loans, missing, twice, oversettled } = storeAsOf({
+    ...input,
+    until,
+  })
   const balances = itemBalances(movements)
 
   const counts = input.counts
@@ -117,11 +72,6 @@ export function monthEnd(input: MonthEndInput): MonthEnd {
     .sort((a, b) => a.businessDate.localeCompare(b.businessDate) || a.id.localeCompare(b.id))
   const daily = counts.filter((c) => dailyCodes(c.scope) !== null)
 
-  const followed = followShortages(
-    receipts,
-    input.settlements.filter((s) => s.day <= until),
-  )
-  const missing = followed.filter((s) => s.remaining > 0)
   const isDraft = (d: { readonly status: string }): boolean => d.status === 'draft'
 
   return {
@@ -137,16 +87,10 @@ export function monthEnd(input: MonthEndInput): MonthEnd {
     daily: daily.flatMap((count) => countedLines(count.lines).map((line) => ({ count, line }))),
     dailyCounts: daily.length,
     settledTwice: [...new Set(counts.flatMap((c) => settledTwice(c, input.counts)))],
-    loans: loans(movements)
-      .filter((l) => l.over > 0 || (!l.cancelled && l.left > 0))
-      .sort((a, b) => a.day.localeCompare(b.day) || a.number - b.number),
+    loans,
     missing,
-    twice: repeatedDeliveries(receipts).filter((d) =>
-      d.receipts.some((r) => missing.some((s) => s.receiptId === r.id)),
-    ),
-    oversettled: followed.some(
-      (s) => s.settled > s.short || s.settlements.some((w) => w.overdrawn),
-    ),
+    twice,
+    oversettled,
     drafts:
       [...receipts, ...issueBatches].filter((d) => isDraft(d) && d.businessDate.startsWith(month))
         .length +
