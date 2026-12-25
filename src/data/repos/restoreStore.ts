@@ -3,6 +3,8 @@ import { getFirebase, waitForWrites } from '../firebase'
 import { toDataError } from '../listener'
 import { stillMissing, type ExistingSettings, type RestoreStore } from '../restoreWriter'
 import { commitOps, serverIds } from './importStore'
+import { serverInvoicePages } from './invoicePages'
+import { serverSignedPages } from './signedPages'
 
 const filledFields = (data: Record<string, unknown>): ReadonlySet<string> =>
   new Set(Object.keys(data).filter((k) => data[k] !== null))
@@ -23,6 +25,16 @@ async function idsIfTaken(
 ): Promise<ReadonlySet<string> | null> {
   try {
     return await serverIds(name)
+  } catch (err) {
+    if (toDataError(err).kind === 'denied') return null
+    throw err
+  }
+}
+
+/** As above, for the pages of photographed papers. */
+async function pagesIfTaken<P>(read: () => Promise<readonly P[]>): Promise<readonly P[] | null> {
+  try {
+    return await read()
   } catch (err) {
     if (toDataError(err).kind === 'denied') return null
     throw err
@@ -75,6 +87,8 @@ export function createRestoreStore(): RestoreStore {
       }
     },
     commit: commitOps,
+    invoicePages: () => pagesIfTaken(serverInvoicePages),
+    signedPages: () => pagesIfTaken(serverSignedPages),
     /** A transaction: a setting another device saved since the plan is kept, not overwritten. */
     async mergeSettings(patch) {
       const { db } = getFirebase()

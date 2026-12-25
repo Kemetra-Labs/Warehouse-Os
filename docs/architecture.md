@@ -137,6 +137,15 @@ balances do not set what is usual.
   still open in it. Daily counts share one paper. A count cancelled after the month stays, marked,
   and so do a cancelled receipt's missing pieces unless a corrected copy took its place, because the
   month's statement still has them. A cancelled issue leaves the shortages, as that paper says.
+- **Custody handover** (`src/domain/handover.ts`, `/reports/handover`). One print for leave, a transfer
+  or a count committee: a first page with what each part is worth, what is signed for and the
+  signatures, then the balances (with empty columns for what the other side counts), the count
+  differences, the open loans and what the companies owe, each on its own page. It is the store as a
+  day ended (`src/domain/asOf.ts`, shared with the month-end file). An item's
+  differences are those since the last count of the whole store that held it, since such a count can
+  leave items out; short and over are never netted, and no two parts are
+  added together. Items with a balance that were not counted since are counted on the paper. Nothing
+  of it is stored, the names typed on it included.
 - **Reorder list.** Demand is what was asked for: a substitute's pieces count for the item that was
   missing. Suggested = max(reorder point, monthly demand × cover) − balance − on the way.
 - **Budget** (`src/domain/budget.ts`), on the reorder list. Given an amount, the list becomes what to
@@ -152,6 +161,16 @@ balances do not set what is usual.
   missing piece shows as a substitute in its place or an issue below zero with a written reason (two
   offline devices that share the last piece write none). The price difference uses the prices of
   that day, before any return.
+- **Repeated shortages** (`src/domain/repeatedShortages.ts`). Items short in two posted counts or more
+  of the period. Each shortage shows what moved since the count before it: a count line's mark
+  (`bookMark`) tells which movements it knew, whatever order the server had them in, and the clock
+  does when the mark cannot. What can explain it is only pointed at: one other item of its category
+  over by the same number in the same count, the same number over in the next count or the one before,
+  pieces that went out before the count and were written after it, a receipt cancelled after it, or the
+  reason in the count. When two items could be the other one, none is named, and written damage stands
+  over a coincidence. A settlement by hand is not read as an explanation. The workbook's count losses
+  are shortages too, but its counts that matched are not known. A count that had not seen what an
+  earlier one wrote off is held against the balance after it, so one shortage is not counted twice.
 - **Stagnant items** (`src/domain/stagnant.ts`). Items in stock, with the whole months since the
   last issue that did not all come back to its batch, or since the empty shelf was filled if
   nothing left it after. A settlement never fills a shelf; the workbook's count losses are not
@@ -310,7 +329,8 @@ all its items are of one company. No number is stored: the person picks the cont
   they are then the receipt's. A posting of it that waits in this device's outbox, also a refused one,
   keeps them too. Offline they are left behind, where nothing shows them. A posting that
   still waits on the other, offline device cannot be known: its receipt loses the photos.
-- They are not in the backup file: a page is some 400 KB. The backup card says so.
+- A page is some 400 KB, so the backup workbook lists the pages and not the pictures. Those are files
+  beside it in the backup folder (see Backup).
 - Deploy the rules before adding the first one.
 
 ## The signed paper of a permit
@@ -330,7 +350,8 @@ all its items are of one company. No number is stored: the person picks the cont
 - A corrected copy is a new permit with a code of its own: it is printed and signed again.
 - Home lists the permits with no signed copy (`unsignedVouchers`), counting those posted from
   `SIGNED_SINCE` on. Older ones can be photographed too, but are not asked for.
-- They are not in the backup file. Deploy the rules before the first one.
+- The backup workbook lists the pages; the pictures are files beside it in the backup folder, as an
+  invoice's. Deploy the rules before the first one.
 
 ## Categories
 
@@ -438,6 +459,24 @@ code file works the same way for an item that already has another code.
 A batch of an import or a restore that gets no answer neither fails nor ends: Firestore keeps it and
 sends it when the network is back (reads and the settings transaction do fail, with a message). The screen says so after 15 seconds (`useStalled`), and a run
 that was cut off is started again only after what it left on the device has been answered.
+
+**A folder chosen once** (`BackupFolderProvider`, `saveToFolder.ts`; Chrome and Edge). Its handle is
+kept in IndexedDB. Each time the app opens, and on each new day it stays open, a backup is saved there
+once the server has answered for every collection and is still heard (`live.ts`). If documents still
+waited on the device, it is saved again when they have gone, and only that one quiets the reminder.
+One with documents the app cannot read never does. The home screen speaks only when the
+browser wants the permission again or the folder cannot be written; an installed app keeps the
+permission.
+
+- One workbook a day. The same day's file is replaced only by the device that wrote it, and only by one
+  with as many documents: fewer means the store lost some, and that copy gets a file of its own. An
+  empty store is not saved. Nothing in the folder is deleted.
+- The invoice pictures go to `صور الفواتير` and those of signed papers to `الورق الموقّع`, each written once. The id at the end of a file's name says
+  which it is, so the rest may be renamed. What could not be read or written is left to the
+  next save, and does not make the workbook a failed one.
+- A restore lists the pages from the workbook, and takes the pictures from the folder when the person
+  picks it (`restorePictures.ts`). Each picture is written with its first page, as the rules require.
+  An app older than this refuses a backup that lists pages.
 
 A backup is only worth something off the device: where the browser can ask (Chrome on Android and on
 the laptop), the person chooses the place first, then the file is built and written there. Closing

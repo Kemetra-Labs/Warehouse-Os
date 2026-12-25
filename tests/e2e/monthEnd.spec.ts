@@ -201,3 +201,25 @@ test('the month-end file prints whole, each paper from the top of a page', async
   // The list, and six short papers: one page each.
   expect(pdf.match(/\/Type\s*\/Page\b/g)?.length).toBe(7)
 })
+
+test('the custody handover prints whole, signed for on its first page', async ({
+  page,
+  request,
+}) => {
+  test.skip(!EMULATORS, NEEDS_EMULATORS)
+  await clearStore(request)
+  await ensureOwnerAccount(request, OWNER_UID)
+  await seedMonth(request, 3)
+  await signInAsOwner(page, OWNER_UID)
+  await page.goto(`/reports/handover?day=${MONTH}-31&reason=committee`)
+  await expect(page.getByRole('list', { name: 'ملخص العهدة' }).getByRole('listitem')).toHaveCount(6)
+  await page.getByLabel('اسم أمين المخزن').fill('أحمد علي')
+  await expect(page.getByTestId('report-paper')).toHaveCount(4)
+  await page.emulateMedia({ media: 'print' })
+  await expect(page.getByText('راجعت اللجنة برئاسة')).toBeVisible()
+  await expect(page.getByText('الاسم: أحمد علي').first()).toBeVisible()
+  await page.emulateMedia({ media: null })
+  const pdf = (await page.pdf({ preferCSSPageSize: true })).toString('latin1')
+  // The first page, the balances, the differences, the loan and the missing pieces.
+  expect(pdf.match(/\/Type\s*\/Page\b/g)?.length).toBe(5)
+})

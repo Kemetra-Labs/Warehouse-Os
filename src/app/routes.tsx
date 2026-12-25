@@ -37,6 +37,7 @@ const Movements = lazy(() =>
 const DayEnd = lazy(() => import('../ui/screens/reports/DayEnd'))
 const Monthly = lazy(() => import('../ui/screens/reports/Monthly'))
 const MonthEnd = lazy(() => import('../ui/screens/reports/MonthEnd'))
+const Handover = lazy(() => import('../ui/screens/reports/Handover'))
 const Reorder = lazy(() => import('../ui/screens/reports/Reorder'))
 const Expiry = lazy(() => import('../ui/screens/reports/Expiry'))
 const Replacement = lazy(() => import('../ui/screens/reports/Replacement'))
@@ -45,6 +46,7 @@ const SupplierAccount = lazy(() => import('../ui/screens/reports/SupplierAccount
 const CompanyDelivery = lazy(() => import('../ui/screens/reports/CompanyDelivery'))
 const Missing = lazy(() => import('../ui/screens/reports/Missing'))
 const Shortages = lazy(() => import('../ui/screens/reports/Shortages'))
+const RepeatedShortages = lazy(() => import('../ui/screens/reports/RepeatedShortages'))
 const Stagnant = lazy(() => import('../ui/screens/reports/Stagnant'))
 const Prices = lazy(() => import('../ui/screens/reports/Prices'))
 const TraceBatch = lazy(() => import('../ui/screens/reports/TraceBatch'))
@@ -75,6 +77,7 @@ const LAZY_SCREENS = [
   { path: 'reports/day', Screen: DayEnd },
   { path: 'reports/monthly', Screen: Monthly },
   { path: 'reports/month-end', Screen: MonthEnd },
+  { path: 'reports/handover', Screen: Handover },
   { path: 'reports/reorder', Screen: Reorder },
   { path: 'reports/expiry', Screen: Expiry },
   { path: 'reports/replacement', Screen: Replacement },
@@ -83,6 +86,7 @@ const LAZY_SCREENS = [
   { path: 'reports/delivery', Screen: CompanyDelivery },
   { path: 'reports/missing', Screen: Missing },
   { path: 'reports/shortages', Screen: Shortages },
+  { path: 'reports/repeated', Screen: RepeatedShortages },
   { path: 'reports/stagnant', Screen: Stagnant },
   { path: 'reports/prices', Screen: Prices },
   { path: 'reports/batch', Screen: TraceBatch },

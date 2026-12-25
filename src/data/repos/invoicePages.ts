@@ -42,6 +42,10 @@ export function subscribeInvoicePages(listener: Listener<InvoicePage>): Unsubscr
   )
 }
 
+/** All of them as the server holds them, for a restore. */
+export const serverInvoicePages = async (): Promise<readonly InvoicePage[]> =>
+  readPages(await getDocsFromServer(query(collection(getFirebase().db, 'invoicePages'))))
+
 /** `offline`: it cannot be had now. `gone`: the server holds no such picture. */
 export type PageFile = { readonly url: string } | 'offline' | 'gone'
 

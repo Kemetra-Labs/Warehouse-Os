@@ -22,6 +22,7 @@ import { DEFAULT_SETTINGS } from './convert'
 import { waitForWrites } from './firebase'
 import { followServer, getItemEdits } from './itemEdits'
 import type { DataError } from './listener'
+import { liveStore } from './live'
 import { createOutbox, type Outbox } from './outbox'
 import { reattachPending } from './post'
 import { startReconciling } from './reconcileAll'
@@ -127,6 +128,7 @@ export function DataProvider({ children }: { readonly children: ReactNode }) {
             setServerItems(rows)
             if (!meta.fromCache) followServer(rows)
             syncStore.reportPending('items', meta.pendingCount)
+            liveStore.report('items', !meta.fromCache)
             if (isAnswer(rows, meta.fromCache)) mark('items', meta.fromCache)
           },
           onError: fail,
@@ -138,6 +140,7 @@ export function DataProvider({ children }: { readonly children: ReactNode }) {
           onData: (rows, meta) => {
             setEntries(rows)
             syncStore.reportPending('entries', meta.pendingCount)
+            liveStore.report('entries', !meta.fromCache)
             if (isAnswer(rows, meta.fromCache)) mark('entries', meta.fromCache)
           },
           onError: fail,
@@ -149,6 +152,7 @@ export function DataProvider({ children }: { readonly children: ReactNode }) {
           onData: (rows, meta) => {
             setDrafts(rows)
             syncStore.reportPending('drafts', meta.pendingCount)
+            liveStore.report('drafts', !meta.fromCache)
             mark('drafts', meta.fromCache)
           },
           onError: fail,
@@ -159,6 +163,7 @@ export function DataProvider({ children }: { readonly children: ReactNode }) {
         onData: (s, meta) => {
           setSettings(s)
           syncStore.reportPending('settings', meta.pendingCount)
+          liveStore.report('settings', !meta.fromCache)
           mark('settings', meta.fromCache)
         },
         onError: fail,

@@ -35,6 +35,12 @@ export const REPORT_LINKS: readonly MoreLink[] = [
     icon: 'M3 7V5h6l2 2h10v12H3zM8 11h8M8 15h5',
   },
   {
+    to: '/reports/handover',
+    label: 'محضر تسليم العهدة',
+    hint: 'لإجازة أو نقل أو لجنة: الأرصدة، فروق الجرد، السلف، والناقص',
+    icon: 'M5 3h10l4 4v14H5zM8 11h8M8 15h3M14 17l2 2 3-4',
+  },
+  {
     to: '/reports/reorder',
     label: 'كشف الطلبات',
     hint: 'النافد واللي وصل حد الطلب، والكمية المقترحة',
@@ -45,6 +51,12 @@ export const REPORT_LINKS: readonly MoreLink[] = [
     label: 'العجز والبدائل',
     hint: 'اللي اتطلب وماكانش موجود، واتصرف مكانه إيه',
     icon: 'M4 8h13M13 4l4 4-4 4M20 16H7M11 12l-4 4 4 4',
+  },
+  {
+    to: '/reports/repeated',
+    label: 'العجز المتكرر في الجرد',
+    hint: 'اللي بيطلع ناقص كل جرد، واتصرف منه إيه بينهم',
+    icon: 'M5 4h14v16H5zM8 9h8M8 13h5M15 17l2-2 2 2',
   },
   {
     to: '/reports/stagnant',
@@ -163,13 +175,20 @@ export const MORE_LINKS: readonly MoreLink[] = [
 const GROUPED = [
   {
     name: 'حسابات',
-    paths: ['/reports/reps', '/reports/companies', '/reports/delivery', '/reports/missing'],
+    paths: [
+      '/reports/reps',
+      '/reports/companies',
+      '/reports/delivery',
+      '/reports/missing',
+      '/reports/handover',
+    ],
   },
   {
     name: 'متابعة الأصناف',
     paths: [
       '/reports/expiry',
       '/reports/shortages',
+      '/reports/repeated',
       '/reports/stagnant',
       '/reports/prices',
       '/reports/batch',

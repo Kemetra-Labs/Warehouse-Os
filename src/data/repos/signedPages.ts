@@ -1,4 +1,11 @@
-import { collection, doc, getDoc, serverTimestamp, writeBatch } from '../firestore'
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocsFromServer,
+  serverTimestamp,
+  writeBatch,
+} from '../firestore'
 import { signedFileSchema, signedPageSchema, type SignedPage } from '../../domain/signedPapers'
 import { getFirebase } from '../firebase'
 import type { Listener, Unsubscribe } from '../listener'
@@ -22,6 +29,15 @@ export function subscribeSignedPages(listener: Listener<SignedPage>): Unsubscrib
     },
     () => undefined,
   )
+}
+
+/** All of them as the server holds them, for a restore. */
+export async function serverSignedPages(): Promise<readonly SignedPage[]> {
+  const snap = await getDocsFromServer(collection(getFirebase().db, 'signedPages'))
+  return snap.docs.flatMap((d) => {
+    const parsed = signedPageSchema.safeParse(d.data())
+    return parsed.success ? [parsed.data] : []
+  })
 }
 
 export async function readSignedFile(id: string): Promise<PageFile> {
