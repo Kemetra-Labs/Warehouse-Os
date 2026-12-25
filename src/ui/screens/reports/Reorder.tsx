@@ -41,6 +41,12 @@ const DEFAULT_COVER = 3
 const coverLabel = (n: number): string =>
   n === 1 ? 'شهر' : n === 2 ? 'شهرين' : n > 10 ? `${n} شهر` : `${n} شهور`
 
+/** Pieces ordered over the budget on this visit, and what they took off it. */
+interface Paid {
+  readonly qty: number
+  readonly cost: number
+}
+
 interface Coming extends OnTheWay {
   readonly item: Item
 }
@@ -142,7 +148,7 @@ export default function Reorder() {
   /** The budget as it was typed, and what the orders recorded since took off it, by item. */
   const [charged, setCharged] = useState<{
     readonly from: number
-    readonly paid: ReadonlyMap<string, number>
+    readonly paid: ReadonlyMap<string, Paid>
   } | null>(null)
   const [editing, setEditing] = useState<string | null>(null)
   const [budgetText, setBudgetText] = useState(params.get('budget') ?? '')
@@ -168,12 +174,15 @@ export default function Reorder() {
       ),
     [stock, movements, months, cover, allComing],
   )
-  const companies = [...new Set([...allRows, ...allComing].map((r) => r.item.supplier.trim()))]
+  // The chosen company stays chosen when its last item leaves the list: falling back to all of them
+  // would put the others' items, and the budget, on a paper meant for it.
+  const company = params.get('company')?.trim() ?? ''
+  const companies = [
+    ...new Set([company, ...[...allRows, ...allComing].map((r) => r.item.supplier.trim())]),
+  ]
     .filter((c) => c !== '')
     .sort((a, b) => a.localeCompare(b, 'ar'))
   const unnamed = [...allRows, ...allComing].some((r) => r.item.supplier.trim() === '')
-  const wanted = params.get('company') ?? ''
-  const company = companies.includes(wanted) ? wanted : ''
   const ofCompany = (r: { readonly item: Item }): boolean =>
     company === '' || r.item.supplier.trim() === company
   // One budget for the store: choosing a company shows its part, to send it its order.
@@ -214,15 +223,20 @@ export default function Reorder() {
   // order recorded over this budget goes back to it; an older order was not paid from it.
   const charge = (pieces: readonly Asked[]): void => {
     if (typeof budget !== 'number') return
-    const { from, paid } = charged ?? { from: budget, paid: new Map<string, number>() }
+    const { from, paid } = charged ?? { from: budget, paid: new Map<string, Paid>() }
     const next = new Map(paid)
     for (const { itemCode, qty } of pieces) {
-      const before = next.get(itemCode) ?? 0
-      if (qty < 0 && before === 0) continue
-      const price = byCode.get(itemCode)?.priceMinor ?? 0
-      next.set(itemCode, Math.max(0, before + qty * price))
+      const before = next.get(itemCode) ?? { qty: 0, cost: 0 }
+      if (qty >= 0) {
+        const price = byCode.get(itemCode)?.priceMinor ?? 0
+        next.set(itemCode, { qty: before.qty + qty, cost: before.cost + qty * price })
+      } else if (before.qty > 0) {
+        // Given back at what was taken for it, whatever the item costs by now.
+        const kept = Math.max(0, before.qty + qty)
+        next.set(itemCode, { qty: kept, cost: Math.round((before.cost * kept) / before.qty) })
+      }
     }
-    const total = [...next.values()].reduce((n, cost) => n + cost, 0)
+    const total = [...next.values()].reduce((n, p) => n + p.cost, 0)
     setCharged({ from, paid: next })
     showBudget(formatPriceInput(Math.max(0, from - total)))
   }
@@ -261,10 +275,10 @@ export default function Reorder() {
   }
   const saveEdited = (o: StillToCome): void => {
     const more = o.left - (edited?.left ?? o.left)
-    if (charged?.paid.has(o.itemCode)) charge([{ itemCode: o.itemCode, qty: more }])
+    if (more !== 0) charge([{ itemCode: o.itemCode, qty: more }])
     save([o])
   }
-  const paidMinor = [...(charged?.paid.values() ?? [])].reduce((n, cost) => n + cost, 0)
+  const paidMinor = [...(charged?.paid.values() ?? [])].reduce((n, p) => n + p.cost, 0)
   const pieces = rows.reduce((n, r) => n + r.suggested, 0)
   const value = rows.reduce((n, r) => n + r.valueMinor, 0)
 

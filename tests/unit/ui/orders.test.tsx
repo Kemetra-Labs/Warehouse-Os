@@ -393,11 +393,34 @@ describe('a budget', () => {
     press('احفظ')
     expect(budget().value).toBe('600')
     answer([order('SCR-01', { qty: 4, orderedOn: '2026-12-22' })])
+    // Dearer by now: what was taken for it comes back, not what it costs today.
+    const dearer = item('SCR-01', { supplier: 'النيل', priceMinor: 20_000 })
+    mocks.rows = [{ ...out('SCR-01', 'النيل'), item: dearer }]
+    answer([order('SCR-01', { qty: 4, orderedOn: '2026-12-22' })])
     press('عدّل')
     press('مش جاي خلاص، شيله من الطلبات')
     press('كان متسجّل بالغلط')
     expect(budget().value).toBe('1000')
     expect(host.textContent).not.toContain('واتخصم من الميزانية')
+  })
+
+  it('stays on a company whose last item left the list, and off the store’s own paper', async () => {
+    mocks.rows = mocks.rows.slice(0, 1)
+    await mount('?budget=1000&company=الأمل')
+    answer([])
+    expect(asked()).toEqual([])
+    expect(host.querySelector('dl')?.className).not.toContain('keep')
+    expect(buttonByText(host, 'اطبع')?.disabled).toBe(true)
+    expect([...host.querySelectorAll('select')].at(-1)?.value).toBe('الأمل')
+  })
+
+  it('takes pieces added to an older order off the money', async () => {
+    await mount('?budget=1000')
+    answer([order('SCR-01')])
+    press('عدّل')
+    type(field('لسه جاي كام'), '5')
+    press('احفظ')
+    expect(budget().value).toBe('800')
   })
 
   it('leaves the money alone when an order from before is dropped', async () => {

@@ -49,7 +49,8 @@ function urgency(a: Pick, b: Pick): number {
   if (x !== y) return x < y ? -1 : 1
   return (
     b.row.perMonth - a.row.perMonth ||
-    filled(a) - filled(b) ||
+    // Nobody asked for either: they fill up together, instead of the cheapest one whole first.
+    (a.row.perMonth === 0 ? filled(a) - filled(b) : 0) ||
     a.row.item.priceMinor - b.row.item.priceMinor ||
     a.row.item.page - b.row.item.page ||
     a.row.item.code.localeCompare(b.row.item.code)

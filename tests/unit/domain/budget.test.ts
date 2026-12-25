@@ -102,6 +102,11 @@ describe('a budget over the reorder list', () => {
   it('takes the cheaper of two that are as urgent', () => {
     const rows = [row('SCR-01', { price: 150, perMonth: 1 }), row('SCR-02', { perMonth: 1 })]
     expect(picked(planBudget(rows, 150).buy)).toEqual([['SCR-02', 1]])
+    const below = [
+      row('SCR-01', { price: 150, perMonth: 1, balance: -2 }),
+      row('SCR-02', { perMonth: 1, balance: -1 }),
+    ]
+    expect(picked(planBudget(below, 150).buy)).toEqual([['SCR-02', 1]])
   })
 
   it('never takes an item with no price for free', () => {
