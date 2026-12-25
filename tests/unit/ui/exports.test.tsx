@@ -35,6 +35,9 @@ vi.mock('../../../src/data/OrdersProvider', () => ({ useOrders: () => mocks.orde
 vi.mock('../../../src/data/PastOrdersProvider', () => ({
   usePastOrders: () => ({ past: [], loaded: true, confirmed: true, denied: false }),
 }))
+vi.mock('../../../src/data/ParityWeeksProvider', () => ({
+  useParityWeeks: () => ({ parityWeeks: [], loaded: true, confirmed: true, denied: false }),
+}))
 vi.mock('../../../src/data/SettlementsProvider', () => ({
   useSettlements: () => ({ settlements: [], loaded: true, confirmed: true, denied: false }),
 }))

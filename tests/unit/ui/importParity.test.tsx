@@ -15,6 +15,9 @@ const mocks = vi.hoisted(() => ({
   updateItems: vi.fn(),
   here: [] as unknown[],
   imported: null as unknown,
+  confirmed: true,
+  save: vi.fn(),
+  weeks: {} as Record<string, unknown>,
 }))
 
 vi.mock('../../../src/app/AuthProvider', () => ({
@@ -25,9 +28,12 @@ vi.mock('../../../src/data/DataProvider', () => ({
     items: mocks.here,
     stored: { items: mocks.here },
     movements: [],
+    serverConfirmed: mocks.confirmed,
     settings: { ...DEFAULT_SETTINGS, workbookImport: mocks.imported },
   }),
 }))
+vi.mock('../../../src/data/ParityWeeksProvider', () => ({ useParityWeeks: () => mocks.weeks }))
+vi.mock('../../../src/data/repos/parityWeeks', () => ({ saveParityWeek: mocks.save }))
 vi.mock('../../../src/data/repos/importStore', () => ({ createImportStore: () => ({}) }))
 vi.mock('../../../src/data/repos/items', () => ({ updateItems: mocks.updateItems }))
 vi.mock('../../../src/data/importWriter', () => ({
@@ -56,6 +62,9 @@ beforeEach(() => {
   mocks.updateItems.mockReset().mockResolvedValue(undefined)
   mocks.here = []
   mocks.imported = null
+  mocks.confirmed = true
+  mocks.save.mockReset().mockResolvedValue(undefined)
+  mocks.weeks = { parityWeeks: [], loaded: true, confirmed: true, denied: false }
   host = document.createElement('div')
   document.body.append(host)
   root = createRoot(host)
@@ -201,5 +210,90 @@ describe('an item the program already has', () => {
     await flush()
     expect(host.querySelector('[role="alert"]')?.textContent).toContain('ما اتسجلتش')
     expect(radio('الشركة الموردة', 1).checked).toBe(true)
+  })
+})
+
+describe('the weekly comparison', () => {
+  const box = () => host.querySelector('[data-testid="retirement"]')
+  const note = () => host.querySelector('[data-testid="parity-saved"]')?.textContent
+  const rerender = () =>
+    act(() =>
+      root.render(
+        <MemoryRouter>
+          <ImportParity />
+        </MemoryRouter>,
+      ),
+    )
+  beforeEach(() => {
+    mocks.here = [item('SCR-01')]
+    mocks.imported = { importedAt: { toMillis: () => 1 }, movementCount: 0, fileName: 'a.xlsx' }
+  })
+
+  it('is not there before the import', async () => {
+    mocks.imported = null
+    await open(0)
+    expect(box()).toBeNull()
+    expect(mocks.save).not.toHaveBeenCalled()
+  })
+
+  it('records every file chosen once, with its differences', async () => {
+    await open(0)
+    rerender()
+    expect(mocks.save).toHaveBeenCalledTimes(1)
+    expect(mocks.save).toHaveBeenLastCalledWith(
+      expect.objectContaining({ total: 1, matched: 1, moved: 0 }),
+    )
+    expect(note()).toContain('اتسجّلت')
+    mocks.balance = 5
+    await choose()
+    expect(mocks.save).toHaveBeenCalledTimes(2)
+    expect(mocks.save).toHaveBeenLastCalledWith(expect.objectContaining({ total: 1, matched: 0 }))
+  })
+
+  it('waits for the server to confirm the data, then records it', async () => {
+    mocks.confirmed = false
+    await open(0)
+    expect(mocks.save).not.toHaveBeenCalled()
+    expect(note()).toContain('مستنيين السيرفر')
+    mocks.confirmed = true
+    rerender()
+    await flush()
+    expect(mocks.save).toHaveBeenCalledTimes(1)
+  })
+
+  it('says so when it was refused, and when the rules are older', async () => {
+    mocks.save.mockRejectedValue(new Error('refused'))
+    await open(0)
+    expect(note()).toContain('ما اتسجلتش')
+    mocks.save.mockClear()
+    mocks.weeks = { parityWeeks: [], loaded: false, confirmed: false, denied: true }
+    await choose()
+    expect(mocks.save).not.toHaveBeenCalled()
+    expect(note()).toContain('قواعد السيرفر قديمة')
+  })
+
+  it('shows the count, the weeks, and when the workbook can go', async () => {
+    const week = (id: string, moved: number, matched = 97) => ({
+      id,
+      day: id,
+      total: 97,
+      matched,
+      moved,
+    })
+    const rows = [
+      week('2026-10-03', 1, 94),
+      week('2026-10-10', 2),
+      week('2026-10-17', 3),
+      week('2026-10-24', 4),
+    ]
+    mocks.weeks = { parityWeeks: rows, loaded: true, confirmed: true, denied: false }
+    await open(0)
+    expect(box()?.textContent).toContain('3 من 4')
+    expect(box()?.textContent).toContain('فرق في 3 أصناف')
+    expect(box()?.textContent).toContain('لسه ما قارنتش الأسبوع ده')
+    mocks.weeks = { ...mocks.weeks, parityWeeks: [...rows, week('2026-10-31', 5)] }
+    rerender()
+    expect(box()?.textContent).toContain('4 من 4')
+    expect(box()?.textContent).toContain('تقدر تبطّل تكتب في الإكسيل')
   })
 })

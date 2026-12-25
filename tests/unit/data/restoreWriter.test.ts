@@ -245,6 +245,26 @@ describe('planRestore', () => {
     expect(plan(null)).toMatchObject({ settlementsToWrite: 0, settlementsRefused: 2 })
   })
 
+  it('puts back the weekly comparisons that are not there, only where they are taken', () => {
+    const week = (id: string) => ({ id, day: id, total: 97, matched: 97, moved: 3 })
+    const plan = (parityWeekIds: ReadonlySet<string> | null) =>
+      planRestore({
+        items: [],
+        entries: [],
+        drafts: [],
+        parityWeeks: [week('2026-12-12'), week('2026-12-19')],
+        settings: null,
+        existing: { ...NONE, parityWeekIds },
+        ctx,
+      })
+    const some = plan(new Set(['2026-12-19']))
+    expect(some).toMatchObject({ parityWeeksToWrite: 1, parityWeeksRefused: 0 })
+    expect(some.batches.flat().map((op) => [op.collection, op.id])).toEqual([
+      ['parityWeeks', '2026-12-12'],
+    ])
+    expect(plan(null)).toMatchObject({ parityWeeksToWrite: 0, parityWeeksRefused: 2 })
+  })
+
   it('keeps when an entry was first posted, authored by the restorer, as the rules allow', () => {
     const plan = planRestore({
       items: [],

@@ -20,6 +20,7 @@ import { Button } from '../components/Button'
 import { STALLED, useStalled } from '../useStalled'
 import { AuthorityImport } from './AuthorityImport'
 import { alreadyImportedMessage } from './importView'
+import { ExcelRetirement, type ComparedFile } from './ExcelRetirement'
 import { ParityResult } from './ParityResult'
 import { WorkbookDiffs } from './WorkbookDiffs'
 import styles from './ImportParity.module.css'
@@ -80,6 +81,12 @@ export default function ImportParity() {
     })
     return { report: preview, source: 'معاينة قبل الحفظ' }
   }, [result, imported, items, movements])
+
+  const compared = useMemo(
+    (): ComparedFile | null =>
+      imported && result && report ? { file: result, report: report.report } : null,
+    [imported, result, report],
+  )
 
   const diffs = useMemo(
     () => (result ? workbookDiffs(result.items, items, result.blanks) : []),
@@ -220,6 +227,8 @@ export default function ImportParity() {
       ) : null}
 
       {report ? <ParityResult report={report.report} source={report.source} /> : null}
+
+      {imported && stage.kind !== 'done' ? <ExcelRetirement compared={compared} /> : null}
 
       <WorkbookDiffs
         diffs={diffs}
