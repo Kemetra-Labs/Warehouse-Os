@@ -185,7 +185,12 @@ export function NewLoanView(props: NewLoanViewProps) {
       lines: [],
     }),
     today,
-    reopen: (f, typedOn) => (f.day === typedOn ? { ...f, day: today } : f),
+    // An id of its own: another tab may still hold this form, and save it too.
+    reopen: (f, openedOn) => ({
+      ...f,
+      id: newLoanId(side, crypto.randomUUID()),
+      day: f.day === openedOn ? today : f.day,
+    }),
   })
   const { id, hospital, day, note, lines } = kept.form
   const set = (patch: Partial<Form>): void => kept.change((f) => ({ ...f, ...patch }))
@@ -416,7 +421,12 @@ function PaybackForm(props: PaybackFormProps) {
     schema: paybackSchema,
     fresh,
     today,
-    reopen: (f, typedOn) => (f.day === typedOn ? { ...f, day: today } : f),
+    // An id of its own: another tab may still hold this form, and save it too.
+    reopen: (f, openedOn) => ({
+      ...f,
+      id: crypto.randomUUID(),
+      day: f.day === openedOn ? today : f.day,
+    }),
   })
   const { id, day, texts, otherBatch } = kept.form
   const set = (patch: Partial<PaybackDraft>): void => kept.change((f) => ({ ...f, ...patch }))

@@ -78,6 +78,27 @@ it('keeps a price that is not a number as a mistake, not as no price', async () 
   expect(buttonByText(host, 'حفظ')?.disabled).toBe(false)
 })
 
+it('shows a typed price against the one a receipt brought meanwhile', async () => {
+  hold({ priceMinor: 9_000 })
+  await open()
+  type(field('السعر (جنيه)'), '100')
+  hold({ priceMinor: 11_000 })
+  await open()
+  expect(field('السعر (جنيه)')?.value).toBe('100')
+  expect(host.textContent).toContain('السعر القديم 110.00')
+})
+
+it('leaves alone a price that a receipt changed while another field was typed', async () => {
+  hold({ priceMinor: 9_000 })
+  await open()
+  type(field('الخامة'), 'تيتانيوم')
+  hold({ priceMinor: 11_000 })
+  await open()
+  click(buttonByText(host, 'حفظ'))
+  await flush()
+  expect(mocks.update.mock.calls[0]?.[1]).toEqual({ material: 'تيتانيوم' })
+})
+
 it('forgets what was typed when the edit is given up', async () => {
   await open()
   type(field('الخامة'), 'تيتانيوم')

@@ -205,7 +205,12 @@ export function NewReturnView(props: NewReturnViewProps) {
       lines: [],
     }),
     today,
-    reopen: (f, typedOn) => (f.day === typedOn ? { ...f, day: today } : f),
+    // An id of its own: another tab may still hold this form, and save it too.
+    reopen: (f, openedOn) => ({
+      ...f,
+      id: newReturnId(crypto.randomUUID()),
+      day: f.day === openedOn ? today : f.day,
+    }),
   })
   const { id, company, other, day, reason, lines } = kept.form
   const set = (patch: Partial<Form>): void => kept.change((f) => ({ ...f, ...patch }))

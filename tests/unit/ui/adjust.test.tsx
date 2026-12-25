@@ -327,8 +327,12 @@ describe('AdjustView', () => {
     expect(field('الكمية')?.value).toBe('60')
 
     click(save('سجّل التسوية'))
-    click(buttonByText(sheet()!, 'الرقم صح'))
+    // Tapped twice: the closing sheet still has its button.
+    const sure = buttonByText(sheet()!, 'الرقم صح')!
+    click(sure)
+    click(sure)
     await flush()
+    expect(document.documentElement.dataset.unsaved).toBeUndefined()
     expect(onSave).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ qty: -60 }))
   })
 

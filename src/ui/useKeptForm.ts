@@ -9,7 +9,7 @@ export interface KeptFormOptions<T> {
   readonly fresh: () => T
   /** Today in Cairo, `YYYY-MM-DD`. */
   readonly today: string
-  /** Puts right what the days in between changed: `day` is when the form was last typed in. */
+  /** Puts right what changed in between: `day` is when the form was opened, its first date. */
   readonly reopen?: (form: T, day: string) => T
 }
 
@@ -33,6 +33,8 @@ interface Held<T> {
   readonly notice: 'kept' | 'wiped' | null
   readonly wiped: T | null
   readonly epoch: number
+  /** The day the form was opened, which a date nobody typed still holds. */
+  readonly openedOn: string
 }
 
 /** Forms with something typed that is not saved: the offer to reload waits for all of them. */
@@ -57,6 +59,7 @@ export function useKeptForm<T>(options: KeptFormOptions<T>): KeptFormState<T> {
       untouched: formText(empty),
       notice: kept ? 'kept' : null,
       wiped: null,
+      openedOn: today,
       epoch: 0,
     }
   })
@@ -66,9 +69,9 @@ export function useKeptForm<T>(options: KeptFormOptions<T>): KeptFormState<T> {
 
   useEffect(() => {
     if (formKey === null || done.current) return
-    if (dirty) keepForm(formKey, { form: held.form, day: today })
+    if (dirty) keepForm(formKey, { form: held.form, day: held.openedOn })
     else dropForm(formKey)
-  }, [formKey, held.form, dirty, today])
+  }, [formKey, held.form, held.openedOn, dirty])
 
   useEffect(() => (dirty ? holdReload() : undefined), [dirty])
 
@@ -83,7 +86,14 @@ export function useKeptForm<T>(options: KeptFormOptions<T>): KeptFormState<T> {
   }, [])
 
   const restart = (form: T, notice: Held<T>['notice'], wiped: T | null): void =>
-    setHeld((h) => ({ form, untouched: formText(form), notice, wiped, epoch: h.epoch + 1 }))
+    setHeld((h) => ({
+      form,
+      untouched: formText(form),
+      notice,
+      wiped,
+      openedOn: today,
+      epoch: h.epoch + 1,
+    }))
 
   return {
     form: held.form,
@@ -98,7 +108,9 @@ export function useKeptForm<T>(options: KeptFormOptions<T>): KeptFormState<T> {
     saved: (next) => {
       done.current = true
       if (formKey !== null) dropForm(formKey)
-      if (next !== undefined) restart(next, null, null)
+      if (next !== undefined) return restart(next, null, null)
+      // Nothing waits any more, though the screen may go on showing what was saved.
+      setHeld((h) => ({ ...h, untouched: formText(h.form), notice: null }))
     },
     epoch: held.epoch,
   }

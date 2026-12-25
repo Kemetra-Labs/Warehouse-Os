@@ -125,6 +125,18 @@ function ItemForm({ items, ...opened }: FormProps) {
       touched: { code: false, page: false },
     }),
     today: cairoToday(),
+    // A receipt posted meanwhile changes the price in use, not the stored item, so nothing would ask
+    // about it: a price that was typed is shown against the one of now, and any other follows it.
+    reopen: (f) => {
+      const now = opened.original?.priceMinor
+      if (f.original === null || now === undefined || f.original.priceMinor === now) return f
+      const untyped = f.typed.priceMinor === f.original.priceMinor
+      return {
+        ...f,
+        original: { ...f.original, priceMinor: now },
+        typed: untyped ? { ...f.typed, priceMinor: now } : f.typed,
+      }
+    },
   })
   const { original, stored, typed, touched } = kept.form
   usePageBar(original ? 'تعديل الصنف' : 'صنف جديد')

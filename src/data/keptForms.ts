@@ -13,7 +13,7 @@ const KEEP_MS = 60 * 86_400_000
 
 export interface KeptForm<T> {
   readonly form: T
-  /** The day it was last typed in, `YYYY-MM-DD`. */
+  /** The day it was opened, `YYYY-MM-DD`. */
   readonly day: string
 }
 

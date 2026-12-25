@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { z } from 'zod'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { useAuth } from '../../app/AuthProvider'
@@ -249,14 +249,16 @@ export function AdjustView({ row, trail, draftsKnown, today, initial, onSave }: 
       count: { shelfText: '', note: '', book },
     }),
     today,
-    reopen: (f, typedOn) =>
-      f.typed.businessDate === typedOn ? { ...f, typed: { ...f.typed, businessDate: today } } : f,
+    reopen: (f, openedOn) =>
+      f.typed.businessDate === openedOn ? { ...f, typed: { ...f.typed, businessDate: today } } : f,
   })
   const { typed, cause, count } = kept.form
   const [saved, setSaved] = useState<ManualInput | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [asking, setAsking] = useState(false)
+  /** Set at the first tap: the sheet's button is still there while it closes. */
+  const sent = useRef(false)
   const { item } = row
   // While it saves, the balance may already have moved: the question stays until it is done.
   const below = row.balance < 0 || (busy && cause !== null)
@@ -293,7 +295,8 @@ export function AdjustView({ row, trail, draftsKnown, today, initial, onSave }: 
   const sinks = input !== null && input.qty < 0 && after < 0
 
   const save = (): void => {
-    if (!input) return
+    if (!input || sent.current) return
+    sent.current = true
     setAsking(false)
     setBusy(true)
     setError(null)
@@ -306,7 +309,10 @@ export function AdjustView({ row, trail, draftsKnown, today, initial, onSave }: 
         setError(result.problems.map((p) => p.message).join(' '))
       })
       .catch(() => setError(SAVE_FAILED))
-      .finally(() => setBusy(false))
+      .finally(() => {
+        sent.current = false
+        setBusy(false)
+      })
   }
 
   return (

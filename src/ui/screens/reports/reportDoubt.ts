@@ -4,6 +4,7 @@ import { useData } from '../../../data/DataProvider'
 import { useLive } from '../../../data/live'
 import { isOpenEntry } from '../../../data/outbox'
 import { useOutboxEntries } from '../../../data/useOutboxEntries'
+import { isTraining } from '../../../training/mode'
 
 /** Why the numbers may not be the last ones: said above the print button, and small on the paper. */
 export interface ReportDoubt {
@@ -32,6 +33,8 @@ export function useDoubtNow(): ReportDoubt | null {
   const { entries } = useOutboxEntries(outbox)
   const online = useOnline()
   const live = useLive()
+  // Training has no server to be behind.
+  if (isTraining()) return null
   if (!serverConfirmed || stale || !online || !live) return BEHIND
   return entries.some(isOpenEntry) ? WAITING : null
 }

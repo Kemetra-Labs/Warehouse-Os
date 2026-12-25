@@ -114,6 +114,8 @@ it('keeps what is typed when the screen is left, until it is saved or wiped', as
   select(host.querySelector('select')!, 'شركة الأمل')
   await add()
   type(host.querySelector('[aria-label="كمية SCR-01"]'), '2')
+  // Left open past midnight: the date nobody typed is still not of the person's choosing.
+  await mount(form('2026-10-13'))
   // The offer to reload for a new version waits.
   expect(document.documentElement.dataset.unsaved).toBe('true')
   leave()
