@@ -369,6 +369,7 @@ function fakeStore(failOn?: number) {
         draftIds: new Set(),
         settings: NO_SETTINGS,
       }),
+    invoicePages: () => Promise.resolve([]),
     mergeSettings: () => Promise.resolve(),
     commit: (ops) => {
       if (failOn === written.length + 1) return Promise.reject(new Error('offline'))
@@ -429,6 +430,7 @@ describe('previewRestore', () => {
   it('wraps a failed read in the restore error', async () => {
     const store: RestoreStore = {
       existing: () => Promise.reject(new Error('unavailable')),
+      invoicePages: () => Promise.resolve([]),
       mergeSettings: () => Promise.resolve(),
       commit: () => Promise.resolve(),
     }
@@ -484,6 +486,7 @@ describe('restoring the settings', () => {
     const order: string[] = []
     const store: RestoreStore = {
       existing: () => Promise.resolve(NONE),
+      invoicePages: () => Promise.resolve([]),
       mergeSettings: () => (order.push('settings'), Promise.resolve()),
       commit: (ops) => (order.push(ops[0]?.collection ?? ''), Promise.resolve()),
     }

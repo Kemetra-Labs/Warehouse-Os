@@ -7,6 +7,7 @@ import {
   settingsSchema,
   type DraftDoc,
 } from '../domain/types'
+import { invoicePageSchema, type InvoicePage } from '../domain/invoicePages'
 import { kitSchema, type Kit } from '../domain/kits'
 import { parityWeekSchema, type ParityWeek } from '../domain/parityWeeks'
 import { orderSchema, pastOrderSchema, type Order, type PastOrder } from '../domain/orders'
@@ -61,6 +62,8 @@ export interface BackupRead {
   readonly kits: readonly Kit[]
   /** Empty for a backup made before missing pieces were followed. */
   readonly settlements: readonly Settlement[]
+  /** Which receipts had photos of their invoice. Empty for a backup made before they were kept. */
+  readonly invoicePages: readonly InvoicePage[]
   /** Empty for a backup made before comparisons with the workbook were kept. */
   readonly parityWeeks: readonly ParityWeek[]
   /** Null for a backup made before settings were kept. */
@@ -149,9 +152,11 @@ const describe = (type: string, id: string): string =>
                 ? `الطقم ${id}`
                 : type === 'settlement'
                   ? `تسوية ناقص ${id}`
-                  : type === 'parityWeek'
-                    ? `مقارنة أسبوع ${id}`
-                    : `المسودة ${id}`
+                  : type === 'invoicePage'
+                    ? `صورة فاتورة ${id}`
+                    : type === 'parityWeek'
+                      ? `مقارنة أسبوع ${id}`
+                      : `المسودة ${id}`
 
 const KINDS: Readonly<Record<string, string>> = {
   item: 'الأصناف',
@@ -162,6 +167,7 @@ const KINDS: Readonly<Record<string, string>> = {
   pastOrder: 'الطلبات القديمة',
   kit: 'الأطقم',
   settlement: 'تسويات الناقص',
+  invoicePage: 'صور الفواتير',
   parityWeek: 'مقارنات الإكسيل',
   settings: 'الإعدادات',
 }
@@ -209,6 +215,7 @@ export function readBackup(bytes: ArrayBuffer): BackupRead {
     pastOrders: [],
     kits: [],
     settlements: [],
+    invoicePages: [],
     parityWeeks: [],
     settings: null,
     doubts: [],
@@ -241,6 +248,7 @@ export function readBackup(bytes: ArrayBuffer): BackupRead {
   const pastOrders: PastOrder[] = []
   const kits: Kit[] = []
   const settlements: Settlement[] = []
+  const invoicePages: InvoicePage[] = []
   const parityWeeks: ParityWeek[] = []
   let settings: BackupSettings | null = null
   const errors: string[] = []
@@ -286,6 +294,10 @@ export function readBackup(bytes: ArrayBuffer): BackupRead {
       const parsed = settlementSchema.safeParse(value)
       if (parsed.success && parsed.data.id === id) settlements.push(parsed.data)
       else errors.push(`${describe(type, id)}: البيانات مش سليمة.`)
+    } else if (type === 'invoicePage') {
+      const parsed = invoicePageSchema.safeParse(value)
+      if (parsed.success && parsed.data.id === id) invoicePages.push(parsed.data)
+      else errors.push(`${describe(type, id)}: البيانات مش سليمة.`)
     } else if (type === 'parityWeek') {
       const parsed = parityWeekSchema.safeParse(value)
       if (parsed.success && parsed.data.id === id) parityWeeks.push(parsed.data)
@@ -324,6 +336,7 @@ export function readBackup(bytes: ArrayBuffer): BackupRead {
     pastOrders,
     kits,
     settlements,
+    invoicePages,
     parityWeeks,
     settings,
     errors,

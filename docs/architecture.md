@@ -326,7 +326,8 @@ all its items are of one company. No number is stored: the person picks the cont
   they are then the receipt's. A posting of it that waits in this device's outbox, also a refused one,
   keeps them too. Offline they are left behind, where nothing shows them. A posting that
   still waits on the other, offline device cannot be known: its receipt loses the photos.
-- They are not in the backup file: a page is some 400 KB. The backup card says so.
+- A page is some 400 KB, so the backup workbook lists the pages and not the pictures. Those are files
+  beside it in the backup folder (see Backup).
 - Deploy the rules before adding the first one.
 
 ## Categories
@@ -435,6 +436,24 @@ code file works the same way for an item that already has another code.
 A batch of an import or a restore that gets no answer neither fails nor ends: Firestore keeps it and
 sends it when the network is back (reads and the settings transaction do fail, with a message). The screen says so after 15 seconds (`useStalled`), and a run
 that was cut off is started again only after what it left on the device has been answered.
+
+**A folder chosen once** (`BackupFolderProvider`, `saveToFolder.ts`; Chrome and Edge). Its handle is
+kept in IndexedDB. Each time the app opens, and on each new day it stays open, a backup is saved there
+once the server has answered for every collection and is still heard (`live.ts`). If documents still
+waited on the device, it is saved again when they have gone, and only that one quiets the reminder.
+One with documents the app cannot read never does. The home screen speaks only when the
+browser wants the permission again or the folder cannot be written; an installed app keeps the
+permission.
+
+- One workbook a day. The same day's file is replaced only by the device that wrote it, and only by one
+  with as many documents: fewer means the store lost some, and that copy gets a file of its own. An
+  empty store is not saved. Nothing in the folder is deleted.
+- The invoice pictures go to `صور الفواتير`, each written once. The id at the end of a file's name says
+  which it is, so the rest may be renamed. What could not be read or written is left to the
+  next save, and does not make the workbook a failed one.
+- A restore lists the pages from the workbook, and takes the pictures from the folder when the person
+  picks it (`restorePictures.ts`). Each picture is written with its first page, as the rules require.
+  An app older than this refuses a backup that lists pages.
 
 A backup is only worth something off the device: where the browser can ask (Chrome on Android and on
 the laptop), the person chooses the place first, then the file is built and written there. Closing

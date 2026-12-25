@@ -6,6 +6,7 @@ import { DEFAULT_SETTINGS } from '../../../src/data/convert'
 import type { PlannedOp } from '../../../src/data/importWriter'
 import type { RestoreStore, SettingsPatch } from '../../../src/data/restoreWriter'
 import { project, type StoredEntry } from '../../../src/domain/entry'
+import type { InvoicePage } from '../../../src/domain/invoicePages'
 import { draftSchema, entrySchema } from '../../../src/domain/types'
 import { backupFile, DATA_SHEET, type BackupData } from '../../../src/excel/backup'
 import { RestoreBackup } from '../../../src/ui/screens/RestoreBackup'
@@ -56,7 +57,12 @@ let committed: (readonly PlannedOp[])[]
 let merged: SettingsPatch[]
 
 function makeStore(
-  existing: { items?: string[]; entries?: string[]; settings?: boolean } = {},
+  existing: {
+    items?: string[]
+    entries?: string[]
+    settings?: boolean
+    pages?: InvoicePage[] | null
+  } = {},
 ): RestoreStore {
   return {
     existing: () =>
@@ -69,6 +75,7 @@ function makeStore(
           exportedIds: new Set(existing.settings ? ['r1-L1'] : []),
         },
       }),
+    invoicePages: () => Promise.resolve(existing.pages === undefined ? [] : existing.pages),
     mergeSettings: (patch) => {
       merged.push(patch)
       return Promise.resolve()
@@ -226,6 +233,69 @@ describe('RestoreBackup', () => {
       'اضغط استعادة تاني',
     )
     expect(buttonByText(host, 'استعد دلوقتي')).not.toBeNull()
+  })
+
+  describe('with photos of invoices', () => {
+    const page = (id: string): InvoicePage => ({ id, receiptId: 'r1', fileId: id, at: 1 })
+    const DATA_WITH = {
+      ...DATA,
+      stored: { ...DATA.stored, invoicePages: [page('p1'), page('p2')] },
+    }
+    const ALL = { items: ['SCR-01', 'SCR-02'], entries: ['r1'], settings: true }
+    const box = () => host.querySelector('[data-testid="restore-pictures"]')
+    const pickFolder = async (names: string[]): Promise<void> => {
+      const input = host.querySelector('input[webkitdirectory]') as HTMLInputElement
+      const files = names.map((n) => new File(['pic'], n))
+      Object.defineProperty(input, 'files', { value: files, configurable: true })
+      await act(async () => {
+        input.dispatchEvent(new Event('change', { bubbles: true }))
+      })
+      await flush()
+    }
+    /** Reading a picture takes real time. */
+    const done = () =>
+      vi.waitFor(async () => {
+        await flush()
+        expect(host.querySelector('[data-testid="restore-done"]')).not.toBeNull()
+      })
+
+    it('puts them back from the folder, also when nothing else is missing', async () => {
+      await mount(makeStore(ALL))
+      await pick((await backupFile(DATA_WITH, '2026-10-12')).bytes)
+      expect(box()?.textContent).toContain('2')
+      expect(buttonByText(host, 'مفيش حاجة تتستعاد')?.disabled).toBe(true)
+      await pickFolder(['نسخة.xlsx', 'شركة فاتورة 7 ورقة 1 p1.jpg'])
+      expect(box()?.textContent).toContain('هترجع 1')
+      expect(box()?.textContent).toContain('1 صورة مش موجودة في الفولدر')
+      click(buttonByText(host, 'استعد دلوقتي'))
+      await done()
+      expect(committed.flat().map((o) => `${o.collection}/${o.id}`)).toEqual([
+        'invoiceFiles/p1',
+        'invoicePages/p1',
+      ])
+      expect(host.querySelector('[data-testid="restore-done"]')?.textContent).toContain(
+        '1 صورة فاتورة',
+      )
+      expect(host.textContent).toContain('1 صورة فاتورة ما رجعتش')
+    })
+
+    it('asks what is there again before writing: a cut-off run may have left some', async () => {
+      const store = makeStore(ALL)
+      await mount(store)
+      await pick((await backupFile(DATA_WITH, '2026-10-12')).bytes)
+      await pickFolder(['p1.jpg', 'p2.jpg'])
+      store.invoicePages = () => Promise.resolve([page('p1')])
+      click(buttonByText(host, 'استعد دلوقتي'))
+      await done()
+      expect(committed.flat().map((o) => o.id)).toEqual(['p2', 'p2'])
+    })
+
+    it('says so when the rules do not take them yet', async () => {
+      await mount(makeStore({ ...ALL, pages: null }))
+      await pick((await backupFile(DATA_WITH, '2026-10-12')).bytes)
+      expect(box()?.textContent).toContain('قواعد السيرفر قديمة')
+      expect(host.querySelector('input[webkitdirectory]')).toBeNull()
+    })
   })
 
   it('says that the network is gone while a write waits, and goes on when it is answered', async () => {

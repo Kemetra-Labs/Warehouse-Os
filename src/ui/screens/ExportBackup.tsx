@@ -1,19 +1,12 @@
 import { useState } from 'react'
 import { toMillis } from '../../data/convert'
 import { useData } from '../../data/DataProvider'
-import { useKits } from '../../data/KitsProvider'
-import { useParityWeeks } from '../../data/ParityWeeksProvider'
-import { useSettlements } from '../../data/SettlementsProvider'
-import { isOpenEntry } from '../../data/outbox'
-import { useOutboxEntries } from '../../data/useOutboxEntries'
 import { markBackupDone } from '../../data/repos/settings'
-import { useOrders } from '../../data/OrdersProvider'
-import { usePastOrders } from '../../data/PastOrdersProvider'
-import { usePhotos } from '../../data/PhotosProvider'
 import { backupReminder } from '../../domain/backupReminder'
 import { cairoToday } from '../../domain/dates'
 import { formatDay } from '../../domain/fieldInput'
 import { Button } from '../components/Button'
+import { useBackupData } from '../useBackupData'
 import { useNow } from '../useNow'
 import { downloadBackup, saveBackupTo } from './exportActions'
 import { canChoosePlace } from './saveDownload'
@@ -22,6 +15,8 @@ import styles from './Exports.module.css'
 const FAILED = 'ما قدرناش نعمل النسخة الاحتياطية. جرّب تاني.'
 const INCOMPLETE =
   'النسخة اتعملت، بس ممكن تكون ناقصة: فيه بيانات لسه ما اتأكدتش من السيرفر. اعمل نسخة تانية لما النت يرجع والحالة تبقى «متزامن».'
+const unread = (n: number): string =>
+  `النسخة اتعملت، بس ناقصة: فيه ${n} مستند البرنامج مش قادر يقراه، ومش موجود فيها. حدّث البرنامج واعمل نسخة تانية.`
 const NOT_RECORDED = 'النسخة اتعملت، بس ما قدرناش نسجّل تاريخها. التذكير ممكن يظهر تاني.'
 
 export interface ExportBackupProps {
@@ -31,36 +26,8 @@ export interface ExportBackupProps {
 
 /** FR-062: a full copy of items, movements and documents, and the 7-day reminder. */
 export function ExportBackup({ primary = false }: ExportBackupProps) {
-  const {
-    items,
-    movements,
-    receipts,
-    issueBatches,
-    counts,
-    settings,
-    stored,
-    outbox,
-    serverConfirmed,
-  } = useData()
-  const { photos, confirmed: photosConfirmed, denied: noPhotos } = usePhotos()
-  const { orders, confirmed: ordersConfirmed, denied: noOrders } = useOrders()
-  const { past, confirmed: pastConfirmed, denied: noPast } = usePastOrders()
-  const { kits, confirmed: kitsConfirmed, denied: noKits } = useKits()
-  const { settlements, confirmed: settlementsConfirmed, denied: noSettlements } = useSettlements()
-  const { parityWeeks, confirmed: weeksConfirmed, denied: noWeeks } = useParityWeeks()
-  const { entries: unsent } = useOutboxEntries(outbox)
-  // Read from this device alone, the file may miss what another one posted; and a document still
-  // waiting here could be refused. Such a file must not quiet the reminder.
-  const complete =
-    serverConfirmed &&
-    (photosConfirmed || noPhotos) &&
-    (ordersConfirmed || noOrders) &&
-    (pastConfirmed || noPast) &&
-    (kitsConfirmed || noKits) &&
-    (settlementsConfirmed || noSettlements) &&
-    (weeksConfirmed || noWeeks) &&
-    !unsent.some(isOpenEntry) &&
-    navigator.onLine
+  const { settings } = useData()
+  const { data, complete, unreadable } = useBackupData()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [done, setDone] = useState<string | null>(null)
@@ -71,22 +38,6 @@ export function ExportBackup({ primary = false }: ExportBackupProps) {
   const lastMs = toMillis(settings.lastBackupAt)
 
   const run = (toPlace: boolean): void => {
-    const data = {
-      items,
-      movements,
-      receipts,
-      issueBatches,
-      counts,
-      stored: {
-        ...stored,
-        photos: [...photos.values()],
-        orders,
-        pastOrders: past,
-        kits,
-        settlements,
-        parityWeeks,
-      },
-    }
     setBusy(true)
     setError(null)
     setDone(null)
@@ -94,7 +45,7 @@ export function ExportBackup({ primary = false }: ExportBackupProps) {
     saved
       .then((ok) => {
         if (!ok) return
-        if (!complete) return setError(INCOMPLETE)
+        if (!complete) return setError(unreadable > 0 ? unread(unreadable) : INCOMPLETE)
         setDone(toPlace ? 'النسخة اتحفظت في المكان اللي اخترته.' : 'النسخة نزلت على الجهاز ده.')
         // Settles on the server ack, so offline it stays queued. Not awaited.
         markBackupDone().catch(() => setError(NOT_RECORDED))
@@ -115,7 +66,7 @@ export function ExportBackup({ primary = false }: ExportBackupProps) {
       </h2>
       <p className={styles.note}>
         ملف إكسيل فيه كل الأصناف والحركات والمستندات بكل بياناتها، وصور الأصناف بحجمها الصغير. صور
-        فواتير الشركات مش فيه. لازم يتحفظ في مكان تاني غير الجهاز: فلاشة أو جوجل درايف.
+        فواتير الشركات مش جوه الملف. لازم يتحفظ في مكان تاني غير الجهاز: فلاشة أو جوجل درايف.
       </p>
       <p className={reminder.due ? styles.warning : styles.note} data-testid="backup-status">
         {last}
