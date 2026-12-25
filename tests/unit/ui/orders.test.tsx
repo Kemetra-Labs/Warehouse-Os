@@ -12,12 +12,14 @@ import { item, mov } from '../../helpers/exportFixtures'
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
 const mocks = vi.hoisted(() => ({
+  download: vi.fn(),
   movements: [] as unknown[],
   rows: [] as unknown[],
   listeners: [] as unknown[],
   save: vi.fn(),
   drop: vi.fn(),
 }))
+vi.mock('../../../src/ui/screens/exportActions', () => ({ downloadReorder: mocks.download }))
 vi.mock('../../../src/data/DataProvider', () => ({
   useData: () => ({ movements: mocks.movements }),
 }))
@@ -60,6 +62,7 @@ beforeEach(() => {
   mocks.rows = [out('SCR-01', 'النيل'), out('SCR-02', 'الأمل')]
   mocks.movements = []
   mocks.listeners = []
+  mocks.download.mockReset().mockResolvedValue(undefined)
   mocks.save.mockReset().mockResolvedValue(undefined)
   mocks.drop.mockReset().mockResolvedValue(undefined)
   host = document.createElement('div')
@@ -309,6 +312,13 @@ describe('a budget', () => {
     [...host.querySelectorAll('label')]
       .find((l) => l.textContent?.includes('الميزانية'))!
       .querySelector('input')!
+  const choose = async (company: string): Promise<void> => {
+    const select = [...host.querySelectorAll('select')].at(-1)!
+    await act(async () => {
+      select.value = company
+      select.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+  }
   const totals = () =>
     [...host.querySelectorAll('[aria-label="ملخص الميزانية"] dd')].map((d) => d.textContent)
 
@@ -352,6 +362,51 @@ describe('a budget', () => {
     type(budget(), '100')
     const left = host.querySelector('section[aria-labelledby="budget-left"]')
     expect(left?.hasAttribute('data-screen-only')).toBe(true)
+    const said = [...host.querySelectorAll('p')].find((p) => p.textContent?.includes('ولا قطعة'))
+    expect(said?.className).toContain('screenOnly')
+    expect(buttonByText(host, 'اطبع')?.disabled).toBe(true)
+  })
+
+  it('keeps the budget out of the file of one company', async () => {
+    await mount('?budget=1000&company=الأمل')
+    answer([])
+    press('نزّل إكسيل')
+    await flush()
+    expect(mocks.download.mock.calls[0]?.[0]).not.toHaveProperty('plan')
+    expect(mocks.download.mock.calls[0]?.[0]).toMatchObject({ cover: '' })
+    await choose('')
+    press('نزّل إكسيل')
+    await flush()
+    expect(mocks.download.mock.calls[1]?.[0]).toMatchObject({ plan: { budgetMinor: 100_000 } })
+  })
+
+  it('gives back what is undone of an order, never more than the budget was', async () => {
+    await mount('?budget=1000&company=النيل')
+    answer([])
+    press('سجّل اللي اتطلب')
+    type(field('الكمية المطلوبة من صنف SCR-01'), '12')
+    press('سجّل 1 صنف في الطريق')
+    expect(budget().value).toBe('0')
+    answer([order('SCR-01', { qty: 12, orderedOn: '2026-12-22' })])
+    press('عدّل')
+    type(field('لسه جاي كام'), '4')
+    press('احفظ')
+    expect(budget().value).toBe('600')
+    answer([order('SCR-01', { qty: 4, orderedOn: '2026-12-22' })])
+    press('عدّل')
+    press('مش جاي خلاص، شيله من الطلبات')
+    press('كان متسجّل بالغلط')
+    expect(budget().value).toBe('1000')
+    expect(host.textContent).not.toContain('واتخصم من الميزانية')
+  })
+
+  it('leaves the money alone when an order from before is dropped', async () => {
+    await mount('?budget=1000')
+    answer([order('SCR-01')])
+    press('عدّل')
+    press('مش جاي خلاص، شيله من الطلبات')
+    press('كان متسجّل بالغلط')
+    expect(budget().value).toBe('1000')
   })
 
   it('takes a recorded order off the money, so the rest is planned the same', async () => {
@@ -363,11 +418,7 @@ describe('a budget', () => {
     expect(budget().value).toBe('600')
     expect(host.textContent).toContain('اللي اتسجّل قيمته 400.00')
     answer([order('SCR-01', { qty: 4, orderedOn: '2026-12-22' })])
-    const select = [...host.querySelectorAll('select')].at(-1)!
-    act(() => {
-      select.value = ''
-      select.dispatchEvent(new Event('change', { bubbles: true }))
-    })
+    await choose('')
     expect(asked()).toEqual(['2'])
   })
 })

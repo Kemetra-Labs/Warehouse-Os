@@ -73,7 +73,11 @@ export function BudgetTotals(props: {
         </div>
       ))}
       <div className={styles.wideTotal}>
-        <dt>{company === '' ? 'ناقص عشان نجيب كل المطلوب' : `نصيب ${company} من الشراء`}</dt>
+        <dt>
+          {company === ''
+            ? `ناقص عشان نجيب كل المطلوب${plan.unpriced.length > 0 ? '، غير اللي مالوش سعر' : ''}`
+            : `نصيب ${company} من الشراء`}
+        </dt>
         <dd>
           <Bdi>{formatMoney(company === '' ? plan.shortMinor : companyMinor)}</Bdi>
         </dd>

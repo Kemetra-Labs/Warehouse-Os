@@ -1,7 +1,7 @@
 /**
  * What to buy first when the money does not cover the whole reorder list. Each piece goes to the
- * item that would run out soonest with what was already picked for it, so the money keeps as much
- * of the store as it can going, instead of filling the first items whole.
+ * item that will miss it soonest, counting what was already picked for it. A dear item asked for
+ * once a year is not missed before the everyday ones, though both shelves are empty.
  */
 import type { ReorderRow } from './reports'
 
@@ -20,7 +20,7 @@ export interface BudgetPlan {
   readonly unpriced: readonly PlannedRow[]
   readonly spentMinor: number
   readonly remainingMinor: number
-  /** What the rest of the needed pieces cost, over the budget. */
+  /** What is missing, over the budget, to buy everything needed that has a price. */
   readonly shortMinor: number
 }
 
@@ -29,20 +29,23 @@ interface Pick {
   qty: number
 }
 
-/** Months until the shelf is empty. Below zero comes before everything, never asked for after it. */
-function lasts({ row, qty }: Pick): number {
+/**
+ * Months until one more piece than there is would be asked for. Below zero comes before
+ * everything, and what nobody asked for after it.
+ */
+function missedIn({ row, qty }: Pick): number {
   const have = row.balance + row.onTheWay + qty
   if (have < 0) return -1
-  return row.perMonth > 0 ? have / row.perMonth : Infinity
+  return row.perMonth > 0 ? (have + 1) / row.perMonth : Infinity
 }
 
 /** How much of its reorder point is there: what tells apart the items nobody asked for. */
 const filled = ({ row, qty }: Pick): number =>
   (row.balance + row.onTheWay + qty) / Math.max(1, row.reorder)
 
-/** Negative when `a` is bought before `b`: runs out sooner, then asked for more, then cheaper. */
+/** Negative when `a` is bought before `b`: missed sooner, then asked for more, then cheaper. */
 function urgency(a: Pick, b: Pick): number {
-  const [x, y] = [lasts(a), lasts(b)]
+  const [x, y] = [missedIn(a), missedIn(b)]
   if (x !== y) return x < y ? -1 : 1
   return (
     b.row.perMonth - a.row.perMonth ||
@@ -89,6 +92,9 @@ export function planBudget(rows: readonly ReorderRow[], budgetMinor: number): Bu
       .map((r) => ({ ...r, needed: r.suggested, suggested: 0, valueMinor: 0 })),
     spentMinor: budgetMinor - remainingMinor,
     remainingMinor,
-    shortMinor: planned.reduce((n, r) => n + (r.needed - r.suggested) * r.item.priceMinor, 0),
+    shortMinor: Math.max(
+      0,
+      planned.reduce((n, r) => n + r.needed * r.item.priceMinor, 0) - budgetMinor,
+    ),
   }
 }

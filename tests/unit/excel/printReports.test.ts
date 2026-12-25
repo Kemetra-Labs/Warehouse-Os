@@ -71,7 +71,9 @@ describe('the reorder list file', () => {
     const plan = planBudget([row('SCR-01', 100), row('NAL-01', 9000), row('SCR-02', 0)], 300)
     const book = buildReorderPrint({ rows: plan.buy, coming: [], cover: 'شهر', plan })
     const [sheet, left] = book.worksheets
-    expect(String(sheet?.getCell('A6').value)).toContain('الميزانية: 3.00 ج')
+    expect(String(sheet?.getCell('A6').value)).toContain(
+      'المحتاج محسوب على: شهر · الميزانية: 3.00 ج',
+    )
     const cells = (row: number) => [11, 12, 13, 14].map((c) => sheet?.getRow(row).getCell(c).value)
     expect(cells(9)).toEqual(['المحتاج', 'نشتري', 'السعر', 'القيمة'])
     expect(cells(10)).toEqual([4, 3, 1, 3])

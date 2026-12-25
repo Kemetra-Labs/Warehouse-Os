@@ -52,6 +52,19 @@ describe('a budget over the reorder list', () => {
     expect(plan.shortMinor).toBe(4000)
   })
 
+  it('does not spend it on a dear item asked for once a year before the everyday ones', () => {
+    const plan = planBudget(
+      [
+        row('SCR-01', { perMonth: 30, suggested: 90 }),
+        row('NAL-02', { perMonth: 1 / 12, suggested: 5, price: 8000 }),
+      ],
+      10_000,
+    )
+    expect(picked(plan.buy)).toEqual([['SCR-01', 90]])
+    // 9,000 and 40,000 are needed, and the 1,000 over counts.
+    expect(plan).toMatchObject({ remainingMinor: 1000, shortMinor: 39_000 })
+  })
+
   it('counts what is on the way as there', () => {
     const plan = planBudget(
       [row('SCR-01', { perMonth: 5, onTheWay: 4 }), row('SCR-02', { perMonth: 4 })],

@@ -146,7 +146,7 @@ export interface ReorderPrintInput {
   readonly rows: readonly ReorderRow[]
   /** Ordered and not here yet: why an item out of stock may be missing from the list. */
   readonly coming: readonly ComingRow[]
-  /** How long the quantities last, in words. */
+  /** How long the quantities last, in words; empty when a budget cut them. */
   readonly cover: string
   /** The budget the rows were picked by. Left out of a file that can go to a company. */
   readonly plan?: BudgetPlan
@@ -255,7 +255,11 @@ export function buildReorderPrint(input: ReorderPrintInput): ExcelJS.Workbook {
     INFO_ROW,
     1,
     6,
-    `الكمية تكفي: ${cover}${plan ? ` · الميزانية: ${formatMoney(plan.budgetMinor)} ج` : ''}`,
+    plan
+      ? `المحتاج محسوب على: ${cover} · الميزانية: ${formatMoney(plan.budgetMinor)} ج`
+      : cover === ''
+        ? ''
+        : `الكمية تكفي: ${cover}`,
     { bold: true },
   )
   putSpan(sheet, INFO_ROW, 7, columns.length, `التاريخ: ${formatDay(cairoToday())}`)
