@@ -1,3 +1,4 @@
+import { unmarked } from '../../domain/itemLabel'
 import { useEffect, useMemo, useRef } from 'react'
 import { useLocation } from 'react-router'
 import { addSignedPage, deleteSignedPage, readSignedFile } from '../../data/repos/signedPages'
@@ -35,7 +36,7 @@ export function SignedPapers({ docId, name, cancelled }: SignedPapersProps) {
         title="الورقة الموقّعة"
         of="الورقة الموقّعة"
         name={name}
-        fileName={(n) => signedPageName(name.replaceAll('\u200E', ''), n)}
+        fileName={(n) => signedPageName(unmarked(name), n)}
         listLabel="الورق الموقّع"
         takeLabel="صوّر الورقة الموقّعة"
         pages={pages}
