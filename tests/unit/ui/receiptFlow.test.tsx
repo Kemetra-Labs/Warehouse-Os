@@ -21,6 +21,7 @@ const h = vi.hoisted(() => ({
 vi.mock('../../../src/data/repos/invoicePages', () => ({
   copyInvoicePages: h.copyPages,
   deleteDraftPages: h.deletePages,
+  deleteInvoicePage: () => Promise.resolve(),
   readInvoiceFile: () => Promise.resolve('offline'),
 }))
 vi.mock('../../../src/data/repos/receipts', () => ({

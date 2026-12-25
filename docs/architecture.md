@@ -16,6 +16,8 @@
 | `photoFiles/{code}` | Its large photo (1200 px) | The same |
 | `invoicePages/{id}` | A photographed page of a receipt's invoice, without the picture | Owner creates and deletes, never edits |
 | `invoiceFiles/{id}` | The picture of a page (1800 px) | The same, JPEG, size-limited |
+| `signedPages/{id}` | A photographed page of a permit's signed paper, without the picture | Owner creates and deletes, never edits |
+| `signedFiles/{id}` | Its picture (1800 px), under the same id | The same, JPEG, size-limited |
 
 Entry kinds: `receipt`, `issue`, `manual` (return or adjustment), `cancel`, `import`.
 
@@ -182,7 +184,8 @@ balances do not set what is usual.
 
 `src/ui/screens/Today.tsx`, on home. It keeps nothing of its own: batches past their date or within 90
 days of it, orders asked for 14 days ago or more (`LATE_ORDER_DAYS`; no company's promised day is
-recorded), missing pieces not closed, and open loans either way, however new. A row leaves when its
+recorded), missing pieces not closed, open loans either way, however new, and permits with no signed
+copy. A row leaves when its
 own screen settles it, except a batch: issues name none, so one that is gone stays, with a warning to
 look at the shelf, until the item's balance is zero. Until the orders or the closings are known, the list says so and does not
 call the store clear.
@@ -302,6 +305,25 @@ all its items are of one company. No number is stored: the person picks the cont
   still waits on the other, offline device cannot be known: its receipt loses the photos.
 - They are not in the backup file: a page is some 400 KB. The backup card says so.
 - Deploy the rules before adding the first one.
+
+## The signed paper of a permit
+
+`src/domain/voucherCode.ts`, `src/domain/signedPapers.ts`, `SignedPapers.tsx`, `/signed`.
+
+- **Every permit prints a barcode**: receipt, issue, return to a company, loan and each payback, on the
+  browser's page and in the Excel file. It is `W-` and 8 letters worked out from the document's id
+  (`voucherCode`), so nothing is stored for it. **Never change how it is worked out**: papers already
+  printed would lose their documents. The letters are under the bars and at the head of later pages.
+- `/signed` reads it with the camera, or typed, and opens the document. It looks among the documents this
+  device holds, so one made offline elsewhere is not found until it arrives. Two documents with one
+  code (about one chance in a hundred thousand in a store of 5,000) are both offered.
+- **The photos** hang on the document's id (`signedPages.docId`), as an invoice's do on its receipt; a
+  payback's is `{loan}-B-{payback}`. They share `PagePhotos` with the invoices. They can be added once
+  the document is posted. The app keeps those of a cancelled one; the rules do not hold that.
+- A corrected copy is a new permit with a code of its own: it is printed and signed again.
+- Home lists the permits with no signed copy (`unsignedVouchers`), counting those posted from
+  `SIGNED_SINCE` on. Older ones can be photographed too, but are not asked for.
+- They are not in the backup file. Deploy the rules before the first one.
 
 ## Categories
 

@@ -123,6 +123,12 @@ export const MORE_LINKS: readonly MoreLink[] = [
     icon: 'M4 8h13l-3-3M20 16H7l3 3',
   },
   {
+    to: '/signed',
+    label: 'الورق الموقّع',
+    hint: 'امسح ورقة إذن يفتح مستندها، وشوف اللي لسه ما اتصوّرش',
+    icon: 'M6 3h12v18H6zM9 7v4M11 7v4M13 7v4M15 7v4M9 17c1-2 2-2 3 0s2 0 3-1',
+  },
+  {
     to: '/exports',
     label: 'التصدير والطباعة',
     hint: 'الأذون، سطور الإكسيل، والنسخة الاحتياطية',

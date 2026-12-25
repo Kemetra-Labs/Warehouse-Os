@@ -26,6 +26,7 @@ import {
   type LoanSide,
   type PaybackInput,
 } from '../../domain/loan'
+import { paybackDocId } from '../../domain/signedPapers'
 import { formatMoney, lineTotalMinor } from '../../domain/money'
 import { namesByUse } from '../../domain/recentNames'
 import type { Item } from '../../domain/types'
@@ -36,6 +37,7 @@ import { ItemName } from '../components/ItemName'
 import { ItemPickerSheet } from '../components/ItemPickerSheet'
 import { usePageBar } from '../components/PageBar'
 import { replaceOnType } from '../components/replaceOnType'
+import { SignedPapers } from '../components/SignedPapers'
 import { LoanPaper } from './PermitPaper'
 import { LineRow, type Draft } from './SupplierReturn'
 import styles from './SupplierReturn.module.css'
@@ -589,6 +591,7 @@ export function LoanDetail(props: LoanDetailProps) {
       <Button variant="secondary" onClick={() => print(null)}>
         اطبع الإذن
       </Button>
+      <SignedPapers docId={loan.id} name={title} cancelled={loan.cancelled} />
       {loan.cancelled ? null : cancel(loan)}
       {loan.paybacks.map((p) => (
         <section key={p.id} aria-label={`إذن ${p.number}`} className={styles.fields}>
@@ -603,10 +606,20 @@ export function LoanDetail(props: LoanDetailProps) {
           <Button onClick={() => print(p.id)} aria-label={`اطبع إذن ${p.number}`}>
             اطبع
           </Button>
+          <SignedPapers
+            docId={paybackDocId(loan.id, p.id)}
+            name={`إذن رجوع رقم ${p.number}`}
+            cancelled={p.cancelled}
+          />
           {p.cancelled ? null : cancel(p)}
         </section>
       ))}
-      <LoanPaper loan={loan} permit={paper} items={items} />
+      <LoanPaper
+        loan={loan}
+        permit={paper}
+        docId={paper === loan ? loan.id : paybackDocId(loan.id, printing ?? '')}
+        items={items}
+      />
     </section>
   )
 }

@@ -11,6 +11,7 @@ import {
   addHeaderBlock,
   addSignatureBlocks,
   addTableHeader,
+  addVoucherCode,
   BOX,
   FIRST_LINE_ROW,
   INFO_ROW,
@@ -112,6 +113,7 @@ export function buildIssuePrint(input: IssuePrintInput): ExcelJS.Workbook {
   const sheet = newPrintSheet(workbook, 'إذن صرف', WIDTHS)
   const columns = ISSUE_COLUMNS.length
   addHeaderBlock(sheet, columns, `إذن صرف — دفعة ${batch.number}`, batch.status === 'cancelled')
+  addVoucherCode(sheet, batch.id, 7, columns)
   addInfoRows(sheet, batch)
   addTableHeader(sheet, ISSUE_COLUMNS)
   const after = addLines(sheet, input, prices)

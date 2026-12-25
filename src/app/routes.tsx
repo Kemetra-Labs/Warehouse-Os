@@ -26,6 +26,8 @@ const Exports = lazy(() => import('../ui/screens/Exports'))
 // Lazy: the unsent screen pulls in the Excel exporter only when it is opened.
 const Unsent = lazy(() => import('../ui/screens/Unsent'))
 const Documents = lazy(() => import('../ui/screens/Documents'))
+// Lazy: it holds the scanner.
+const SignedPapers = lazy(() => import('../ui/screens/SignedPapersScreen'))
 // Lazy: the movements ledger, by its named export.
 const Movements = lazy(() =>
   import('../ui/screens/Movements').then((m) => ({ default: m.Movements })),
@@ -90,6 +92,7 @@ const LAZY_SCREENS = [
   { path: 'company-return', Screen: SupplierReturns },
   { path: 'company-return/new', Screen: NewSupplierReturn },
   { path: 'company-return/:id', Screen: SupplierReturnPage },
+  { path: 'signed', Screen: SignedPapers },
   { path: 'loans', Screen: Loans },
   { path: 'loans/new', Screen: NewLoan },
   { path: 'loans/:id', Screen: LoanPage },

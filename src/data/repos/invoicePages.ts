@@ -43,9 +43,9 @@ export function subscribeInvoicePages(listener: Listener<InvoicePage>): Unsubscr
 }
 
 /** `offline`: it cannot be had now. `gone`: the server holds no such picture. */
-export type InvoiceFile = { readonly url: string } | 'offline' | 'gone'
+export type PageFile = { readonly url: string } | 'offline' | 'gone'
 
-export async function readInvoiceFile(fileId: string): Promise<InvoiceFile> {
+export async function readInvoiceFile(fileId: string): Promise<PageFile> {
   const { db } = getFirebase()
   try {
     const snap = await getDoc(doc(db, 'invoiceFiles', fileId))

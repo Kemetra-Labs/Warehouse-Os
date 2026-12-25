@@ -7,6 +7,7 @@ import { SettlementsProvider } from '../data/SettlementsProvider'
 import { OrdersProvider } from '../data/OrdersProvider'
 import { PastOrdersProvider } from '../data/PastOrdersProvider'
 import { PhotosProvider } from '../data/PhotosProvider'
+import { SignedPagesProvider } from '../data/SignedPagesProvider'
 import { missingFirebaseConfig } from '../data/firebase'
 import { AccessDenied } from '../ui/screens/AccessDenied'
 import { ConfigError } from '../ui/screens/ConfigError'
@@ -41,7 +42,9 @@ function AuthGate() {
             <KitsProvider>
               <SettlementsProvider>
                 <InvoicePagesProvider>
-                  <DataGate />
+                  <SignedPagesProvider>
+                    <DataGate />
+                  </SignedPagesProvider>
                 </InvoicePagesProvider>
               </SettlementsProvider>
             </KitsProvider>

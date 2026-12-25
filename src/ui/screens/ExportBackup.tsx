@@ -111,7 +111,8 @@ export function ExportBackup({ primary = false }: ExportBackupProps) {
       </h2>
       <p className={styles.note}>
         ملف إكسيل فيه كل الأصناف والحركات والمستندات بكل بياناتها، وصور الأصناف بحجمها الصغير. صور
-        فواتير الشركات مش فيه. لازم يتحفظ في مكان تاني غير الجهاز: فلاشة أو جوجل درايف.
+        فواتير الشركات والورق الموقّع مش فيه. لازم يتحفظ في مكان تاني غير الجهاز: فلاشة أو جوجل
+        درايف.
       </p>
       <p className={reminder.due ? styles.warning : styles.note} data-testid="backup-status">
         {last}

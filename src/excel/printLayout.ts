@@ -1,5 +1,7 @@
 import ExcelJS from 'exceljs'
 import { STORE_NAME } from '../app/nav'
+import { voucherCode } from '../domain/voucherCode'
+import { code128Png } from './barcodeImage'
 import { HEADER_LINES } from './paper'
 import { FONT, PAGE_SETUP } from './sheetSetup'
 
@@ -132,6 +134,29 @@ export function addHeaderBlock(
     fill: cancelled ? 'FFFDECEA' : undefined,
   })
   sheet.getRow(TITLE_ROW).height = 30
+}
+
+/** Row 5 is empty between the title and the lines about the document. */
+const CODE_ROW = 5
+/** In pixels: three rows of the heading, and wide enough for a phone to read each bar. */
+const CODE_SIZE = { width: 270, height: 56 } as const
+
+/**
+ * The document's barcode beside the official heading, over the last columns from `from` on, and its
+ * code in letters under the title: the same as on the page the browser prints.
+ */
+export function addVoucherCode(
+  sheet: ExcelJS.Worksheet,
+  documentId: string,
+  from: number,
+  columns: number,
+): void {
+  const code = voucherCode(documentId)
+  putSpan(sheet, CODE_ROW, 1, columns, code, { align: 'left', size: 10 })
+  const base64 = code128Png(code)
+  if (base64 === null) return
+  const image = sheet.workbook.addImage({ base64, extension: 'png' })
+  sheet.addImage(image, { tl: { col: from - 1, row: 0 }, ext: CODE_SIZE, editAs: 'absolute' })
 }
 
 /** Splits `columns` into `parts` consecutive spans of nearly equal width. */

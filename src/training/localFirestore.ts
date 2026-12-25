@@ -91,7 +91,7 @@ function withField(before: unknown, path: readonly string[], value: unknown, now
 // ---------- the store ----------
 
 /** Large pictures. A tab may keep some 5 MB, and the documents come first. */
-const PICTURE = /^(photoFiles|invoiceFiles)\//
+const PICTURE = /^(photoFiles|invoiceFiles|signedFiles)\//
 const DOC = 'doc:'
 const SEEDED = 'seeded'
 
@@ -189,6 +189,9 @@ function refused(op: Op): boolean {
       return op.kind === 'delete'
         ? held.has(`entries/cancel-${String(before?.receiptId)}`)
         : !creates
+    case 'signedPages':
+    case 'signedFiles':
+      return op.kind !== 'delete' && !creates
     case 'items':
       return op.kind === 'delete'
     default:

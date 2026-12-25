@@ -58,6 +58,25 @@
     margin: 0;
   }
 
+  .head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 6mm;
+  }
+
+  /* A bar of a third of a millimetre: a phone reads it from a hand's length. */
+  .code {
+    inline-size: 55mm;
+    margin: 0;
+    text-align: center;
+  }
+
+  .code svg {
+    display: block;
+    inline-size: 100%;
+  }
+
   .official {
     font-weight: 700;
     line-height: 1.5;

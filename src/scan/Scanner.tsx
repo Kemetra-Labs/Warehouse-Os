@@ -22,6 +22,8 @@ export interface ScannerProps {
   readonly onEnlarge?: () => void
   /** What this screen says for a read that was not used, instead of the receipt's words. */
   readonly blockedLabel?: string
+  /** What to point the camera at, when it is not a box. */
+  readonly hint?: string
 }
 
 type Status = 'starting' | 'ready' | 'unavailable'
@@ -65,6 +67,7 @@ export function Scanner({
   fill = false,
   onEnlarge,
   blockedLabel = LABELS.blocked,
+  hint = 'وجّه الكاميرا على باركود العلبة',
 }: ScannerProps) {
   const labelOf = (kind: ScanFeedback): string => (kind === 'blocked' ? blockedLabel : LABELS[kind])
   const videoRef = useRef<HTMLVideoElement>(null)
@@ -201,7 +204,7 @@ export function Scanner({
             ? 'المسح واقف. المس الشاشة عشان تكمّل'
             : strip
               ? 'المس عشان تكبّر الكاميرا'
-              : 'وجّه الكاميرا على باركود العلبة'}
+              : hint}
         </span>
       </button>
       {torch === 'none' ? null : (

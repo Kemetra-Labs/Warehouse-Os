@@ -135,6 +135,15 @@ describe('writes', () => {
     await expect(fs.deleteDoc(fs.doc(DB, 'items', 'TRN-01'))).rejects.toThrow()
   })
 
+  it('writes the photo of a signed paper once', async () => {
+    const fs = await open()
+    const page = fs.doc(DB, 'signedPages', 'p')
+    await fs.setDoc(page, { id: 'p', docId: 'training-r1' })
+    await expect(fs.setDoc(page, { id: 'p', docId: 'other' })).rejects.toThrow()
+    await fs.deleteDoc(page)
+    expect((await fs.getDoc(page)).exists()).toBe(false)
+  })
+
   it('merges, unions and updates by path, as Firestore does', async () => {
     const fs = await open()
     const ref = fs.doc(DB, 'drafts', 'c')

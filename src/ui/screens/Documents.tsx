@@ -155,6 +155,9 @@ export function DocumentsView({
           </p>
         ) : null}
       </header>
+      <Link to="/signed" className={styles.scan}>
+        افتح إذن من باركود الورقة
+      </Link>
       <DocumentTabs current={kind ?? 'all'} text={text} />
       <input
         type="search"

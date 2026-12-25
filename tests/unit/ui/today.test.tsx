@@ -4,7 +4,7 @@ import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useOnline } from '../../../src/app/useOnline'
 import { Today } from '../../../src/ui/screens/Today'
-import { item, mov, receiptDoc } from '../../helpers/exportFixtures'
+import { item, mov, receiptDoc, ts } from '../../helpers/exportFixtures'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -13,12 +13,16 @@ const mocks = vi.hoisted(() => ({
   rows: [] as unknown[],
   orders: {} as Record<string, unknown>,
   settlements: {} as Record<string, unknown>,
+  signed: {} as Record<string, unknown>,
 }))
 vi.mock('../../../src/data/DataProvider', () => ({ useData: () => mocks.data }))
 vi.mock('../../../src/data/useLedger', () => ({ useLedger: () => ({ rows: mocks.rows }) }))
 vi.mock('../../../src/data/OrdersProvider', () => ({ useOrders: () => mocks.orders }))
 vi.mock('../../../src/data/SettlementsProvider', () => ({
   useSettlements: () => mocks.settlements,
+}))
+vi.mock('../../../src/data/SignedPagesProvider', () => ({
+  useSignedPages: () => mocks.signed,
 }))
 
 vi.mock('../../../src/app/useOnline', () => ({ useOnline: vi.fn(() => true) }))
@@ -47,10 +51,11 @@ let root: Root
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-22T10:00:00Z') })
-  mocks.data = { items: [plate], movements: [], receipts: [] }
+  mocks.data = { items: [plate], movements: [], receipts: [], issueBatches: [] }
   mocks.rows = [{ item: plate, balance: 20 }]
   mocks.orders = { orders: [], ...known }
   mocks.settlements = { settlements: [], ...known }
+  mocks.signed = { byDocument: new Map(), ...known }
   host = document.createElement('div')
   document.body.append(host)
   root = createRoot(host)
@@ -79,6 +84,7 @@ describe('what is waiting', () => {
       items: [plate],
       movements: [batch('B-1', '2026-11'), batch('B-2', '2027-02'), batch('B-3', '2027-05'), lent],
       receipts: [short],
+      issueBatches: [],
     }
     mocks.orders = { orders: [order('2026-12-08')], ...known }
     render()
@@ -99,7 +105,7 @@ describe('what is waiting', () => {
   })
 
   it('leaves out an order younger than two weeks and a shortage that was closed', () => {
-    mocks.data = { items: [plate], movements: [], receipts: [short] }
+    mocks.data = { items: [plate], movements: [], receipts: [short], issueBatches: [] }
     mocks.orders = { orders: [order('2026-12-09')], ...known }
     const closed = {
       id: 's1',
@@ -120,7 +126,7 @@ describe('what is waiting', () => {
 
   it('shows five of many, with the count on the way to the rest', () => {
     const batches = [1, 2, 3, 4, 5, 6, 7].map((n) => batch(`B-${n}`, '2027-01'))
-    mocks.data = { items: [plate], movements: batches, receipts: [] }
+    mocks.data = { items: [plate], movements: batches, receipts: [], issueBatches: [] }
     render()
     expect(links('صلاحيات انتهت أو قربت')).toHaveLength(5)
     expect(host.querySelector('details > a')?.textContent).toBe('افتح الصلاحيات (7)')
@@ -131,6 +137,7 @@ describe('what is waiting', () => {
       items: [plate],
       movements: [batch('B-1', '2027-01'), batch('B-2', '2027-01-05')],
       receipts: [],
+      issueBatches: [],
     }
     render()
     expect(host.querySelector('summary')?.textContent).toContain('أقربها 05/01/2027')
@@ -139,9 +146,58 @@ describe('what is waiting', () => {
 
   it('points at a loan of which more came back than went', () => {
     const back = { ...lent, id: 'ln-a-B-x-1', qty: 3 }
-    mocks.data = { items: [plate], movements: [lent, back], receipts: [] }
+    mocks.data = { items: [plate], movements: [lent, back], receipts: [], issueBatches: [] }
     render()
     expect(group('سلف لسه مفتوحة')?.textContent).toContain('رجع أكتر من المطلوب')
+  })
+})
+
+describe('permits with no signed copy', () => {
+  const LABEL = 'أذون من غير ورقة موقّعة'
+  const posted = (id: string, day: string, over = {}) =>
+    receiptDoc({
+      id,
+      lines: [],
+      businessDate: day,
+      postedAt: ts(Date.parse(`${day}T09:00:00Z`)),
+      ...over,
+    })
+
+  beforeEach(() => {
+    vi.setSystemTime(new Date('2026-12-30T10:00:00Z'))
+    mocks.data = {
+      items: [plate],
+      movements: [],
+      receipts: [
+        posted('r-late', '2026-12-29'),
+        posted('r-first', '2026-12-27'),
+        posted('r-old', '2026-12-20'),
+        posted('r-gone', '2026-12-28', { status: 'cancelled' }),
+        posted('r-draft', '2026-12-28', { status: 'draft' }),
+        posted('r-done', '2026-12-28'),
+      ],
+      issueBatches: [],
+    }
+    mocks.signed = { byDocument: new Map([['r-done', [{ id: 'p' }]]]), ...known }
+  })
+
+  it('are listed, the oldest first, each opening on its signed paper', () => {
+    render()
+    expect(links(LABEL)).toEqual([
+      '/receive/r-first#signed-r-first',
+      '/receive/r-late#signed-r-late',
+    ])
+    expect(host.querySelector('summary')?.textContent).toBe(`${LABEL}أقدمها من 3 أيام2`)
+  })
+
+  it('are not guessed before it is known which have one', () => {
+    mocks.signed = { byDocument: new Map(), loaded: false, denied: false }
+    render()
+    expect(group(LABEL)).toBeNull()
+    expect(host.textContent).toContain('بنحمّل الورق الموقّع')
+    mocks.signed = { byDocument: new Map(), loaded: false, denied: true }
+    render()
+    expect(host.textContent).not.toContain('الورق الموقّع')
   })
 })
 
@@ -149,7 +205,7 @@ describe('what is not known yet', () => {
   const waiting = { loaded: false, confirmed: false, denied: false }
 
   it('is told apart from having no network', () => {
-    mocks.data = { items: [plate], movements: [lent], receipts: [] }
+    mocks.data = { items: [plate], movements: [lent], receipts: [], issueBatches: [] }
     mocks.orders = { orders: [], ...waiting }
     mocks.settlements = { settlements: [], ...waiting }
     render()
@@ -163,7 +219,7 @@ describe('what is not known yet', () => {
   })
 
   it('is said, and the store is not called clear', () => {
-    mocks.data = { items: [plate], movements: [], receipts: [short] }
+    mocks.data = { items: [plate], movements: [], receipts: [short], issueBatches: [] }
     mocks.orders = { orders: [], ...waiting }
     mocks.settlements = { settlements: [], ...waiting }
     render()
@@ -173,7 +229,7 @@ describe('what is not known yet', () => {
   })
 
   it('is nothing when the rules are older than the collections', () => {
-    mocks.data = { items: [plate], movements: [], receipts: [short] }
+    mocks.data = { items: [plate], movements: [], receipts: [short], issueBatches: [] }
     mocks.orders = { orders: [], ...waiting, denied: true }
     mocks.settlements = { settlements: [], ...waiting, denied: true }
     render()
@@ -183,7 +239,7 @@ describe('what is not known yet', () => {
 })
 
 it('shows nothing in an empty store', () => {
-  mocks.data = { items: [], movements: [], receipts: [] }
+  mocks.data = { items: [], movements: [], receipts: [], issueBatches: [] }
   render()
   expect(host.textContent).toBe('')
 })

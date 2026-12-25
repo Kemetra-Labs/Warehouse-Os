@@ -14,6 +14,7 @@ rules_version = '2';
 //   kits/{id}         items that go out together, under a name. Moves no stock.
 //   settlements/{id}  what closed pieces missing from a delivery. Written once. Moves no stock.
 //   invoicePages/{id}  a photo of a receipt's invoice; invoiceFiles/{id} its picture.
+//   signedPages/{id}  a photo of a permit after it was signed; signedFiles/{id} its picture.
 //   photos/{code}      an item's small photo (always on the device); photoFiles/{code} its large one.
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -314,6 +315,33 @@ service cloud.firestore {
         && request.resource.data.get('receiptId', null) is string
         && request.resource.data.receiptId.size() > 0
         && request.resource.data.receiptId.size() <= 100
+        && request.resource.data.get('image', null) is string
+        && request.resource.data.image.size() <= 600000
+        && request.resource.data.image[0:23] == 'data:image/jpeg;base64,'
+        && request.resource.data.updatedAt == request.time;
+    }
+
+    // ---------- signedPages/{id} and signedFiles/{id} ----------
+    // Photos of a permit's signed paper, beside its document. Written once, never changed.
+    function validSignedId(d, id) {
+      return d.id == id && id.size() <= 40
+        && d.get('docId', null) is string && d.docId.size() > 0 && d.docId.size() <= 100;
+    }
+
+    match /signedPages/{id} {
+      allow read, delete: if isOwner();
+      allow create: if isOwner()
+        && request.resource.data.keys().hasOnly(['id', 'docId', 'at'])
+        && validSignedId(request.resource.data, id)
+        && request.resource.data.get('at', null) is int
+        && existsAfter(/databases/$(database)/documents/signedFiles/$(id));
+    }
+
+    match /signedFiles/{id} {
+      allow read, delete: if isOwner();
+      allow create: if isOwner()
+        && request.resource.data.keys().hasOnly(['id', 'docId', 'image', 'updatedAt'])
+        && validSignedId(request.resource.data, id)
         && request.resource.data.get('image', null) is string
         && request.resource.data.image.size() <= 600000
         && request.resource.data.image[0:23] == 'data:image/jpeg;base64,'

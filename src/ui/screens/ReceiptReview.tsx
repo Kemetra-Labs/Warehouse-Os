@@ -70,6 +70,8 @@ export interface ReceiptReviewProps {
   readonly onPrint?: () => Promise<void>
   /** The posted receipt as it prints, or null while it is still loading. Without it: no printing. */
   readonly paper?: ReactNode
+  /** The photos of its signed paper, once it is posted. */
+  readonly signed?: ReactNode
   /** Shown after posting: leave the receipt for the home screen. */
   readonly onFinish?: () => void
   /** Opens a new draft with what this cancelled receipt had. Without it: no such button. */
@@ -356,6 +358,7 @@ export function ReceiptReview(props: ReceiptReviewProps) {
       {sealInfo && props.onPrint ? (
         <PrintButton run={props.onPrint} label="نزّل ملف إكسيل" />
       ) : null}
+      {props.signed}
       {canCancel && props.onCancel ? (
         <CancelAction
           noun={RECEIPT_NOUN}

@@ -1,0 +1,101 @@
+.screen {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+}
+
+.title {
+  margin: 0;
+  font-size: var(--text-xl);
+  font-weight: 800;
+}
+
+.heading {
+  margin: var(--space-3) 0 0;
+  font-size: var(--text-md);
+  font-weight: 800;
+}
+
+.note,
+.error {
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.note {
+  color: var(--muted);
+}
+
+.error {
+  color: var(--short-ink);
+  font-weight: 800;
+}
+
+/* Wide and low, as the barcode is. */
+.camera {
+  block-size: 200px;
+}
+
+.form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-2);
+}
+
+.field {
+  display: grid;
+  flex: 1 1 200px;
+  gap: var(--space-1);
+  font-size: var(--text-sm);
+  font-weight: 700;
+}
+
+.field input {
+  min-block-size: 48px;
+  min-inline-size: 0;
+  padding-inline: var(--space-3);
+  border: 1px solid var(--control-line);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+  color: var(--bone);
+  font: inherit;
+  font-size: var(--text-md);
+}
+
+.rows {
+  margin: 0;
+  padding: 0;
+  border-radius: var(--radius-md);
+  background: var(--panel);
+  list-style: none;
+}
+
+.rows > li + li {
+  border-block-start: 1px solid var(--hair);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-block-size: 52px;
+  padding: var(--space-2) 14px;
+  color: var(--bone);
+  text-decoration: none;
+}
+
+.row:hover b {
+  text-decoration: underline;
+}
+
+.row small {
+  color: var(--muted);
+  font-size: var(--text-read);
+}
+
+.text {
+  display: grid;
+  flex: 1;
+  min-inline-size: 0;
+}
