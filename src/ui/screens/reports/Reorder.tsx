@@ -6,7 +6,8 @@ import { usePastOrders } from '../../../data/PastOrdersProvider'
 import { deleteOrder, saveOrders } from '../../../data/repos/orders'
 import { useLedger } from '../../../data/useLedger'
 import { daysAgo } from '../../../domain/arabicCount'
-import { formatDay } from '../../../domain/fieldInput'
+import { planBudget, type PlannedRow } from '../../../domain/budget'
+import { formatDay, formatPriceInput } from '../../../domain/fieldInput'
 import { formatMoney } from '../../../domain/money'
 import {
   daysBetween,
@@ -18,7 +19,7 @@ import {
   type StillToCome,
 } from '../../../domain/orders'
 import { companyPrices, type CompanyPrice } from '../../../domain/prices'
-import { reorderList, type ReorderRow } from '../../../domain/reports'
+import { reorderList } from '../../../domain/reports'
 import { supplierKey } from '../../../domain/supplierStatement'
 import type { Item } from '../../../domain/types'
 import { Bdi } from '../../components/Bdi'
@@ -27,6 +28,7 @@ import { ItemName } from '../../components/ItemName'
 import { SizeText } from '../../components/SizeText'
 import { useCompanyDays } from '../useCompanyDays'
 import { downloadReorder } from '../exportActions'
+import { BudgetField, BudgetTotals, LeftOut, readBudget } from './BudgetPlan'
 import { EditOrder, OrderSheet, type Asked } from './OrderSheets'
 import { HowCounted } from './HowCounted'
 import { ReportShell } from './ReportShell'
@@ -111,12 +113,13 @@ function Cheaper(props: {
   )
 }
 
-const SORTS: SortColumns<ReorderRow> = {
+const SORTS: SortColumns<PlannedRow> = {
   name: (r) => r.item.nameAr,
   company: (r) => r.item.supplier.trim(),
   balance: (r) => r.balance,
   reorder: (r) => r.reorder,
   monthly: (r) => r.monthly,
+  needed: (r) => r.needed,
   suggested: (r) => r.suggested,
   price: (r) => r.item.priceMinor,
   value: (r) => r.valueMinor,
@@ -135,7 +138,11 @@ export default function Reorder() {
   const prices = useMemo(() => companyPrices(movements), [movements])
   const usualDays = useCompanyDays()
   const [ordering, setOrdering] = useState(false)
+  /** What the last recorded order took off the budget. */
+  const [paidMinor, setPaidMinor] = useState(0)
   const [editing, setEditing] = useState<string | null>(null)
+  const [budgetText, setBudgetText] = useState(params.get('budget') ?? '')
+  const budget = readBudget(budgetText)
   const today = useCairoToday()
   const byCode = useMemo(() => new Map(stock.map((r) => [r.item.code, r.item])), [stock])
   const allComing = useMemo(
@@ -165,7 +172,20 @@ export default function Reorder() {
   const company = companies.includes(wanted) ? wanted : ''
   const ofCompany = (r: { readonly item: Item }): boolean =>
     company === '' || r.item.supplier.trim() === company
-  const rows = allRows.filter(ofCompany)
+  // One budget for the store: choosing a company shows its part, to send it its order.
+  const plan = useMemo(
+    () => (typeof budget === 'number' ? planBudget(allRows, budget) : null),
+    [allRows, budget],
+  )
+  const planned = useMemo(
+    () => plan?.buy ?? allRows.map((r): PlannedRow => ({ ...r, needed: r.suggested })),
+    [plan, allRows],
+  )
+  const rows = planned.filter(ofCompany)
+  const left = plan?.left.filter(ofCompany) ?? []
+  const unpriced = plan?.unpriced.filter(ofCompany) ?? []
+  // A paper of one company can go to it: what the store has to spend is not for its eyes.
+  const budgetOnPaper = plan !== null && company === ''
   const coming = allComing.filter(ofCompany)
   const choose = (name: string, value: string): void =>
     setParams(
@@ -177,6 +197,10 @@ export default function Reorder() {
       },
       { replace: true },
     )
+  const typeBudget = (text: string): void => {
+    setBudgetText(text)
+    choose('budget', readBudget(text) === 'bad' ? '' : text.trim())
+  }
   // Not awaited: offline it waits on the device, and a refusal shows in the sync pill.
   const save = (next: readonly StillToCome[]): void => {
     // What came whole and is asked for again is kept, for how long the company took.
@@ -189,7 +213,13 @@ export default function Reorder() {
     setEditing(null)
   }
   // An item keeps one order. What is still to come of the last one goes on in it, from its day.
-  const saveAsked = (asked: readonly Asked[], day: string): void =>
+  const saveAsked = (asked: readonly Asked[], day: string): void => {
+    // What was ordered is paid for: the same money is not planned twice.
+    if (typeof budget === 'number') {
+      const cost = asked.reduce((n, a) => n + a.qty * (byCode.get(a.itemCode)?.priceMinor ?? 0), 0)
+      typeBudget(formatPriceInput(Math.max(0, budget - cost)))
+      setPaidMinor(cost)
+    }
     save(
       asked.map(({ itemCode, qty }) => {
         const before = allComing.find((o) => o.itemCode === itemCode)
@@ -200,6 +230,7 @@ export default function Reorder() {
         }
       }),
     )
+  }
   const edited = allComing.find((o) => o.itemCode === editing)
   const drop = (code: string, gaveUp: boolean): void => {
     const order = orders.find((o) => o.itemCode === code)
@@ -210,16 +241,25 @@ export default function Reorder() {
   const pieces = rows.reduce((n, r) => n + r.suggested, 0)
   const value = rows.reduce((n, r) => n + r.valueMinor, 0)
 
+  const nothing =
+    rows.length === 0 && coming.length === 0 && left.length === 0 && unpriced.length === 0
+
   return (
     <ReportShell
       title="كشف الطلبات"
       subtitle={`الأصناف المحتاجة طلب، من غير اللي جاي يكفيه · تغطية ${coverLabel(cover)}${company === '' ? '' : ` · ${company}`}`}
       signatures={['أمين المخزن', 'المراجع']}
-      empty={rows.length === 0 && coming.length === 0}
+      empty={nothing}
       onDownload={
-        (!loaded && !denied) || (rows.length === 0 && coming.length === 0)
+        (!loaded && !denied) || nothing
           ? undefined
-          : () => downloadReorder({ rows, coming, cover: coverLabel(cover) })
+          : () =>
+              downloadReorder({
+                rows,
+                coming,
+                cover: coverLabel(cover),
+                ...(budgetOnPaper ? { plan } : {}),
+              })
       }
       controls={
         <>
@@ -246,6 +286,13 @@ export default function Reorder() {
               </select>
             </label>
           ) : null}
+          <BudgetField
+            text={budgetText}
+            onChange={(text) => {
+              typeBudget(text)
+              setPaidMinor(0)
+            }}
+          />
           {loaded && rows.length > 0 ? (
             <Button onClick={() => setOrdering(true)}>سجّل اللي اتطلب</Button>
           ) : null}
@@ -262,13 +309,31 @@ export default function Reorder() {
       {denied || loaded ? null : (
         <p className={styles.notice}>وصّل النت عشان تقدر تسجّل اللي اتطلب.</p>
       )}
+      {budget === 'bad' ? (
+        <p id="budget-wrong" className={styles.error} role="status">
+          اكتب الميزانية رقم بس، زي 200000. الكشف دلوقتي من غير ميزانية.
+        </p>
+      ) : null}
+      {paidMinor > 0 && plan ? (
+        <p className={styles.notice} role="status">
+          اللي اتسجّل قيمته <Bdi>{formatMoney(paidMinor)}</Bdi> ج واتخصم من الميزانية.
+        </p>
+      ) : null}
+      {plan ? <BudgetTotals plan={plan} company={company} companyMinor={value} /> : null}
       {rows.length === 0 ? (
-        <p className={styles.empty}>مفيش أصناف محتاجة طلب دلوقتي.</p>
+        <p className={styles.empty}>
+          {left.length + unpriced.length > 0
+            ? 'الميزانية دي مفيهاش ولا قطعة من الأصناف دي.'
+            : 'مفيش أصناف محتاجة طلب دلوقتي.'}
+        </p>
       ) : (
         <>
           <HowCounted>
             الكمية المقترحة = متوسط المطلوب في الشهر × المدة، ناقص الرصيد واللي في الطريق. الصنف
             اللي اتصرف بداله بديل محسوب عليه هو، مش على البديل.
+            {plan
+              ? ' الميزانية بتتوزع قطعة قطعة: كل مرة على الصنف اللي هيخلص الأول، واللي تحت الصفر قبل الكل. لو اتنين زي بعض، اللي بيتطلب أكتر وبعده الأرخص. الصنف اللي سعر القطعة منه أكبر من الباقي بنعدّيه للي بعده.'
+              : ''}
           </HowCounted>
           <ul className={styles.cards} aria-label="كشف الطلبات">
             {rows.map((r) => (
@@ -288,6 +353,7 @@ export default function Reorder() {
                   <span className={styles.ask}>
                     <small>اطلب</small>
                     <strong>{r.suggested}</strong>
+                    {r.needed > r.suggested ? <small>من {r.needed}</small> : null}
                   </span>
                 </Link>
               </li>
@@ -314,8 +380,13 @@ export default function Reorder() {
                   المطلوب في الشهر
                 </SortTh>
                 <th scope="col">في الطريق</th>
+                {budgetOnPaper ? (
+                  <SortTh {...head('needed')} numbers>
+                    المحتاج
+                  </SortTh>
+                ) : null}
                 <SortTh {...head('suggested')} numbers>
-                  الكمية المقترحة
+                  {budgetOnPaper ? 'نشتري' : 'الكمية المقترحة'}
                 </SortTh>
                 <SortTh className={styles.money} {...head('price')} numbers>
                   السعر
@@ -347,6 +418,7 @@ export default function Reorder() {
                   <td>{r.reorder}</td>
                   <td>{r.monthly}</td>
                   <td>{r.onTheWay === 0 ? '' : r.onTheWay}</td>
+                  {budgetOnPaper ? <td>{r.needed}</td> : null}
                   <td className={styles.strong}>{r.suggested}</td>
                   <td className={styles.money}>
                     <Bdi>{formatMoney(r.item.priceMinor)}</Bdi>
@@ -359,7 +431,7 @@ export default function Reorder() {
             </tbody>
             <tfoot>
               <tr>
-                <th scope="row" colSpan={10}>
+                <th scope="row" colSpan={budgetOnPaper ? 11 : 10}>
                   الإجمالي
                 </th>
                 <td>{pieces}</td>
@@ -372,6 +444,7 @@ export default function Reorder() {
           </table>
         </>
       )}
+      <LeftOut left={left} unpriced={unpriced} screenOnly={company !== ''} />
       <OnTheWayList rows={coming} today={today} onEdit={(r) => setEditing(r.itemCode)} />
       {ordering ? (
         <OrderSheet

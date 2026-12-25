@@ -296,6 +296,82 @@ describe('the order list that remembers', () => {
   })
 })
 
+describe('a budget', () => {
+  // 5 of each are needed, at 100 and 300 pounds.
+  beforeEach(() => {
+    const priced = (code: string, supplier: string, priceMinor: number) => ({
+      ...out(code, supplier),
+      item: item(code, { supplier, priceMinor }),
+    })
+    mocks.rows = [priced('SCR-01', 'النيل', 10_000), priced('SCR-02', 'الأمل', 30_000)]
+  })
+  const budget = () =>
+    [...host.querySelectorAll('label')]
+      .find((l) => l.textContent?.includes('الميزانية'))!
+      .querySelector('input')!
+  const totals = () =>
+    [...host.querySelectorAll('[aria-label="ملخص الميزانية"] dd')].map((d) => d.textContent)
+
+  it('picks what the money covers, and says what it does not reach', async () => {
+    await mount()
+    answer([])
+    expect(totals()).toEqual([])
+    type(budget(), '١٠٠٠')
+    // Turn about: 100 + 300 twice, then 100s for what is left.
+    expect(asked()).toEqual(['4', '2'])
+    expect(totals()).toEqual(['1,000.00', '1,000.00', '0.00', '1,000.00'])
+    type(budget(), '200')
+    expect(asked()).toEqual(['2'])
+    expect(host.querySelector('[aria-label="الميزانية ما وصلتلوش"]')?.textContent).toContain(
+      'SCR-02',
+    )
+    type(budget(), '50')
+    expect(host.textContent).toContain('مفيهاش ولا قطعة')
+    type(budget(), '')
+    expect(asked()).toEqual(['5', '5'])
+  })
+
+  it('goes on without one when what is typed is no number', async () => {
+    await mount()
+    answer([])
+    type(budget(), '12,5')
+    expect(asked()).toEqual(['5', '5'])
+    expect(host.textContent).toContain('اكتب الميزانية رقم بس')
+    expect(budget().getAttribute('aria-invalid')).toBe('true')
+  })
+
+  it('shows one company its part of the plan, and keeps the money off its paper', async () => {
+    await mount('?budget=1000&company=الأمل')
+    answer([])
+    expect(asked()).toEqual(['2'])
+    expect(totals()).toEqual(['1,000.00', '1,000.00', '0.00', '600.00'])
+    expect(host.querySelector('dl')?.className).not.toContain('keep')
+    expect(host.querySelector('header')?.textContent).not.toContain('1,000')
+    expect(host.querySelector('thead')?.textContent).not.toContain('المحتاج')
+    // Hidden on paper, and passed over when the signatures are kept with the last lines.
+    type(budget(), '100')
+    const left = host.querySelector('section[aria-labelledby="budget-left"]')
+    expect(left?.hasAttribute('data-screen-only')).toBe(true)
+  })
+
+  it('takes a recorded order off the money, so the rest is planned the same', async () => {
+    await mount('?budget=1000&company=النيل')
+    answer([])
+    press('سجّل اللي اتطلب')
+    press('سجّل 1 صنف في الطريق')
+    expect(mocks.save.mock.calls[0]?.[0][0]).toMatchObject({ itemCode: 'SCR-01', qty: 4 })
+    expect(budget().value).toBe('600')
+    expect(host.textContent).toContain('اللي اتسجّل قيمته 400.00')
+    answer([order('SCR-01', { qty: 4, orderedOn: '2026-12-22' })])
+    const select = [...host.querySelectorAll('select')].at(-1)!
+    act(() => {
+      select.value = ''
+      select.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    expect(asked()).toEqual(['2'])
+  })
+})
+
 it('opens at what is on the way when home sends here for a late order', async () => {
   const scroll = vi.fn()
   Element.prototype.scrollIntoView = scroll

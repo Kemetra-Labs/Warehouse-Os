@@ -136,6 +136,12 @@ balances do not set what is usual.
   month's statement still has them. A cancelled issue leaves the shortages, as that paper says.
 - **Reorder list.** Demand is what was asked for: a substitute's pieces count for the item that was
   missing. Suggested = max(reorder point, monthly demand × cover) − balance − on the way.
+- **Budget** (`src/domain/budget.ts`), on the reorder list. Given an amount, the list becomes what to
+  buy first: piece by piece to the item that runs out soonest, by balance, what is on the way and
+  monthly demand; below zero before all, then the more asked for, then the cheaper. Never more than
+  the list suggests. Items the money does not reach, and items with no price, are listed apart. The
+  plan is over all companies; choosing one shows its part, and its paper and file say nothing of the
+  budget. Recording an order takes its cost off the amount, which is in the address and stored nowhere.
 - **Reorder point.** From the movements that stand (decided 2026-12-23): neither the pieces nor the
   dates of a cancelled document count (`withoutCancelled`). The workbook counts them, so the two can
   differ, and the import comparison (`parity.ts`) keeps the workbook's way.
