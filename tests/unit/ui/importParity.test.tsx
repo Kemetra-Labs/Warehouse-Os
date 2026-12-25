@@ -17,6 +17,8 @@ const mocks = vi.hoisted(() => ({
   imported: null as unknown,
   confirmed: true,
   save: vi.fn(),
+  current: vi.fn(),
+  entries: [] as unknown[],
   weeks: {} as Record<string, unknown>,
 }))
 
@@ -26,14 +28,17 @@ vi.mock('../../../src/app/AuthProvider', () => ({
 vi.mock('../../../src/data/DataProvider', () => ({
   useData: () => ({
     items: mocks.here,
-    stored: { items: mocks.here },
+    stored: { items: mocks.here, entries: mocks.entries },
     movements: [],
     serverConfirmed: mocks.confirmed,
     settings: { ...DEFAULT_SETTINGS, workbookImport: mocks.imported },
   }),
 }))
 vi.mock('../../../src/data/ParityWeeksProvider', () => ({ useParityWeeks: () => mocks.weeks }))
-vi.mock('../../../src/data/repos/parityWeeks', () => ({ saveParityWeek: mocks.save }))
+vi.mock('../../../src/data/repos/parityWeeks', () => ({
+  saveParityWeek: mocks.save,
+  isServerLedger: mocks.current,
+}))
 vi.mock('../../../src/data/repos/importStore', () => ({ createImportStore: () => ({}) }))
 vi.mock('../../../src/data/repos/items', () => ({ updateItems: mocks.updateItems }))
 vi.mock('../../../src/data/importWriter', () => ({
@@ -63,6 +68,8 @@ beforeEach(() => {
   mocks.here = []
   mocks.imported = null
   mocks.confirmed = true
+  mocks.entries = []
+  mocks.current.mockReset().mockResolvedValue(true)
   mocks.save.mockReset().mockResolvedValue(undefined)
   mocks.weeks = { parityWeeks: [], loaded: true, confirmed: true, denied: false }
   host = document.createElement('div')
@@ -254,10 +261,28 @@ describe('the weekly comparison', () => {
     mocks.confirmed = false
     await open(0)
     expect(mocks.save).not.toHaveBeenCalled()
-    expect(note()).toContain('مستنيين السيرفر')
+    expect(note()).toContain('لسه ما اتسجلتش')
     mocks.confirmed = true
     rerender()
     await flush()
+    expect(mocks.save).toHaveBeenCalledTimes(1)
+  })
+
+  it('records nothing while the server holds another ledger, or cannot be asked', async () => {
+    mocks.current.mockResolvedValue(false)
+    await open(0)
+    expect(mocks.save).not.toHaveBeenCalled()
+    expect(note()).toContain('لسه ما اتسجلتش')
+    mocks.current.mockRejectedValue(new Error('offline'))
+    mocks.entries = [{ id: 'e1' }]
+    rerender()
+    await flush()
+    expect(mocks.save).not.toHaveBeenCalled()
+    mocks.current.mockResolvedValue(true)
+    mocks.entries = [{ id: 'e1' }, { id: 'e2' }]
+    rerender()
+    await flush()
+    expect(mocks.current).toHaveBeenLastCalledWith(['e1', 'e2'])
     expect(mocks.save).toHaveBeenCalledTimes(1)
   })
 
@@ -294,6 +319,7 @@ describe('the weekly comparison', () => {
     mocks.weeks = { ...mocks.weeks, parityWeeks: [...rows, week('2026-10-31', 5)] }
     rerender()
     expect(box()?.textContent).toContain('4 من 4')
-    expect(box()?.textContent).toContain('تقدر تبطّل تكتب في الإكسيل')
+    // The last one is weeks old.
+    expect(box()?.textContent).toContain('مطابقة لحد 31/10/2026')
   })
 })

@@ -1,8 +1,9 @@
 import { collection, doc, setDoc } from '../firestore'
 import { parityWeekSchema, type ParityWeek } from '../../domain/parityWeeks'
-import { getFirebase } from '../firebase'
+import { getFirebase, waitForWrites } from '../firebase'
 import type { Listener, Unsubscribe } from '../listener'
 import { watchWrite } from '../sync'
+import { serverIds } from './importStore'
 import { listenCollection } from './shared'
 
 /** The weekly comparisons with the workbook, all of them. One that cannot be read is left out. */
@@ -21,6 +22,16 @@ export function subscribeParityWeeks(listener: Listener<ParityWeek>): Unsubscrib
     },
     () => undefined,
   )
+}
+
+/**
+ * Whether the server holds exactly these entries. They never change, so the same ids are the same
+ * ledger. What waits on the device is answered first; with no network this fails or waits.
+ */
+export async function isServerLedger(entryIds: readonly string[]): Promise<boolean> {
+  await waitForWrites()
+  const there = await serverIds('entries')
+  return there.size === entryIds.length && entryIds.every((id) => there.has(id))
 }
 
 /** The week's last comparison takes the place of the one before it. */

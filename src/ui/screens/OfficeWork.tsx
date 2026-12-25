@@ -4,6 +4,7 @@ import { useData } from '../../data/DataProvider'
 import { useParityWeeks } from '../../data/ParityWeeksProvider'
 import { backupReminder } from '../../domain/backupReminder'
 import { cairoToday } from '../../domain/dates'
+import { formatDay } from '../../domain/fieldInput'
 import { retirement, WEEKS_TO_RETIRE } from '../../domain/parityWeeks'
 import { planLedgerExport } from '../../excel/ledgerPlan'
 import { useNow } from '../useNow'
@@ -59,7 +60,9 @@ export function OfficeWork() {
             to: '/import',
             label: 'الاستغناء عن الإكسيل',
             state: excel.ready
-              ? 'تقدر تستغنى عنه'
+              ? excel.comparedThisWeek
+                ? 'تقدر تستغنى عنه'
+                : `كان مطابق ${formatDay(excel.matchedOn ?? '')}`
               : `${excel.count} من ${WEEKS_TO_RETIRE} أسابيع${excel.comparedThisWeek ? '' : '، قارن الملف'}`,
             due: !excel.ready && !excel.comparedThisWeek,
           },

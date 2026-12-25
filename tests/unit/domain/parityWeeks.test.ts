@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { parityWeek, retirement, weekOf, type ParityWeek } from '../../../src/domain/parityWeeks'
+import {
+  parityWeek,
+  parityWeekSchema,
+  retirement,
+  weekOf,
+  type ParityWeek,
+} from '../../../src/domain/parityWeeks'
 
 const TODAY = '2026-12-25'
 const week = (id: string, moved: number, wrong = 0): ParityWeek => ({
@@ -58,6 +64,23 @@ describe('when the workbook can be let go', () => {
     const rows = [week('2026-12-05', 0), week('2026-12-12', 5), week('2026-12-19', 5)]
     expect(states(rows)).toEqual(['idle', 'counted', 'idle'])
     expect(retirement(rows, TODAY).count).toBe(1)
+  })
+
+  it('does not count two comparisons of one week apart by a Saturday', () => {
+    const friday = { ...week('2026-08-29', 5), day: '2026-09-04' }
+    const rows = [friday, week('2026-09-05', 6), week('2026-09-12', 7)]
+    expect(states(rows)).toEqual(['counted', 'soon', 'counted'])
+  })
+
+  it('tells the day it last matched, and none after a difference', () => {
+    const rows = [week('2026-12-05', 5), week('2026-12-12', 5)]
+    expect(retirement(rows, TODAY).matchedOn).toBe('2026-12-12')
+    expect(retirement([...rows, week('2026-12-19', 9, 1)], TODAY).matchedOn).toBeNull()
+  })
+
+  it('reads no week whose day is not in it', () => {
+    expect(parityWeekSchema.safeParse(week('2026-12-19', 1)).success).toBe(true)
+    expect(parityWeekSchema.safeParse(week('2026-12-20', 1)).success).toBe(false)
   })
 
   it('is not broken by a week with no comparison', () => {

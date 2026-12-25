@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
+import { useOnline } from '../../app/useOnline'
 import { useData } from '../../data/DataProvider'
 import { useParityWeeks } from '../../data/ParityWeeksProvider'
-import { saveParityWeek } from '../../data/repos/parityWeeks'
+import { isServerLedger, saveParityWeek } from '../../data/repos/parityWeeks'
 import { settleQuickly } from '../../data/settle'
 import { countOf } from '../../domain/arabicCount'
 import { cairoToday } from '../../domain/dates'
@@ -20,15 +21,15 @@ import styles from './ExcelRetirement.module.css'
 
 const SHOWN_WEEKS = 8
 
-type Saving = 'saving' | 'saved' | 'pending' | 'failed'
+type Saving = 'saved' | 'pending' | 'failed'
 
 const NOTES: Readonly<Record<Saving, string>> = {
-  saving: 'بيسجّل نتيجة المقارنة...',
   saved: 'نتيجة المقارنة اتسجّلت للأسبوع ده.',
   pending: 'النتيجة اتسجّلت على الجهاز، ولسه بتتبعت للسيرفر.',
   failed: 'نتيجة المقارنة ما اتسجلتش. اختار الملف تاني.',
 }
-const WAITING = 'النتيجة لسه ما اتسجلتش: مستنيين السيرفر يأكد إن بيانات الجهاز كاملة.'
+const WAITING =
+  'النتيجة لسه ما اتسجلتش: بنتأكد من السيرفر إن بيانات الجهاز ده كاملة. خليك في الصفحة والنت شغّال.'
 const OLD_RULES =
   'النتيجة مش هتتسجّل دلوقتي، لأن قواعد السيرفر قديمة. انشر نسخة البرنامج الجديدة واختار الملف تاني.'
 
@@ -38,29 +39,51 @@ export interface ComparedFile {
   readonly report: ParityReport
 }
 
-/** Records a comparison once, when the server has confirmed what this device compared. */
+/**
+ * Records a comparison once, when the server holds the very ledger that was compared: another
+ * device's document this one has not heard of, or one still waiting here, would make it untrue.
+ */
 function useRecorded(compared: ComparedFile | null): Saving | null {
-  const { movements, serverConfirmed } = useData()
+  const { movements, stored, serverConfirmed } = useData()
   const { confirmed } = useParityWeeks()
+  const online = useOnline()
   const [state, setState] = useState<{ file: object; saving: Saving } | null>(null)
   const taken = useRef<object | null>(null)
+  const { entries } = stored
   useEffect(() => {
-    if (!compared || !serverConfirmed || !confirmed || taken.current === compared.file) return
+    if (!compared || !online || !serverConfirmed || !confirmed) return
     const { file, report } = compared
-    taken.current = file
-    const week = parityWeek(report, movements, cairoToday())
-    void settleQuickly(saveParityWeek(week)).then((saving) => {
+    if (taken.current === file) return
+    let over = false
+    const record = async (): Promise<void> => {
+      const current = await isServerLedger(entries.map((e) => e.id))
+      // Not the same: the missing documents are on their way here, and this runs again with them.
+      if (over || !current || taken.current === file) return
+      taken.current = file
       // A file chosen meanwhile has a result of its own.
-      if (taken.current === file) setState({ file, saving })
-    })
-  }, [compared, serverConfirmed, confirmed, movements])
-  if (!compared || !serverConfirmed || !confirmed) return null
-  return state?.file === compared.file ? state.saving : 'saving'
+      const tell = (saving: Saving): void => {
+        if (taken.current === file) setState({ file, saving })
+      }
+      const write = saveParityWeek(parityWeek(report, movements, cairoToday()))
+      tell(await settleQuickly(write))
+      write.then(
+        () => tell('saved'),
+        () => tell('failed'),
+      )
+    }
+    // The network went: tried again when it is back.
+    record().catch(() => undefined)
+    return () => {
+      over = true
+    }
+  }, [compared, online, serverConfirmed, confirmed, movements, entries])
+  return compared && state?.file === compared.file ? state.saving : null
 }
 
 function stateText(state: WeekState, week: ParityWeek): string {
   if (state === 'counted') return 'مطابق'
   if (state === 'idle') return 'مطابق، بس من غير حركة جديدة'
+  if (state === 'soon') return 'مطابق، بس قريب من اللي قبله'
   return `فرق في ${countOf(week.total - week.matched, 'item')}`
 }
 
@@ -68,7 +91,7 @@ function stateText(state: WeekState, week: ParityWeek): string {
 export function ExcelRetirement({ compared }: { readonly compared: ComparedFile | null }) {
   const { parityWeeks, loaded, denied } = useParityWeeks()
   const saving = useRecorded(compared)
-  const { weeks, count, ready, comparedThisWeek } = retirement(
+  const { weeks, count, ready, matchedOn, comparedThisWeek } = retirement(
     parityWeeks,
     cairoToday(new Date(useNow())),
   )
@@ -94,7 +117,9 @@ export function ExcelRetirement({ compared }: { readonly compared: ComparedFile 
           />
           <p className={ready ? styles.ready : styles.note}>
             {ready
-              ? 'الأرصدة مطابقة بقالها كفاية. تقدر تبطّل تكتب في الإكسيل، واحتفظ بآخر نسخة منه.'
+              ? comparedThisWeek
+                ? 'الأرصدة مطابقة بقالها كفاية. تقدر تبطّل تكتب في الإكسيل، واحتفظ بآخر نسخة منه.'
+                : `الأرصدة كانت مطابقة لحد ${formatDay(matchedOn ?? '')}. لو لسه بتكتب في الإكسيل، قارن مرة أخيرة قبل ما تبطّل.`
               : `قارن الملف مرة كل أسبوع. لما ${WEEKS_TO_RETIRE} أسابيع فيها حركة يطلعوا مطابقين، تقدر تبطّل تكتب مرتين. أي فرق بيرجّع العدّ من الأول.`}
           </p>
           {!ready && !comparedThisWeek ? (

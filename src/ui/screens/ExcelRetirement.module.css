@@ -68,7 +68,8 @@
   font-weight: 800;
 }
 
-.idle {
+.idle,
+.soon {
   color: var(--muted);
 }
 

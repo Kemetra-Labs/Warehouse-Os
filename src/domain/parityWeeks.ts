@@ -4,14 +4,18 @@
  */
 import { z } from 'zod'
 import type { ParityReport } from '../excel/parity'
+import { isRealDay } from './dates'
 
 /** The weeks that must match before the workbook can be let go. */
 export const WEEKS_TO_RETIRE = 4
 
-const DAY_MS = 24 * 60 * 60 * 1000
-const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
+/** Two comparisons closer than this, a Friday and the next day, are of one week's work. */
+const DAYS_APART = 5
 
-export const parityWeekSchema = z.object({
+const DAY_MS = 24 * 60 * 60 * 1000
+const day = z.string().refine(isRealDay)
+
+const fields = z.object({
   /** The Saturday the week begins on. */
   id: day,
   /** The day of the week's last comparison. */
@@ -22,7 +26,7 @@ export const parityWeekSchema = z.object({
   /** Movements the program held that did not come from the workbook. */
   moved: z.number().int().min(0),
 })
-export type ParityWeek = z.infer<typeof parityWeekSchema>
+export type ParityWeek = z.infer<typeof fields>
 
 /** The Saturday on or before a day. */
 export function weekOf(iso: string): string {
@@ -30,6 +34,8 @@ export function weekOf(iso: string): string {
   const sinceSaturday = (new Date(at).getUTCDay() + 1) % 7
   return new Date(at - sinceSaturday * DAY_MS).toISOString().slice(0, 10)
 }
+
+export const parityWeekSchema = fields.refine((w) => w.id === weekOf(w.day))
 
 export function parityWeek(
   report: Pick<ParityReport, 'total' | 'balanceMatched'>,
@@ -45,8 +51,11 @@ export function parityWeek(
   }
 }
 
-/** `idle`: it matched, with nothing recorded since the last week that counted. It proves nothing. */
-export type WeekState = 'counted' | 'idle' | 'different'
+/**
+ * Those that match and do not count: `idle`, with nothing recorded since the last week that counted,
+ * and `soon`, only days after it.
+ */
+export type WeekState = 'counted' | 'idle' | 'soon' | 'different'
 
 export interface Retirement {
   /** Newest first. */
@@ -54,6 +63,8 @@ export interface Retirement {
   /** Weeks that count since the last one with a difference. */
   readonly count: number
   readonly ready: boolean
+  /** The day of the last comparison, when it matched. */
+  readonly matchedOn: string | null
   /** Whether this week has its comparison. */
   readonly comparedThisWeek: boolean
 }
@@ -65,24 +76,35 @@ export interface Retirement {
 export function retirement(rows: readonly ParityWeek[], today: string): Retirement {
   let count = 0
   let covered = 0
+  let countedOn = 0
   const weeks = [...rows]
     .sort((a, b) => a.id.localeCompare(b.id))
     .map((week) => {
       const same = week.total > 0 && week.matched === week.total
-      const state: WeekState = !same ? 'different' : week.moved > covered ? 'counted' : 'idle'
+      const at = Date.parse(week.day)
+      const state: WeekState = !same
+        ? 'different'
+        : week.moved <= covered
+          ? 'idle'
+          : count > 0 && at - countedOn < DAYS_APART * DAY_MS
+            ? 'soon'
+            : 'counted'
       if (state === 'different') count = 0
       if (state === 'counted') {
         count += 1
         covered = week.moved
+        countedOn = at
       }
       return { week, state }
     })
     .reverse()
   const current = weekOf(today)
+  const last = weeks[0]
   return {
     weeks,
     count,
     ready: count >= WEEKS_TO_RETIRE,
+    matchedOn: last && last.state !== 'different' ? last.week.day : null,
     comparedThisWeek: rows.some((r) => r.id === current),
   }
 }
