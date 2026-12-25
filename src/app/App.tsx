@@ -5,6 +5,7 @@ import { InvoicePagesProvider } from '../data/InvoicePagesProvider'
 import { KitsProvider } from '../data/KitsProvider'
 import { SettlementsProvider } from '../data/SettlementsProvider'
 import { OrdersProvider } from '../data/OrdersProvider'
+import { ParityWeeksProvider } from '../data/ParityWeeksProvider'
 import { PastOrdersProvider } from '../data/PastOrdersProvider'
 import { PhotosProvider } from '../data/PhotosProvider'
 import { missingFirebaseConfig } from '../data/firebase'
@@ -41,7 +42,9 @@ function AuthGate() {
             <KitsProvider>
               <SettlementsProvider>
                 <InvoicePagesProvider>
-                  <DataGate />
+                  <ParityWeeksProvider>
+                    <DataGate />
+                  </ParityWeeksProvider>
                 </InvoicePagesProvider>
               </SettlementsProvider>
             </KitsProvider>

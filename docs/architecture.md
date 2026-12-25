@@ -12,6 +12,7 @@
 | `pastOrders/{id}` | An order that is over | Schema-checked |
 | `kits/{id}` | Items that go out together, under a name | Schema-checked |
 | `settlements/{id}` | How a missing piece was closed | Owner creates and deletes, never edits |
+| `parityWeeks/{saturday}` | A week's comparison with the workbook | Schema-checked, never deleted |
 | `photos/{code}` | An item's small photo (320 px) | Owner only, JPEG, size-limited |
 | `photoFiles/{code}` | Its large photo (1200 px) | The same |
 | `invoicePages/{id}` | A photographed page of a receipt's invoice, without the picture | Owner creates and deletes, never edits |
@@ -349,6 +350,23 @@ it needs no rules change. One is offered a day.
 - A cancel reverses the count's movements, as for a receipt or an issue.
 - The `count` key is sent for counts only. Rules deployed before counts existed refuse a count and
   still take everything else: deploy the rules, then update both devices, before the first count.
+
+## Letting the workbook go
+
+`src/domain/parityWeeks.ts`. Choosing the workbook on `/import` after it was imported compares it with
+the ledger, and the result is kept in `parityWeeks/{the week's Saturday}`: items compared, items that
+match, and how many movements the program holds that did not come from the workbook.
+
+- It is recorded once per file chosen, only while the server holds exactly the entries that were
+  compared (`isServerLedger`): not offline, nor with a document still waiting here or on its way. The
+  week's last comparison replaces the one before it, so a difference that was put right does not stay.
+- Four weeks that match (`WEEKS_TO_RETIRE`) say the workbook can go. A difference starts the count
+  again. A match with no new movement since the last week that counted proves nothing and does not
+  count, nor does one within 5 days of it. A week with no comparison does neither: balances add up, so the next match covers it.
+- Four weeks stay four when he stops comparing, since then the workbook is gone. The screen says up to
+  which day it matched, and asks for a last comparison.
+- It proves that the two agree, not that both are right. Rows pasted from the export agree by themselves.
+- A backup holds them. An app older than this refuses a backup that has any. Deploy the rules first.
 
 ## Training mode
 
