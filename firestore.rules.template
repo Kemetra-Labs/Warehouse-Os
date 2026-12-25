@@ -13,6 +13,7 @@ rules_version = '2';
 //   pastOrders/{id}   an order that is over, for how long the company took. Moves no stock.
 //   kits/{id}         items that go out together, under a name. Moves no stock.
 //   settlements/{id}  what closed pieces missing from a delivery. Written once. Moves no stock.
+//   parityWeeks/{id}  a week's comparison with the workbook. Moves no stock.
 //   invoicePages/{id}  a photo of a receipt's invoice; invoiceFiles/{id} its picture.
 //   signedPages/{id}  a photo of a permit after it was signed; signedFiles/{id} its picture.
 //   photos/{code}      an item's small photo (always on the device); photoFiles/{code} its large one.
@@ -278,6 +279,23 @@ service cloud.firestore {
     match /settlements/{id} {
       allow read, delete: if isOwner();
       allow create: if isOwner() && validSettlement(request.resource.data, id);
+    }
+
+    // ---------- parityWeeks/{id} ----------
+    // The week's last comparison takes the place of the one before it. `id` is its Saturday.
+    function validParityWeek(d, id) {
+      return d.keys().hasOnly(['id', 'day', 'total', 'matched', 'moved'])
+        && d.id == id && isDay(d.id)
+        && isDay(d.get('day', null))
+        && d.get('total', null) is int && d.total >= 0
+        && d.get('matched', null) is int && d.matched >= 0 && d.matched <= d.total
+        && d.get('moved', null) is int && d.moved >= 0;
+    }
+
+    match /parityWeeks/{id} {
+      allow read: if isOwner();
+      allow create, update: if isOwner() && validParityWeek(request.resource.data, id);
+      allow delete: if false;
     }
 
     // ---------- invoicePages/{id} and invoiceFiles/{id} ----------

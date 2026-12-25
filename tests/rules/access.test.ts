@@ -57,6 +57,7 @@ const PATHS = [
   'pastOrders/SCR-01_2026-10-12',
   'kits/k1',
   'settlements/s1',
+  'parityWeeks/2026-10-10',
   'other/x',
 ]
 
