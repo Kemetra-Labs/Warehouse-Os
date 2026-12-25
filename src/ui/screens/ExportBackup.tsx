@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { toMillis } from '../../data/convert'
 import { useData } from '../../data/DataProvider'
 import { useKits } from '../../data/KitsProvider'
+import { useParityWeeks } from '../../data/ParityWeeksProvider'
 import { useSettlements } from '../../data/SettlementsProvider'
 import { isOpenEntry } from '../../data/outbox'
 import { useOutboxEntries } from '../../data/useOutboxEntries'
@@ -46,6 +47,7 @@ export function ExportBackup({ primary = false }: ExportBackupProps) {
   const { past, confirmed: pastConfirmed, denied: noPast } = usePastOrders()
   const { kits, confirmed: kitsConfirmed, denied: noKits } = useKits()
   const { settlements, confirmed: settlementsConfirmed, denied: noSettlements } = useSettlements()
+  const { parityWeeks, confirmed: weeksConfirmed, denied: noWeeks } = useParityWeeks()
   const { entries: unsent } = useOutboxEntries(outbox)
   // Read from this device alone, the file may miss what another one posted; and a document still
   // waiting here could be refused. Such a file must not quiet the reminder.
@@ -56,6 +58,7 @@ export function ExportBackup({ primary = false }: ExportBackupProps) {
     (pastConfirmed || noPast) &&
     (kitsConfirmed || noKits) &&
     (settlementsConfirmed || noSettlements) &&
+    (weeksConfirmed || noWeeks) &&
     !unsent.some(isOpenEntry) &&
     navigator.onLine
   const [busy, setBusy] = useState(false)
@@ -81,6 +84,7 @@ export function ExportBackup({ primary = false }: ExportBackupProps) {
         pastOrders: past,
         kits,
         settlements,
+        parityWeeks,
       },
     }
     setBusy(true)
