@@ -109,7 +109,7 @@ interface Seen {
   readonly known: ReadonlySet<string>
   /** False when `known` is only what the clock says. */
   readonly sure: boolean
-  /** It did not know what a count before it had written off: its book here has that taken off. */
+  /** It did not know what a count before it had written off, so its book here is worked out. */
   readonly blind: boolean
   /** The movements that settled it. */
   readonly settled: ReadonlySet<string>
@@ -137,16 +137,18 @@ function groupBy<T>(all: readonly T[], keyOf: (one: T) => string): Map<string, T
 const OUT_OF_ORDER_WINDOW = 12
 const OUT_OF_ORDER_MOST = 3
 
-/** Every choice of `size` of `moves`, with the sum of their marks. */
-function choices(
-  moves: readonly MovementRow[],
-  size: number,
-): { readonly picked: readonly MovementRow[]; readonly sum: number }[] {
-  if (size === 0) return [{ picked: [], sum: 0 }]
-  return moves.flatMap((m, i) =>
-    choices(moves.slice(i + 1), size - 1).map((c) => ({
-      picked: [m, ...c.picked],
-      sum: (c.sum + bookMark([m]).bookSum) >>> 0,
+interface Marked {
+  readonly moves: readonly MovementRow[]
+  readonly sum: number
+}
+
+/** Every choice of `size` of `marked`, with the sum of their marks. */
+function choices(marked: readonly Marked[], size: number): Marked[] {
+  if (size === 0) return [{ moves: [], sum: 0 }]
+  return marked.flatMap((m, i) =>
+    choices(marked.slice(i + 1), size - 1).map((c) => ({
+      moves: [...m.moves, ...c.moves],
+      sum: (c.sum + m.sum) >>> 0,
     })),
   )
 }
@@ -166,14 +168,17 @@ function knownTo(
   if (first.length === n) {
     const missing = (line.bookSum - bookMark(first).bookSum) >>> 0
     if (missing === 0) return { known: ids(first), sure: true }
-    const early = first.slice(-OUT_OF_ORDER_WINDOW)
-    const late = byTime.slice(n, n + OUT_OF_ORDER_WINDOW)
-    for (let size = 1; size <= OUT_OF_ORDER_MOST; size++) {
-      const added = new Map(choices(late, size).map((c) => [c.sum, c.picked]))
+    const marked = (moves: readonly MovementRow[]): Marked[] =>
+      moves.map((m) => ({ moves: [m], sum: bookMark([m]).bookSum }))
+    const early = marked(first.slice(-OUT_OF_ORDER_WINDOW))
+    const late = marked(byTime.slice(n, n + OUT_OF_ORDER_WINDOW))
+    const most = Math.min(OUT_OF_ORDER_MOST, early.length, late.length)
+    for (let size = 1; size <= most; size++) {
+      const added = new Map(choices(late, size).map((c) => [c.sum, c.moves]))
       for (const out of choices(early, size)) {
         const into = added.get((missing + out.sum) >>> 0)
         if (!into) continue
-        const known = first.filter((m) => !out.picked.includes(m))
+        const known = first.filter((m) => !out.moves.includes(m))
         return { known: ids([...known, ...into]), sure: true }
       }
     }
@@ -215,8 +220,8 @@ function workbookCounts(own: readonly MovementRow[]): Seen[] {
 
 /**
  * Every count that had the item, oldest first. A count that did not know what one before it had
- * written off (both posted offline) is held against the book after it: the same shortage seen twice
- * is one.
+ * written off (both posted offline) is measured from what the shelf held at the one before it, and
+ * what moved since that it did know: the same shortage seen twice is one.
  */
 function countsOf(
   own: readonly MovementRow[],
@@ -242,12 +247,15 @@ function countsOf(
   })
   return [...workbookCounts(own), ...seen]
     .sort((a, b) => a.day.localeCompare(b.day) || a.atMs - b.atMs)
-    .reduce<Seen[]>((before, s) => {
-      const unknown = before.flatMap((b) => [...b.settled]).filter((id) => !s.known.has(id))
+    .reduce<Seen[]>((kept, s) => {
+      const before = kept.at(-1)
+      const unknown = kept.some((k) => [...k.settled].some((id) => !s.known.has(id)))
       // One that matched may have had the correction put in its book before it was posted.
-      if (unknown.length === 0 || diffOf(s) === 0) return [...before, s]
-      const book = unknown.reduce((n, id) => n + (effects.get(id) ?? 0), s.book)
-      return [...before, { ...s, book, known: new Set([...s.known, ...unknown]), blind: true }]
+      if (!before || !unknown || diffOf(s) === 0) return [...kept, s]
+      const past = new Set([...before.known, ...before.settled])
+      const since = [...s.known].filter((id) => !past.has(id))
+      const book = since.reduce((n, id) => n + (effects.get(id) ?? 0), before.counted)
+      return [...kept, { ...s, book, known: new Set([...past, ...since]), blind: true }]
     }, [])
 }
 
@@ -301,10 +309,20 @@ const goesOut = (m: MovementRow): boolean =>
 
 const total = (moves: readonly MovementRow[]): number => moves.reduce((n, m) => n + effect(m), 0)
 
-/** What the count had on its book and was cancelled after it. */
-function undoneAfter(now: Seen, own: readonly MovementRow[]): MovementRow[] {
-  const undone = new Set(own.flatMap((m) => (now.known.has(m.id) ? [] : (m.reverses ?? []))))
-  return own.filter((m) => now.known.has(m.id) && undone.has(m.id))
+/**
+ * What came on the book between the two counts and was cancelled after this one was posted. A cancel
+ * before that is off its book already: the review puts it there.
+ */
+function undoneAfter(
+  now: Seen,
+  before: Seen | undefined,
+  own: readonly MovementRow[],
+): MovementRow[] {
+  const postedMs = toMillis(now.count?.postedAt)
+  const undone = new Set(
+    own.flatMap((m) => (toMillis(m.postedAt) > postedMs ? (m.reverses ?? []) : [])),
+  )
+  return own.filter((m) => now.known.has(m.id) && !before?.known.has(m.id) && undone.has(m.id))
 }
 
 /**
@@ -320,17 +338,18 @@ function lateOut(now: Seen, before: Seen | undefined, own: readonly MovementRow[
   )
   const from = new Set(late.flatMap((m) => m.source.id ?? []))
   const back = unknown.filter((m) => effect(m) > 0 && from.has(m.source.id ?? ''))
-  return total(undoneAfter(now, own).filter(goesOut)) - total([...late, ...back])
+  return total(undoneAfter(now, before, own).filter(goesOut)) - total([...late, ...back])
 }
 
-/** Pieces of receipts since the count before that were cancelled after this one, less their copies. */
+/**
+ * Pieces of receipts since the count before that were cancelled after this one, less every receipt
+ * that came later: a corrected copy carries the day it was written, so it cannot be told by date.
+ */
 function neverCame(now: Seen, before: Seen | undefined, own: readonly MovementRow[]): number {
   const isReceipt = (m: MovementRow): boolean =>
     m.type === MOVEMENT_TYPES.ADD && m.source.kind === 'receipt'
-  const copies = withoutCancelled(own).filter(
-    (m) => isReceipt(m) && !now.known.has(m.id) && m.businessDate <= now.day,
-  )
-  const undone = undoneAfter(now, own).filter((m) => isReceipt(m) && !before?.known.has(m.id))
+  const copies = withoutCancelled(own).filter((m) => isReceipt(m) && !now.known.has(m.id))
+  const undone = undoneAfter(now, before, own).filter(isReceipt)
   return total(undone) - total(copies)
 }
 
@@ -354,15 +373,19 @@ function swapsOf(count: CountRow, categoryOf: ReadonlyMap<string, string>): Map<
   )
 }
 
-/** For each shortage, the neighbouring count that found the same number over. Each serves once. */
+/**
+ * For each shortage, the neighbouring count that found the same number over. Each serves once. A loss
+ * that two offline counts wrote twice comes back as a surplus too, and says nothing of the counting.
+ */
 function foundAgain(seen: readonly Seen[]): Map<Seen, Seen> {
   const used = new Set<Seen>()
   const out = new Map<Seen, Seen>()
   seen.forEach((s, i) => {
     if (diffOf(s) >= 0) return
-    const match = [seen[i - 1], seen[i + 1]].find(
-      (o) => o !== undefined && !used.has(o) && diffOf(o) === -diffOf(s),
-    )
+    const match = [i - 1, i + 1]
+      .filter((at) => !s.blind && !seen[at]?.blind && !seen[at - 1]?.blind)
+      .map((at) => seen[at])
+      .find((o) => o !== undefined && !used.has(o) && diffOf(o) === -diffOf(s))
     if (!match) return
     used.add(match)
     out.set(s, match)

@@ -59,6 +59,37 @@ describe('which items are listed', () => {
     expect(less.report()[0]?.shortages[1]).toMatchObject({ book: 17, counted: 15, short: 2 })
   })
 
+  it('measures an offline count from what the shelf held at the one before it', () => {
+    // The laptop issued 4 and counted; the phone knew of neither, and found the same shelf.
+    const store = new CountJournal().receive('01-10', 20)
+    const phone = store.copy()
+    store.issue('02-20', 4, 'i1').count('c1', '03-01', { A: 13 })
+    store.count('c2', '03-02', { A: 13 }, noon('03-02', 2), phone)
+    expect(store.report()).toEqual([])
+  })
+
+  it('still sees what went missing between two counts of an offline device', () => {
+    const store = new CountJournal().receive('01-10', 20)
+    const phone = store.copy()
+    store.count('c1', '03-01', { A: 17 })
+    phone.count('c2', '03-02', { A: 17 }).count('c3', '03-03', { A: 16 })
+    store.entries.push(...phone.entries.slice(1))
+    expect(store.report()[0]?.shortages.map((x) => [x.countId, x.book, x.short])).toEqual([
+      ['c1', 20, 3],
+      ['c3', 17, 1],
+    ])
+  })
+
+  it('does not blame the count when a loss written twice comes back as a surplus', () => {
+    const store = new CountJournal().receive('01-10', 20)
+    const phone = store.copy()
+    store
+      .count('c1', '03-01', { A: 17 })
+      .count('c2', '03-02', { A: 14 }, noon('03-02', 2), phone)
+      .count('c3', '04-01', { A: 14 })
+    expect(store.report()[0]?.shortages.map((x) => x.clues)).toEqual([[], []])
+  })
+
   it('never dates a count after its document, whatever the clock of the device said', () => {
     const store = twice()
     store.entries.at(-1)!.count!.lines[0]!.countedAtMs += 400 * 86_400_000
@@ -251,12 +282,26 @@ describe('what can explain a shortage', () => {
       return store.post('06-03', [{ type: 'تسوية', qty: -10, reverses: r.id }])
     }
     expect(cluesOf(cancelled())).toEqual([{ kind: 'receipt', qty: 10 }])
-    const corrected = cancelled().post(
-      '05-01',
-      [{ qty: 10, source: { kind: 'receipt', id: 'copy' } }],
-      noon('06-03', 1),
-    )
-    expect(cluesOf(corrected)).toEqual([])
+    // The corrected copy carries the day it was written, unless somebody changes it.
+    for (const day of ['05-01', '06-03']) {
+      const copy = [{ qty: 10, source: { kind: 'receipt' as const, id: 'copy' } }]
+      expect(cluesOf(cancelled().post(day, copy, noon('06-03', 1)))).toEqual([])
+    }
+  })
+
+  it('knows that a receipt cancelled before the count was posted is off its book already', () => {
+    const store = new CountJournal()
+      .receive('01-10', 20)
+      .count('c1', '03-01', { A: 19 })
+      .receive('05-01', 3)
+    const seen = store.copy()
+    const r = seen.data().movements.find((m) => m.source.id === 'r-05-01')!
+    store
+      .post('06-01', [{ type: 'تسوية', qty: -3, reverses: r.id }], noon('06-01', 1.5))
+      .count('c2', '06-01', { A: 17 }, noon('06-01', 2), seen)
+    // What the review does before posting: the cancel joins the book balance of the line.
+    store.entries.at(-1)!.count!.lines[0]!.bookQty -= 3
+    expect(store.report()[0]?.shortages[1]).toMatchObject({ book: 19, short: 2, clues: [] })
   })
 
   it('lets written damage stand over a coincidence, and calls a swap alone only possible', () => {
