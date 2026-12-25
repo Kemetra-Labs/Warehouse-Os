@@ -48,7 +48,10 @@ it('writes a picture with its first page, and never a second time', async () => 
   const files = pictureFiles([file('p1.jpg')])
   const plan = planPictures(pages, files, [page('p9', 'r8')])
   const onProgress = vi.fn()
-  await restorePictures({ plan, files, store, onProgress })
+  expect(await restorePictures({ plan, files, store, onProgress })).toEqual({
+    written: 3,
+    skipped: 0,
+  })
   expect(commits.map((ops) => ops.map((o) => `${o.collection}/${o.id}`))).toEqual([
     ['invoiceFiles/p1', 'invoicePages/p1'],
     ['invoicePages/c1'],
@@ -60,6 +63,21 @@ it('writes a picture with its first page, and never a second time', async () => 
   })
   expect(commits[0]![1]).toMatchObject({ data: page('p1'), stamp: null })
   expect(onProgress).toHaveBeenLastCalledWith({ doneOps: 3, totalOps: 3 })
+})
+
+it('leaves out a picture that cannot be read or is too large, and says how many', async () => {
+  const gone = file('p1.jpg')
+  gone.slice = () => {
+    throw new DOMException('gone', 'NotFoundError')
+  }
+  const files = pictureFiles([gone, file('p2.jpg', 'x'.repeat(600_000)), file('p3.jpg')])
+  const plan = planPictures([page('p1'), page('p2'), page('p3')], files, [])
+  const commit = vi.fn().mockResolvedValue(undefined)
+  expect(await restorePictures({ plan, files, store: { commit } })).toEqual({
+    written: 1,
+    skipped: 2,
+  })
+  expect(commit).toHaveBeenCalledOnce()
 })
 
 it('says it can be run again when the network goes', async () => {

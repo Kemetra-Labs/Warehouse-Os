@@ -276,6 +276,7 @@ describe('RestoreBackup', () => {
       expect(host.querySelector('[data-testid="restore-done"]')?.textContent).toContain(
         '1 صورة فاتورة',
       )
+      expect(host.textContent).toContain('1 صورة فاتورة ما رجعتش')
     })
 
     it('asks what is there again before writing: a cut-off run may have left some', async () => {

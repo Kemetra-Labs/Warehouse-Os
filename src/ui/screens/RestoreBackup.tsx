@@ -14,6 +14,7 @@ import {
   planPictures,
   restorePictures,
   type PicturesPlan,
+  type PicturesRestored,
 } from '../../data/restorePictures'
 import type { InvoicePage } from '../../domain/invoicePages'
 import { readBackup, type BackupRead } from '../../excel/readBackup'
@@ -37,7 +38,7 @@ type Stage =
       readonly here: readonly InvoicePage[] | null
     }
   | { readonly kind: 'writing'; readonly done: number; readonly total: number }
-  | { readonly kind: 'done'; readonly summary: RestoreSummary; readonly pictures: number }
+  | { readonly kind: 'done'; readonly summary: RestoreSummary; readonly pictures: PicturesRestored }
 
 const NO_FILES: ReadonlyMap<string, File> = new Map()
 
@@ -129,13 +130,17 @@ export function RestoreBackup({ makeStore = createRestoreStore }: RestoreBackupP
         ctx: { uid },
         onProgress,
       })
-      let pictures = 0
+      let pictures: PicturesRestored = { written: 0, skipped: 0 }
       if (read.invoicePages.length > 0) {
         // Asked again: a run that was cut off may have left some, and none is written twice.
         const chosen = files ?? NO_FILES
         const plan = picturesOf(read, chosen, await pagesHere(store))
-        if (plan && plan.pages.length > 0) {
-          pictures = await restorePictures({ plan, files: chosen, store, onProgress })
+        if (plan) {
+          const { written, skipped } =
+            plan.pages.length > 0
+              ? await restorePictures({ plan, files: chosen, store, onProgress })
+              : pictures
+          pictures = { written, skipped: skipped + plan.missing }
         }
       }
       setStage({ kind: 'done', summary: done, pictures })
@@ -250,7 +255,13 @@ export function RestoreBackup({ makeStore = createRestoreStore }: RestoreBackupP
           {stage.summary.settlementsToWrite > 0
             ? ` و${stage.summary.settlementsToWrite} تسوية ناقص`
             : ''}
-          {stage.pictures > 0 ? ` و${stage.pictures} صورة فاتورة` : ''}.
+          {stage.pictures.written > 0 ? ` و${stage.pictures.written} صورة فاتورة` : ''}.
+        </p>
+      ) : null}
+      {stage.kind === 'done' && stage.pictures.skipped > 0 ? (
+        <p className={styles.warning} role="alert">
+          {stage.pictures.skipped} صورة فاتورة ما رجعتش: مش موجودة في الفولدر اللي اخترته أو مش
+          مقروءة. لو لقيتها، اختار ملف النسخة تاني ومعاه الفولدر، ومفيش حاجة هتتكرر.
         </p>
       ) : null}
     </section>

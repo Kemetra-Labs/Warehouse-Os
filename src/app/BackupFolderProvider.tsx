@@ -32,11 +32,11 @@ type Permitted = FileSystemDirectoryHandle & {
 const WRITE = { mode: 'readwrite' } as const
 
 /**
- * `ask`: the browser wants the person's permission again. `waiting`: the server has not been heard,
- * or there is nothing to save. `pictures`: the workbook is saved and the photos are on their way.
+ * `ask`: the browser wants the person's permission again. `waiting`: the server has not been heard.
+ * `empty`: there is nothing to save. `pictures`: the workbook is saved and the photos are on their way.
  */
 export type FolderState =
-  'none' | 'ask' | 'waiting' | 'saving' | 'pictures' | 'saved' | 'missing' | 'failed'
+  'none' | 'ask' | 'empty' | 'waiting' | 'saving' | 'pictures' | 'saved' | 'missing' | 'failed'
 
 export interface BackupFolder {
   /** False where the browser cannot open a folder, and in training. */
@@ -44,12 +44,14 @@ export interface BackupFolder {
   readonly name: string
   readonly state: FolderState
   readonly savedAt: number | null
+  /** What was saved holds every document there is: none waited here, or could not be read. */
+  readonly whole: boolean
   /** What became of the photos in this run; null before they were gone through. */
   readonly pictures: PicturesSaved | null
   /** Asks for the folder. Only right after a tap: browsers refuse it otherwise. */
   choose(): Promise<void>
-  /** Asks for the permission. As above. */
-  allow(): Promise<void>
+  /** Asks for the permission. As above. False when it was not given. */
+  allow(): Promise<boolean>
   saveNow(): void
   stop(): Promise<void>
 }
@@ -60,9 +62,10 @@ const NONE: BackupFolder = {
   name: '',
   state: 'none',
   savedAt: null,
+  whole: true,
   pictures: null,
   choose: nothing,
-  allow: nothing,
+  allow: () => Promise.resolve(false),
   saveNow: () => undefined,
   stop: nothing,
 }
@@ -79,7 +82,11 @@ interface Run {
 }
 
 /** The app opens and draws first; a burst of arriving data is let through. */
-const START_AFTER_MS = 2_000
+const START_AFTER_MS = 4_000
+/** A laptop that wakes on a new day finds its connection dead only after a while. */
+const NEW_DAY_AFTER_MS = 60_000
+
+const NO_PICTURES: PicturesSaved = { kept: 0, gone: 0, left: 0, failed: 0 }
 
 const isNamed = (error: unknown, name: string): boolean =>
   error instanceof DOMException && error.name === name
@@ -151,7 +158,11 @@ function Saving({ children, records = defaultRecords }: BackupFolderProviderProp
       if (complete) markBackupDone().catch(() => undefined)
       say('pictures')
       const list = backupPictures(data.stored.invoicePages ?? [], data.receipts)
-      say('saved', await savePictures(dir, list, readInvoiceFile))
+      const pictures = await savePictures(dir, list, readInvoiceFile).catch(() => ({
+        ...NO_PICTURES,
+        failed: list.length,
+      }))
+      say('saved', pictures)
     } catch (error) {
       const state = await (dir as Permitted)
         .queryPermission(WRITE)
@@ -166,20 +177,26 @@ function Saving({ children, records = defaultRecords }: BackupFolderProviderProp
   const worth = data.items.length > 0 || data.stored.entries.length > 0
   const ready = record !== null && permission === 'granted' && confirmed && worth
   const due = ready && !busy && (run === null || run.day !== day || (complete && !run.complete))
+  const newDay = run !== null && run.day !== day
   useEffect(() => {
     if (!due) return
-    const timer = setTimeout(() => void save(), START_AFTER_MS)
+    const timer = setTimeout(() => void save(), newDay ? NEW_DAY_AFTER_MS : START_AFTER_MS)
     return () => clearTimeout(timer)
-  }, [due, save])
+  }, [due, newDay, save])
 
   const value = useMemo<BackupFolder>(() => {
     const state: FolderState =
-      record === null ? 'none' : permission !== 'granted' ? 'ask' : (run?.state ?? 'waiting')
+      record === null
+        ? 'none'
+        : permission !== 'granted'
+          ? 'ask'
+          : (run?.state ?? (confirmed && !worth ? 'empty' : 'waiting'))
     return {
       supported: true,
       name: record?.dir.name ?? '',
       state,
       savedAt: record?.savedAt ?? null,
+      whole: run?.complete ?? true,
       pictures: run?.pictures ?? null,
       async choose() {
         let dir: FileSystemDirectoryHandle
@@ -194,14 +211,22 @@ function Saving({ children, records = defaultRecords }: BackupFolderProviderProp
           throw error
         }
         // The same folder again goes on from what was written there.
-        const same = record !== null && (await record.dir.isSameEntry(dir))
-        const next = same ? { ...record, dir } : { dir, last: null, savedAt: null }
+        // Read now: a save can have ended while the question was open.
+        const kept = await records.read()
+        const next =
+          kept && (await kept.dir.isSameEntry(dir))
+            ? { ...kept, dir }
+            : { dir, last: null, savedAt: null }
         await records.write(next)
         take(next, await (dir as Permitted).queryPermission(WRITE))
       },
       async allow() {
-        if (record) setPermission(await (record.dir as Permitted).requestPermission(WRITE))
+        if (!record) return false
+        const state = await (record.dir as Permitted).requestPermission(WRITE)
+        setPermission(state)
+        if (state !== 'granted') return false
         setRun(null)
+        return true
       },
       saveNow: () => setRun(null),
       async stop() {
@@ -209,7 +234,7 @@ function Saving({ children, records = defaultRecords }: BackupFolderProviderProp
         take(null, 'prompt')
       },
     }
-  }, [record, permission, run, records, take])
+  }, [record, permission, run, records, take, confirmed, worth])
 
   return <BackupFolderContext.Provider value={value}>{children}</BackupFolderContext.Provider>
 }

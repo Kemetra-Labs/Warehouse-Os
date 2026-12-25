@@ -15,6 +15,8 @@ import styles from './Exports.module.css'
 const FAILED = 'ما قدرناش نعمل النسخة الاحتياطية. جرّب تاني.'
 const INCOMPLETE =
   'النسخة اتعملت، بس ممكن تكون ناقصة: فيه بيانات لسه ما اتأكدتش من السيرفر. اعمل نسخة تانية لما النت يرجع والحالة تبقى «متزامن».'
+const unread = (n: number): string =>
+  `النسخة اتعملت، بس ناقصة: فيه ${n} مستند البرنامج مش قادر يقراه، ومش موجود فيها. حدّث البرنامج واعمل نسخة تانية.`
 const NOT_RECORDED = 'النسخة اتعملت، بس ما قدرناش نسجّل تاريخها. التذكير ممكن يظهر تاني.'
 
 export interface ExportBackupProps {
@@ -25,7 +27,7 @@ export interface ExportBackupProps {
 /** FR-062: a full copy of items, movements and documents, and the 7-day reminder. */
 export function ExportBackup({ primary = false }: ExportBackupProps) {
   const { settings } = useData()
-  const { data, complete } = useBackupData()
+  const { data, complete, unreadable } = useBackupData()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [done, setDone] = useState<string | null>(null)
@@ -43,7 +45,7 @@ export function ExportBackup({ primary = false }: ExportBackupProps) {
     saved
       .then((ok) => {
         if (!ok) return
-        if (!complete) return setError(INCOMPLETE)
+        if (!complete) return setError(unreadable > 0 ? unread(unreadable) : INCOMPLETE)
         setDone(toPlace ? 'النسخة اتحفظت في المكان اللي اخترته.' : 'النسخة نزلت على الجهاز ده.')
         // Settles on the server ack, so offline it stays queued. Not awaited.
         markBackupDone().catch(() => setError(NOT_RECORDED))

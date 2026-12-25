@@ -9,16 +9,19 @@ import styles from './Exports.module.css'
 
 const FAILED = 'ما قدرناش نفتح الفولدر ده. جرّب فولدر تاني.'
 
-function statusOf({ state, pictures }: BackupFolder): string {
+function statusOf({ state, pictures, whole }: BackupFolder): string {
+  if (state === 'empty') return 'المخزن لسه فاضي، ومفيش حاجة تتحفظ.'
   if (state === 'waiting') return 'مستني النت والبيانات تتأكد من السيرفر، وبعدها النسخة هتتحفظ.'
   if (state === 'saving') return 'بيحفظ النسخة...'
   if (state === 'pictures') return 'النسخة اتحفظت، وبيحفظ صور الفواتير. سيب البرنامج مفتوح.'
   if (state !== 'saved' || !pictures) return ''
   const { kept, gone, left } = pictures
   return [
-    'النسخة اتحفظت.',
+    whole
+      ? 'النسخة اتحفظت.'
+      : 'النسخة اتحفظت، بس ممكن تكون ناقصة: فيه مستندات لسه ما اتبعتتش، أو البرنامج مش قادر يقراها.',
     kept > 0 ? `صور الفواتير المحفوظة: ${kept}.` : '',
-    left > 0 ? `النت قطع وباقي ${left} صورة، هتتحفظ المرة الجاية.` : '',
+    left > 0 ? `باقي ${left} صورة ما قدرناش ننزّلها دلوقتي، وهتتحفظ المرة الجاية.` : '',
     gone > 0 ? `${gone} صورة مش موجودة على السيرفر أصلًا.` : '',
   ]
     .filter((part) => part !== '')
@@ -49,8 +52,9 @@ export function FolderBackup() {
       {state === 'none' ? (
         <>
           <p className={styles.note}>
-            اعمل فولدر جديد للنسخ جوه «المستندات» مثلًا. المتصفح بيرفض «التنزيلات» و«سطح المكتب»
-            نفسهم.
+            الأحسن يكون جوه فولدر جوجل درايف أو وان درايف اللي على اللاب، أو على فلاشة، عشان النسخة
+            تفضل معاك لو اللاب نفسه حصله حاجة. اعمل فولدر جديد للنسخ، لأن المتصفح بيرفض «التنزيلات»
+            و«سطح المكتب» نفسهم.
           </p>
           <div className={styles.actions}>
             <Button onClick={() => run(folder.choose)}>اختار الفولدر</Button>
@@ -67,7 +71,7 @@ export function FolderBackup() {
           <FolderBackupNotice />
           {status === '' ? null : (
             <p
-              className={state === 'saved' ? styles.done : styles.note}
+              className={state === 'saved' && folder.whole ? styles.done : styles.note}
               role="status"
               data-testid="folder-status"
             >

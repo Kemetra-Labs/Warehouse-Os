@@ -85,8 +85,23 @@ export interface RestorePicturesArgs {
   readonly onProgress?: (p: ImportProgress) => void
 }
 
-/** The number of pages written. A picture too large for the store is left out with its pages. */
-export async function restorePictures(args: RestorePicturesArgs): Promise<number> {
+export interface PicturesRestored {
+  readonly written: number
+  /** Pages whose picture could not be read, or is not one the store takes. */
+  readonly skipped: number
+}
+
+/** The picture as the store keeps it; null when the file cannot be read or is not such a one. */
+async function readPicture(id: string, file: File | undefined) {
+  if (!file) return null
+  try {
+    return invoiceFileSchema.safeParse({ id, image: await dataUrl(file) }).data ?? null
+  } catch {
+    return null // The drive was taken out, or the file has gone since the folder was chosen.
+  }
+}
+
+export async function restorePictures(args: RestorePicturesArgs): Promise<PicturesRestored> {
   const { plan, files, store, onProgress } = args
   const totalOps = plan.pages.length
   let written = 0
@@ -104,16 +119,12 @@ export async function restorePictures(args: RestorePicturesArgs): Promise<number
       const { fileId, receiptId } = page
       const ops = [pageOp(page)]
       if (plan.pictures.has(fileId) && !sent.has(fileId) && !refused.has(fileId)) {
-        const file = files.get(fileId)
-        const body = invoiceFileSchema.safeParse({
-          id: fileId,
-          image: file ? await dataUrl(file) : '',
-        })
-        if (body.success) {
+        const picture = await readPicture(fileId, files.get(fileId))
+        if (picture) {
           ops.unshift({
             collection: 'invoiceFiles',
             id: fileId,
-            data: { ...body.data, receiptId },
+            data: { ...picture, receiptId },
             stamp: 'updatedAt',
             movements: 0,
           })
@@ -129,5 +140,5 @@ export async function restorePictures(args: RestorePicturesArgs): Promise<number
   } catch (err) {
     throw new RestoreWriteError(err)
   }
-  return written
+  return { written, skipped: totalOps - written }
 }

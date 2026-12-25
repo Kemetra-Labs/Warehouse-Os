@@ -4,8 +4,12 @@ export class FakeFolder {
   readonly files = new Map<string, Blob>()
   readonly folders = new Map<string, FakeFolder>()
   permission: PermissionState = 'granted'
+  /** What the person answers when asked. */
+  answer: PermissionState = 'granted'
   /** Set to make the next writes fail, as a full or unplugged drive does. */
   broken: DOMException | null = null
+  /** A name the drive refuses, alone. */
+  refuses: string | null = null
 
   constructor(readonly name: string) {}
 
@@ -14,8 +18,12 @@ export class FakeFolder {
   }
 
   requestPermission(): Promise<PermissionState> {
-    this.permission = 'granted'
+    this.permission = this.answer
     return Promise.resolve(this.permission)
+  }
+
+  isSameEntry(other: unknown): Promise<boolean> {
+    return Promise.resolve(other === this)
   }
 
   getDirectoryHandle(name: string, options?: { create?: boolean }): Promise<FakeFolder> {
@@ -29,6 +37,9 @@ export class FakeFolder {
 
   getFileHandle(name: string, options?: { create?: boolean }): Promise<unknown> {
     if (this.broken) return Promise.reject(this.broken)
+    if (this.refuses !== null && name.includes(this.refuses)) {
+      return Promise.reject(new TypeError('Name is not allowed.'))
+    }
     if (!this.files.has(name)) {
       if (!options?.create) return Promise.reject(new DOMException('none', 'NotFoundError'))
       // As the browser does: the empty file is there before anything is written.

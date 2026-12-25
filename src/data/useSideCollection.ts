@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { Listener, Unsubscribe } from './listener'
+import { liveStore } from './live'
 import { syncStore } from './sync'
 
 export interface SideCollection<T> {
@@ -30,6 +31,7 @@ export function useSideCollection<T>(
     const off = subscribe({
       onData: (rows, meta) => {
         syncStore.reportPending(name, meta.pendingCount)
+        liveStore.report(name, !meta.fromCache)
         setValue((prev) => ({
           rows,
           // An empty cache is not an answer: the server has not been heard yet.
@@ -48,6 +50,7 @@ export function useSideCollection<T>(
     return () => {
       off()
       syncStore.reportPending(name, 0)
+      liveStore.report(name, true)
     }
   }, [name, subscribe, stopped])
   useEffect(() => {

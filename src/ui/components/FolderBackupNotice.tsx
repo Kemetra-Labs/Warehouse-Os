@@ -14,11 +14,32 @@ export function FolderBackupNotice() {
         <p className={styles.text}>
           النسخة التلقائية واقفة: المتصفح محتاج إذنك عشان يحفظ في فولدر <Bdi>{folder.name}</Bdi>. لو
           سألك، اختار «السماح في كل زيارة» عشان ما يسألش تاني.
-          {refused ? ' الإذن ما اتقبلش. جرّب تاني.' : ''}
+          {refused
+            ? ' الإذن ما اتقبلش. جرّب تاني، ولو المتصفح ما سألش، اختار الفولدر من جديد من «التصدير والطباعة».'
+            : ''}
         </p>
-        <Button onClick={() => void folder.allow().catch(() => setRefused(true))}>
+        <Button
+          onClick={() => {
+            folder.allow().then(
+              (given) => setRefused(!given),
+              () => setRefused(true),
+            )
+          }}
+        >
           اسمح بالحفظ
         </Button>
+      </div>
+    )
+  }
+  const lost = folder.state === 'saved' ? (folder.pictures?.failed ?? 0) : 0
+  if (lost > 0) {
+    return (
+      <div className={styles.banner} role="alert" data-testid="folder-notice">
+        <p className={styles.text}>
+          النسخة اتحفظت في فولدر <Bdi>{folder.name}</Bdi>، بس {lost} صورة فاتورة ما اتكتبتش فيه.
+          اتأكد إن فيه مساحة.
+        </p>
+        <Button onClick={folder.saveNow}>جرّب تاني</Button>
       </div>
     )
   }

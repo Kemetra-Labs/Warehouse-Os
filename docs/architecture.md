@@ -396,8 +396,9 @@ that was cut off is started again only after what it left on the device has been
 
 **A folder chosen once** (`BackupFolderProvider`, `saveToFolder.ts`; Chrome and Edge). Its handle is
 kept in IndexedDB. Each time the app opens, and on each new day it stays open, a backup is saved there
-once the server has answered for every collection. If documents still waited on the device, it is saved
-again when they have gone, and only that one quiets the reminder. The home screen speaks only when the
+once the server has answered for every collection and is still heard (`live.ts`). If documents still
+waited on the device, it is saved again when they have gone, and only that one quiets the reminder.
+One with documents the app cannot read never does. The home screen speaks only when the
 browser wants the permission again or the folder cannot be written; an installed app keeps the
 permission.
 
@@ -405,7 +406,8 @@ permission.
   with as many documents: fewer means the store lost some, and that copy gets a file of its own. An
   empty store is not saved. Nothing in the folder is deleted.
 - The invoice pictures go to `صور الفواتير`, each written once. The id at the end of a file's name says
-  which it is, so the rest may be renamed. When the network goes, the next save carries on.
+  which it is, so the rest may be renamed. What could not be read or written is left to the
+  next save, and does not make the workbook a failed one.
 - A restore lists the pages from the workbook, and takes the pictures from the folder when the person
   picks it (`restorePictures.ts`). Each picture is written with its first page, as the rules require.
   An app older than this refuses a backup that lists pages.

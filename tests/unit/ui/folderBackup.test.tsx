@@ -2,7 +2,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { BackupFolderProvider } from '../../../src/app/BackupFolderProvider'
+import { BackupFolderProvider, useBackupFolder } from '../../../src/app/BackupFolderProvider'
 import type { FolderRecord, FolderRecords } from '../../../src/data/folderRecord'
 import { PICTURES_FOLDER } from '../../../src/data/saveToFolder'
 import { FolderBackupNotice } from '../../../src/ui/components/FolderBackupNotice'
@@ -22,6 +22,12 @@ vi.mock('../../../src/ui/useBackupData', () => ({ useBackupData: () => mocks.bac
 vi.mock('../../../src/data/repos/invoicePages', () => ({ readInvoiceFile: mocks.read }))
 vi.mock('../../../src/data/repos/settings', () => ({ markBackupDone: mocks.markBackupDone }))
 vi.mock('../../../src/excel/backup', () => ({ backupFile: mocks.build }))
+
+/** The buttons of the card wait for a save to end; the picker can be open since before it. */
+function Chooser() {
+  const { choose } = useBackupFolder()
+  return <button onClick={() => void choose()}>choose</button>
+}
 
 const FILE = /^نسخة-احتياطية-\d{4}-\d{2}-\d{2}\.xlsx$/
 const PAGE = { id: 'p1', receiptId: 'r1', fileId: 'p1', at: 1 }
@@ -171,9 +177,12 @@ describe('the backup in a folder', () => {
     await open()
     expect(mocks.build).not.toHaveBeenCalled()
     expect(status()).toContain('مستني')
+    act(() => root.unmount())
+    root = createRoot(host)
     setBackup({ data: { items: [], movements: [], receipts: [], stored: { entries: [] } } })
     await open()
     expect(mocks.build).not.toHaveBeenCalled()
+    expect(status()).toContain('فاضي')
   })
 
   it('saves what is confirmed, and again once the waiting documents have gone', async () => {
@@ -184,6 +193,7 @@ describe('the backup in a folder', () => {
     await open()
     expect(dir.files.size).toBe(1)
     expect(mocks.markBackupDone).not.toHaveBeenCalled()
+    expect(status()).toContain('ممكن تكون ناقصة')
     setBackup()
     await open()
     expect(mocks.build).toHaveBeenCalledTimes(2)
@@ -205,6 +215,74 @@ describe('the backup in a folder', () => {
     await settle()
     expect(dir.files.size).toBe(1)
     expect(home()).toBe('')
+  })
+
+  it('says so when the permission is refused', async () => {
+    vi.stubGlobal('showDirectoryPicker', vi.fn())
+    const dir = new FakeFolder('نسخ')
+    dir.permission = 'prompt'
+    dir.answer = 'denied'
+    kept = recordOf(dir)
+    await open()
+    click(buttonByText(host.querySelector('[data-testid="home"]')!, 'اسمح بالحفظ'))
+    await settle()
+    expect(home()).toContain('الإذن ما اتقبلش')
+    expect(mocks.build).not.toHaveBeenCalled()
+  })
+
+  it('does not call the backup unsaved when only a photo could not be written', async () => {
+    vi.stubGlobal('showDirectoryPicker', vi.fn())
+    const dir = new FakeFolder('نسخ')
+    const sub = await dir.getDirectoryHandle(PICTURES_FOLDER, { create: true })
+    sub.refuses = 'p1'
+    kept = recordOf(dir)
+    await open()
+    expect(home()).toContain('النسخة اتحفظت')
+    expect(home()).toContain('1')
+    expect(dir.files.size).toBe(1)
+  })
+
+  it('saves the new day too when the app is left open', async () => {
+    vi.setSystemTime(new Date('2026-12-25T12:00:00Z'))
+    vi.stubGlobal('showDirectoryPicker', vi.fn())
+    const dir = new FakeFolder('نسخ')
+    kept = recordOf(dir)
+    await open()
+    vi.setSystemTime(new Date('2026-12-26T12:00:00Z'))
+    await act(async () => void document.dispatchEvent(new Event('visibilitychange')))
+    // The data is what it was before the laptop slept: it gets time to hear the server first.
+    await settle()
+    expect(dir.files.size).toBe(1)
+    await act(async () => void (await vi.advanceTimersByTimeAsync(60_000)))
+    await settle()
+    expect([...dir.files.keys()]).toEqual([
+      'نسخة-احتياطية-2026-12-25.xlsx',
+      'نسخة-احتياطية-2026-12-26.xlsx',
+    ])
+  })
+
+  it('leaves the new folder to a save of its own when the folder changes during one', async () => {
+    const [old, next] = [new FakeFolder('قديم'), new FakeFolder('جديد')]
+    vi.stubGlobal('showDirectoryPicker', vi.fn().mockResolvedValue(next))
+    kept = recordOf(old)
+    let finish = (_: { bytes: Uint8Array }): void => undefined
+    mocks.build.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)))
+    act(() =>
+      root.render(
+        <MemoryRouter>
+          <BackupFolderProvider records={records}>
+            <Chooser />
+          </BackupFolderProvider>
+        </MemoryRouter>,
+      ),
+    )
+    await settle()
+    click(buttonByText(host, 'choose'))
+    await settle()
+    finish({ bytes: new Uint8Array([9]) })
+    await settle()
+    expect(next.files.size).toBe(1)
+    expect(kept).toMatchObject({ dir: next })
   })
 
   it('says how many photos are still to come when the network goes', async () => {

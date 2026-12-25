@@ -3,6 +3,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_SETTINGS } from '../../../src/data/convert'
+import { liveStore } from '../../../src/data/live'
 import type { DataValue } from '../../../src/data/DataProvider'
 import type { Settings } from '../../../src/domain/types'
 import { BackupReminder } from '../../../src/ui/components/BackupReminder'
@@ -99,6 +100,8 @@ function setData(over: Partial<DataValue> & { settings?: Settings } = {}): void 
     issueBatches: [],
     outbox: {},
     stored: { entries: [], drafts: [] },
+    invalidDocs: [],
+    stale: false,
     serverConfirmed: true,
     ...over,
   }
@@ -276,6 +279,31 @@ describe('ExportBackup', () => {
       expect(testId('backup-done')).toBeNull()
     }
     expect(mocks.downloadBackup).toHaveBeenCalledTimes(2)
+    expect(mocks.markBackupDone).not.toHaveBeenCalled()
+  })
+
+  it('is not a whole backup while the server cannot be heard, or with a document it cannot read', async () => {
+    liveStore.report('entries', false)
+    try {
+      setData()
+      await mount(<ExportBackup />)
+      click(buttonByText(host, 'نزّل نسخة احتياطية'))
+      await flush()
+      expect(host.querySelector('[role="alert"]')?.textContent).toContain('ناقصة')
+    } finally {
+      act(() => liveStore.report('entries', true))
+    }
+    for (const over of [
+      { stale: true },
+      { invalidDocs: [{ collection: 'entries', id: 'e1', message: 'x' }] },
+    ]) {
+      setData(over)
+      await mount(<ExportBackup key={Object.keys(over)[0]} />)
+      click(buttonByText(host, 'نزّل نسخة احتياطية'))
+      await flush()
+    }
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('مش قادر يقراه')
+    expect(mocks.downloadBackup).toHaveBeenCalledTimes(3)
     expect(mocks.markBackupDone).not.toHaveBeenCalled()
   })
 
