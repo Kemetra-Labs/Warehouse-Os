@@ -1,6 +1,7 @@
 import { Link } from 'react-router'
 import { useLedger } from '../../data/useLedger'
 import { BackupReminder } from '../components/BackupReminder'
+import { FolderBackupNotice } from '../components/FolderBackupNotice'
 import { StuckDocuments } from '../components/StuckDocuments'
 import styles from './Home.module.css'
 import { DuplicateNumbers } from './DuplicateNumbers'
@@ -75,6 +76,7 @@ function Open() {
       <OpenWork />
       <StuckDocuments />
       <BackupReminder />
+      <FolderBackupNotice />
     </>
   )
 }

@@ -1,4 +1,5 @@
 import type { BackupDraft, BackupEntry, BackupItem, BackupSettings } from '../excel/readBackup'
+import type { InvoicePage } from '../domain/invoicePages'
 import type { Kit } from '../domain/kits'
 import type { Order, PastOrder } from '../domain/orders'
 import type { Settlement } from '../domain/missing'
@@ -298,6 +299,8 @@ export function planRestore(input: RestoreInput): RestorePlan {
 export interface RestoreStore {
   existing(): Promise<Existing>
   commit(ops: readonly PlannedOp[]): Promise<void>
+  /** The photos of invoices it holds. Null when the database does not take them (older rules). */
+  invoicePages(): Promise<readonly InvoicePage[] | null>
   /** Merges the patch into `settings/app`. */
   mergeSettings(patch: SettingsPatch): Promise<void>
 }

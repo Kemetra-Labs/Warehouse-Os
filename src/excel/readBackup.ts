@@ -7,6 +7,7 @@ import {
   settingsSchema,
   type DraftDoc,
 } from '../domain/types'
+import { invoicePageSchema, type InvoicePage } from '../domain/invoicePages'
 import { kitSchema, type Kit } from '../domain/kits'
 import { orderSchema, pastOrderSchema, type Order, type PastOrder } from '../domain/orders'
 import { settlementSchema, type Settlement } from '../domain/missing'
@@ -60,6 +61,8 @@ export interface BackupRead {
   readonly kits: readonly Kit[]
   /** Empty for a backup made before missing pieces were followed. */
   readonly settlements: readonly Settlement[]
+  /** Which receipts had photos of their invoice. Empty for a backup made before they were kept. */
+  readonly invoicePages: readonly InvoicePage[]
   /** Null for a backup made before settings were kept. */
   readonly settings: BackupSettings | null
   /** Everything wrong with the file, in Arabic. A backup with any error is not restored. */
@@ -146,7 +149,9 @@ const describe = (type: string, id: string): string =>
                 ? `الطقم ${id}`
                 : type === 'settlement'
                   ? `تسوية ناقص ${id}`
-                  : `المسودة ${id}`
+                  : type === 'invoicePage'
+                    ? `صورة فاتورة ${id}`
+                    : `المسودة ${id}`
 
 const KINDS: Readonly<Record<string, string>> = {
   item: 'الأصناف',
@@ -157,6 +162,7 @@ const KINDS: Readonly<Record<string, string>> = {
   pastOrder: 'الطلبات القديمة',
   kit: 'الأطقم',
   settlement: 'تسويات الناقص',
+  invoicePage: 'صور الفواتير',
   settings: 'الإعدادات',
 }
 
@@ -203,6 +209,7 @@ export function readBackup(bytes: ArrayBuffer): BackupRead {
     pastOrders: [],
     kits: [],
     settlements: [],
+    invoicePages: [],
     settings: null,
     doubts: [],
     itemless: [],
@@ -234,6 +241,7 @@ export function readBackup(bytes: ArrayBuffer): BackupRead {
   const pastOrders: PastOrder[] = []
   const kits: Kit[] = []
   const settlements: Settlement[] = []
+  const invoicePages: InvoicePage[] = []
   let settings: BackupSettings | null = null
   const errors: string[] = []
   for (const { type, id, json } of joinParts(parts).values()) {
@@ -278,6 +286,10 @@ export function readBackup(bytes: ArrayBuffer): BackupRead {
       const parsed = settlementSchema.safeParse(value)
       if (parsed.success && parsed.data.id === id) settlements.push(parsed.data)
       else errors.push(`${describe(type, id)}: البيانات مش سليمة.`)
+    } else if (type === 'invoicePage') {
+      const parsed = invoicePageSchema.safeParse(value)
+      if (parsed.success && parsed.data.id === id) invoicePages.push(parsed.data)
+      else errors.push(`${describe(type, id)}: البيانات مش سليمة.`)
     } else if (type === 'settings') {
       const parsed = backupSettingsSchema.safeParse(value)
       if (parsed.success) settings = parsed.data
@@ -312,6 +324,7 @@ export function readBackup(bytes: ArrayBuffer): BackupRead {
     pastOrders,
     kits,
     settlements,
+    invoicePages,
     settings,
     errors,
     doubts,

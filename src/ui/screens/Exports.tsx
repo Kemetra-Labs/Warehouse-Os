@@ -4,6 +4,7 @@ import { useNow } from '../useNow'
 import { ExportBackup } from './ExportBackup'
 import { ExportLedger } from './ExportLedger'
 import { ExportPrints } from './ExportPrints'
+import { FolderBackup } from './FolderBackup'
 import { RestoreBackup } from './RestoreBackup'
 import styles from './Exports.module.css'
 import { usePageBar } from '../components/PageBar'
@@ -29,6 +30,7 @@ export default function Exports() {
           ) : (
             <>
               <ExportBackup primary={backupDue} />
+              <FolderBackup />
               <ExportLedger primary={!backupDue} />
             </>
           )}

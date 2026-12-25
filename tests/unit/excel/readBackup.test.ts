@@ -164,6 +164,19 @@ describe('readBackup', () => {
     expect(bad.errors).toEqual(['طلب الصنف SCR-01: البيانات مش سليمة.'])
   })
 
+  it('reads back which receipts have photos of their invoice, and refuses one of no receipt', async () => {
+    const page = { id: 'p1', receiptId: 'r1', fileId: 'p1', at: 5 }
+    const withPages = (invoicePages: (typeof page)[]) => ({
+      ...FULL,
+      stored: { ...FULL.stored, invoicePages },
+    })
+    expect((await read(withPages([page]))).invoicePages).toEqual([page])
+    expect((await read()).invoicePages).toEqual([])
+    const bad = await read(withPages([{ ...page, receiptId: '' }]))
+    expect(bad.invoicePages).toEqual([])
+    expect(bad.errors.join()).toContain('صورة فاتورة p1')
+  })
+
   it('reads back the settlements, and refuses one of no pieces', async () => {
     const closing = {
       id: 's1',

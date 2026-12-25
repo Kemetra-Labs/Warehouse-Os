@@ -1,14 +1,24 @@
 import { useState, type ChangeEvent } from 'react'
 import { useAuth } from '../../app/AuthProvider'
 import { createRestoreStore } from '../../data/repos/restoreStore'
+import type { ImportProgress } from '../../data/importWriter'
 import {
   previewRestore,
   runRestore,
   type RestoreStore,
   type RestoreSummary,
 } from '../../data/restoreWriter'
+import {
+  pagesHere,
+  pictureFiles,
+  planPictures,
+  restorePictures,
+  type PicturesPlan,
+} from '../../data/restorePictures'
+import type { InvoicePage } from '../../domain/invoicePages'
 import { readBackup, type BackupRead } from '../../excel/readBackup'
 import { Button } from '../components/Button'
+import { RestorePictures } from './RestorePictures'
 import { RestorePreview } from './RestorePreview'
 import { STALLED, useStalled } from '../useStalled'
 import shared from './ImportParity.module.css'
@@ -20,9 +30,23 @@ const SHOWN_ERRORS = 8
 type Stage =
   | { readonly kind: 'idle' }
   | { readonly kind: 'checking' }
-  | { readonly kind: 'ready'; readonly read: BackupRead; readonly summary: RestoreSummary }
+  | {
+      readonly kind: 'ready'
+      readonly read: BackupRead
+      readonly summary: RestoreSummary
+      readonly here: readonly InvoicePage[] | null
+    }
   | { readonly kind: 'writing'; readonly done: number; readonly total: number }
-  | { readonly kind: 'done'; readonly summary: RestoreSummary }
+  | { readonly kind: 'done'; readonly summary: RestoreSummary; readonly pictures: number }
+
+const NO_FILES: ReadonlyMap<string, File> = new Map()
+
+/** What can be put back of the photos of invoices. Null when the rules do not take them. */
+const picturesOf = (
+  read: BackupRead,
+  files: ReadonlyMap<string, File>,
+  here: readonly InvoicePage[] | null,
+): PicturesPlan | null => (here === null ? null : planPictures(read.invoicePages, files, here))
 
 export interface RestoreBackupProps {
   /** The Firestore adapter; tests pass a fake. */
@@ -39,6 +63,8 @@ export function RestoreBackup({ makeStore = createRestoreStore }: RestoreBackupP
   const [stage, setStage] = useState<Stage>({ kind: 'idle' })
   const [errors, setErrors] = useState<readonly string[]>([])
   const [accepted, setAccepted] = useState(false)
+  /** The photos in the folder that was chosen; null before one is. */
+  const [files, setFiles] = useState<ReadonlyMap<string, File> | null>(null)
 
   const uid = state.status === 'signedIn' ? state.user.uid : null
   const busy = stage.kind === 'checking' || stage.kind === 'writing'
@@ -49,6 +75,7 @@ export function RestoreBackup({ makeStore = createRestoreStore }: RestoreBackupP
     if (!file || uid === null) return
     setErrors([])
     setAccepted(false)
+    setFiles(null)
     setStage({ kind: 'checking' })
     try {
       const read = readBackup(await file.arrayBuffer())
@@ -57,8 +84,10 @@ export function RestoreBackup({ makeStore = createRestoreStore }: RestoreBackupP
         setStage({ kind: 'idle' })
         return
       }
+      const store = makeStore()
+      const here = read.invoicePages.length > 0 ? await pagesHere(store) : []
       const summary = await previewRestore({
-        store: makeStore(),
+        store,
         items: read.items,
         entries: read.entries,
         drafts: read.drafts,
@@ -70,20 +99,24 @@ export function RestoreBackup({ makeStore = createRestoreStore }: RestoreBackupP
         settings: read.settings,
         ctx: { uid },
       })
-      setStage({ kind: 'ready', read, summary })
+      setStage({ kind: 'ready', read, summary, here })
     } catch (err) {
       setErrors([err instanceof Error && err.message !== '' ? err.message : GENERIC_ERROR])
       setStage({ kind: 'idle' })
     }
   }
 
-  const apply = async (read: BackupRead, summary: RestoreSummary): Promise<void> => {
+  const apply = async (ready: Stage & { readonly kind: 'ready' }): Promise<void> => {
+    const { read, summary } = ready
     if (uid === null) return
     setErrors([])
     setStage({ kind: 'writing', done: 0, total: summary.itemsToWrite + summary.movementsToWrite })
     try {
+      const store = makeStore()
+      const onProgress = (p: ImportProgress): void =>
+        setStage({ kind: 'writing', done: p.doneOps, total: p.totalOps })
       const done = await runRestore({
-        store: makeStore(),
+        store,
         items: read.items,
         entries: read.entries,
         drafts: read.drafts,
@@ -94,12 +127,21 @@ export function RestoreBackup({ makeStore = createRestoreStore }: RestoreBackupP
         settlements: read.settlements,
         settings: read.settings,
         ctx: { uid },
-        onProgress: (p) => setStage({ kind: 'writing', done: p.doneOps, total: p.totalOps }),
+        onProgress,
       })
-      setStage({ kind: 'done', summary: done })
+      let pictures = 0
+      if (read.invoicePages.length > 0) {
+        // Asked again: a run that was cut off may have left some, and none is written twice.
+        const chosen = files ?? NO_FILES
+        const plan = picturesOf(read, chosen, await pagesHere(store))
+        if (plan && plan.pages.length > 0) {
+          pictures = await restorePictures({ plan, files: chosen, store, onProgress })
+        }
+      }
+      setStage({ kind: 'done', summary: done, pictures })
     } catch (err) {
       setErrors([err instanceof Error && err.message !== '' ? err.message : GENERIC_ERROR])
-      setStage({ kind: 'ready', read, summary })
+      setStage(ready)
     }
   }
 
@@ -107,8 +149,12 @@ export function RestoreBackup({ makeStore = createRestoreStore }: RestoreBackupP
     stage.kind === 'writing' ? `${stage.done}` : stage.kind === 'checking' ? 'checking' : null,
   )
   const ready = stage.kind === 'ready' ? stage : null
+  const pictures = ready ? picturesOf(ready.read, files ?? NO_FILES, ready.here) : null
   const nothing =
-    ready !== null && ready.summary.batchCount === 0 && ready.summary.settings === null
+    ready !== null &&
+    ready.summary.batchCount === 0 &&
+    ready.summary.settings === null &&
+    (pictures?.pages.length ?? 0) === 0
 
   return (
     <section className={styles.card} aria-labelledby="restore-title">
@@ -152,6 +198,14 @@ export function RestoreBackup({ makeStore = createRestoreStore }: RestoreBackupP
       {ready ? (
         <>
           <RestorePreview read={ready.read} summary={ready.summary} />
+          {ready.read.invoicePages.length > 0 ? (
+            <RestorePictures
+              count={ready.read.invoicePages.length}
+              plan={pictures}
+              chosen={files !== null}
+              onFiles={(list) => setFiles(pictureFiles(list))}
+            />
+          ) : null}
           {ready.read.doubts.length > 0 && !nothing ? (
             <label className={shared.accept}>
               <input
@@ -166,7 +220,7 @@ export function RestoreBackup({ makeStore = createRestoreStore }: RestoreBackupP
             <Button
               variant="secondary"
               disabled={nothing || (ready.read.doubts.length > 0 && !accepted)}
-              onClick={() => void apply(ready.read, ready.summary)}
+              onClick={() => void apply(ready)}
             >
               {nothing ? 'مفيش حاجة تتستعاد' : 'استعد دلوقتي'}
             </Button>
@@ -196,7 +250,7 @@ export function RestoreBackup({ makeStore = createRestoreStore }: RestoreBackupP
           {stage.summary.settlementsToWrite > 0
             ? ` و${stage.summary.settlementsToWrite} تسوية ناقص`
             : ''}
-          .
+          {stage.pictures > 0 ? ` و${stage.pictures} صورة فاتورة` : ''}.
         </p>
       ) : null}
     </section>

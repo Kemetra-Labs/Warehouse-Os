@@ -2,6 +2,7 @@ import ExcelJS from 'exceljs'
 import { countedLines, scopeLabel } from '../domain/count'
 import { toMillis } from '../domain/dates'
 import type { CountRow, MovementRow, StoredDraft, StoredEntry } from '../domain/entry'
+import type { InvoicePage } from '../domain/invoicePages'
 import type { Kit } from '../domain/kits'
 import type { Order, PastOrder } from '../domain/orders'
 import type { Settlement } from '../domain/missing'
@@ -341,6 +342,8 @@ export interface BackupData {
     readonly kits?: readonly Kit[]
     /** What closed pieces missing from deliveries. */
     readonly settlements?: readonly Settlement[]
+    /** Which receipts have photos of their invoice. The photos are files beside this one. */
+    readonly invoicePages?: readonly InvoicePage[]
   }
 }
 
@@ -415,6 +418,7 @@ function storedRows(stored: BackupData['stored']): DataRow[] {
     ...(stored.pastOrders ?? []).flatMap((o) => dataRows('pastOrder', o.id, o)),
     ...(stored.kits ?? []).flatMap((k) => dataRows('kit', k.id, k)),
     ...(stored.settlements ?? []).flatMap((s) => dataRows('settlement', s.id, s)),
+    ...(stored.invoicePages ?? []).flatMap((p) => dataRows('invoicePage', p.id, p)),
     ...dataRows('settings', 'app', settingsJson(stored.settings, ms)),
   ]
 }

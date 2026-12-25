@@ -13,6 +13,7 @@ import { ConfigError } from '../ui/screens/ConfigError'
 import { SignIn } from '../ui/screens/SignIn'
 import { StatusScreen } from '../ui/screens/StatusScreen'
 import { AuthProvider, useAuth } from './AuthProvider'
+import { BackupFolderProvider } from './BackupFolderProvider'
 import { AppRoutes } from './routes'
 import { UpdatePrompt } from './UpdatePrompt'
 
@@ -41,7 +42,9 @@ function AuthGate() {
             <KitsProvider>
               <SettlementsProvider>
                 <InvoicePagesProvider>
-                  <DataGate />
+                  <BackupFolderProvider>
+                    <DataGate />
+                  </BackupFolderProvider>
                 </InvoicePagesProvider>
               </SettlementsProvider>
             </KitsProvider>

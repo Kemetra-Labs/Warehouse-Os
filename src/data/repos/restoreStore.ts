@@ -3,6 +3,7 @@ import { getFirebase, waitForWrites } from '../firebase'
 import { toDataError } from '../listener'
 import { stillMissing, type ExistingSettings, type RestoreStore } from '../restoreWriter'
 import { commitOps, serverIds } from './importStore'
+import { serverInvoicePages } from './invoicePages'
 
 const filledFields = (data: Record<string, unknown>): ReadonlySet<string> =>
   new Set(Object.keys(data).filter((k) => data[k] !== null))
@@ -72,6 +73,14 @@ export function createRestoreStore(): RestoreStore {
       }
     },
     commit: commitOps,
+    async invoicePages() {
+      try {
+        return await serverInvoicePages()
+      } catch (err) {
+        if (toDataError(err).kind === 'denied') return null
+        throw err
+      }
+    },
     /** A transaction: a setting another device saved since the plan is kept, not overwritten. */
     async mergeSettings(patch) {
       const { db } = getFirebase()

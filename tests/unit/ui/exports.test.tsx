@@ -20,6 +20,7 @@ const mocks = vi.hoisted(() => ({
   unsent: [] as { id: string }[],
   photos: { photos: new Map(), confirmed: true, denied: false },
   orders: { orders: [], confirmed: true, denied: false },
+  pages: { pages: [], confirmed: true, denied: false },
   downloadLedgerRows: vi.fn(),
   downloadBackup: vi.fn(),
   saveBackupTo: vi.fn(),
@@ -41,8 +42,11 @@ vi.mock('../../../src/data/SettlementsProvider', () => ({
 vi.mock('../../../src/data/KitsProvider', () => ({
   useKits: () => ({ kits: [], loaded: true, confirmed: true, denied: false }),
 }))
+vi.mock('../../../src/data/InvoicePagesProvider', () => ({
+  useInvoicePages: () => mocks.pages,
+}))
 vi.mock('../../../src/data/useOutboxEntries', () => ({
-  useOutboxEntries: () => ({ entries: mocks.unsent }),
+  useOutboxEntries: () => ({ entries: mocks.unsent, loaded: true }),
 }))
 vi.mock('../../../src/data/repos/settings', () => ({
   markLedgerExported: mocks.markLedgerExported,

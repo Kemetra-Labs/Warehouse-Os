@@ -1,0 +1,76 @@
+import { useMemo } from 'react'
+import { useOnline } from '../app/useOnline'
+import { useData } from '../data/DataProvider'
+import { useInvoicePages } from '../data/InvoicePagesProvider'
+import { useKits } from '../data/KitsProvider'
+import { useOrders } from '../data/OrdersProvider'
+import { isOpenEntry } from '../data/outbox'
+import { usePastOrders } from '../data/PastOrdersProvider'
+import { usePhotos } from '../data/PhotosProvider'
+import { useSettlements } from '../data/SettlementsProvider'
+import { useOutboxEntries } from '../data/useOutboxEntries'
+import type { BackupData } from '../excel/backup'
+
+export interface BackupSource {
+  readonly data: BackupData
+  /** The server itself has answered for everything in it. */
+  readonly confirmed: boolean
+  /**
+   * And no document still waits on this device: one could be refused. A file made before that must
+   * not quiet the reminder.
+   */
+  readonly complete: boolean
+}
+
+/** All that a backup holds, as this device knows it now. */
+export function useBackupData(): BackupSource {
+  const store = useData()
+  const { items, movements, receipts, issueBatches, counts, stored, outbox } = store
+  const { photos, ...photosAre } = usePhotos()
+  const { orders, ...ordersAre } = useOrders()
+  const { past, ...pastAre } = usePastOrders()
+  const { kits, ...kitsAre } = useKits()
+  const { settlements, ...settlementsAre } = useSettlements()
+  const { pages, ...pagesAre } = useInvoicePages()
+  const { entries: unsent, loaded: outboxRead } = useOutboxEntries(outbox)
+  const online = useOnline()
+
+  // Rules older than a collection refuse it: there is nothing of it to wait for.
+  const known = [photosAre, ordersAre, pastAre, kitsAre, settlementsAre, pagesAre].every(
+    (side) => side.confirmed || side.denied,
+  )
+  const confirmed = store.serverConfirmed && known && online
+  const data = useMemo<BackupData>(
+    () => ({
+      items,
+      movements,
+      receipts,
+      issueBatches,
+      counts,
+      stored: {
+        ...stored,
+        photos: [...photos.values()],
+        orders,
+        pastOrders: past,
+        kits,
+        settlements,
+        invoicePages: pages,
+      },
+    }),
+    [
+      items,
+      movements,
+      receipts,
+      issueBatches,
+      counts,
+      stored,
+      photos,
+      orders,
+      past,
+      kits,
+      settlements,
+      pages,
+    ],
+  )
+  return { data, confirmed, complete: confirmed && outboxRead && !unsent.some(isOpenEntry) }
+}

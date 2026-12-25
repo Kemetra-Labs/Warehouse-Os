@@ -1,18 +1,12 @@
 import { useState } from 'react'
 import { toMillis } from '../../data/convert'
 import { useData } from '../../data/DataProvider'
-import { useKits } from '../../data/KitsProvider'
-import { useSettlements } from '../../data/SettlementsProvider'
-import { isOpenEntry } from '../../data/outbox'
-import { useOutboxEntries } from '../../data/useOutboxEntries'
 import { markBackupDone } from '../../data/repos/settings'
-import { useOrders } from '../../data/OrdersProvider'
-import { usePastOrders } from '../../data/PastOrdersProvider'
-import { usePhotos } from '../../data/PhotosProvider'
 import { backupReminder } from '../../domain/backupReminder'
 import { cairoToday } from '../../domain/dates'
 import { formatDay } from '../../domain/fieldInput'
 import { Button } from '../components/Button'
+import { useBackupData } from '../useBackupData'
 import { useNow } from '../useNow'
 import { downloadBackup, saveBackupTo } from './exportActions'
 import { canChoosePlace } from './saveDownload'
@@ -30,34 +24,8 @@ export interface ExportBackupProps {
 
 /** FR-062: a full copy of items, movements and documents, and the 7-day reminder. */
 export function ExportBackup({ primary = false }: ExportBackupProps) {
-  const {
-    items,
-    movements,
-    receipts,
-    issueBatches,
-    counts,
-    settings,
-    stored,
-    outbox,
-    serverConfirmed,
-  } = useData()
-  const { photos, confirmed: photosConfirmed, denied: noPhotos } = usePhotos()
-  const { orders, confirmed: ordersConfirmed, denied: noOrders } = useOrders()
-  const { past, confirmed: pastConfirmed, denied: noPast } = usePastOrders()
-  const { kits, confirmed: kitsConfirmed, denied: noKits } = useKits()
-  const { settlements, confirmed: settlementsConfirmed, denied: noSettlements } = useSettlements()
-  const { entries: unsent } = useOutboxEntries(outbox)
-  // Read from this device alone, the file may miss what another one posted; and a document still
-  // waiting here could be refused. Such a file must not quiet the reminder.
-  const complete =
-    serverConfirmed &&
-    (photosConfirmed || noPhotos) &&
-    (ordersConfirmed || noOrders) &&
-    (pastConfirmed || noPast) &&
-    (kitsConfirmed || noKits) &&
-    (settlementsConfirmed || noSettlements) &&
-    !unsent.some(isOpenEntry) &&
-    navigator.onLine
+  const { settings } = useData()
+  const { data, complete } = useBackupData()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [done, setDone] = useState<string | null>(null)
@@ -68,21 +36,6 @@ export function ExportBackup({ primary = false }: ExportBackupProps) {
   const lastMs = toMillis(settings.lastBackupAt)
 
   const run = (toPlace: boolean): void => {
-    const data = {
-      items,
-      movements,
-      receipts,
-      issueBatches,
-      counts,
-      stored: {
-        ...stored,
-        photos: [...photos.values()],
-        orders,
-        pastOrders: past,
-        kits,
-        settlements,
-      },
-    }
     setBusy(true)
     setError(null)
     setDone(null)
@@ -111,7 +64,7 @@ export function ExportBackup({ primary = false }: ExportBackupProps) {
       </h2>
       <p className={styles.note}>
         ملف إكسيل فيه كل الأصناف والحركات والمستندات بكل بياناتها، وصور الأصناف بحجمها الصغير. صور
-        فواتير الشركات مش فيه. لازم يتحفظ في مكان تاني غير الجهاز: فلاشة أو جوجل درايف.
+        فواتير الشركات مش جوه الملف. لازم يتحفظ في مكان تاني غير الجهاز: فلاشة أو جوجل درايف.
       </p>
       <p className={reminder.due ? styles.warning : styles.note} data-testid="backup-status">
         {last}
