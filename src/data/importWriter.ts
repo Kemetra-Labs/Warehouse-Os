@@ -20,7 +20,15 @@ export type StampField = 'updatedAt' | 'postedAt'
  */
 export interface PlannedOp {
   readonly collection:
-    'items' | 'entries' | 'drafts' | 'photos' | 'orders' | 'pastOrders' | 'kits' | 'settlements'
+    | 'items'
+    | 'entries'
+    | 'drafts'
+    | 'photos'
+    | 'orders'
+    | 'pastOrders'
+    | 'kits'
+    | 'settlements'
+    | 'parityWeeks'
   readonly id: string
   readonly data: Readonly<Record<string, unknown>>
   readonly stamp: StampField | null

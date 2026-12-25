@@ -1,7 +1,11 @@
 import { useMemo } from 'react'
 import { Link } from 'react-router'
 import { useData } from '../../data/DataProvider'
+import { useParityWeeks } from '../../data/ParityWeeksProvider'
 import { backupReminder } from '../../domain/backupReminder'
+import { cairoToday } from '../../domain/dates'
+import { formatDay } from '../../domain/fieldInput'
+import { retirement, WEEKS_TO_RETIRE } from '../../domain/parityWeeks'
 import { planLedgerExport } from '../../excel/ledgerPlan'
 import { useNow } from '../useNow'
 import styles from './HomePanels.module.css'
@@ -22,7 +26,10 @@ function backupState(days: number | null): string {
 /** The desk jobs, on the laptop's home: what each one is waiting for, and the way to it. */
 export function OfficeWork() {
   const { movements, settings, counts } = useData()
-  const backup = backupReminder(settings.lastBackupAt, useNow())
+  const now = useNow()
+  const backup = backupReminder(settings.lastBackupAt, now)
+  const { parityWeeks, loaded: weeksLoaded } = useParityWeeks()
+  const excel = retirement(parityWeeks, cairoToday(new Date(now)))
   const rows = useMemo(
     () => planLedgerExport(movements, settings.lastLedgerExportedIds, () => null).rows.length,
     [movements, settings.lastLedgerExportedIds],
@@ -46,6 +53,21 @@ export function OfficeWork() {
       state: backupState(backup.daysSince),
       due: backup.due,
     },
+    // Nothing to compare with before the workbook is imported.
+    ...(settings.workbookImport && weeksLoaded
+      ? [
+          {
+            to: '/import',
+            label: 'الاستغناء عن الإكسيل',
+            state: excel.ready
+              ? excel.comparedThisWeek
+                ? 'تقدر تستغنى عنه'
+                : `كان مطابق ${formatDay(excel.matchedOn ?? '')}`
+              : `${excel.count} من ${WEEKS_TO_RETIRE} أسابيع${excel.comparedThisWeek ? '' : '، قارن الملف'}`,
+            due: !excel.ready && !excel.comparedThisWeek,
+          },
+        ]
+      : []),
   ]
   return (
     <section className={styles.panel} aria-labelledby="office-work">

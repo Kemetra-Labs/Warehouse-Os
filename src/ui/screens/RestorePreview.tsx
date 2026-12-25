@@ -180,6 +180,11 @@ export function RestorePreview({ read, summary }: RestorePreviewProps) {
             تسويات ناقص هتتضاف: <b>{summary.settlementsToWrite}</b>
           </li>
         ) : null}
+        {summary.parityWeeksToWrite > 0 ? (
+          <li>
+            مقارنات بالإكسيل هتتضاف: <b>{summary.parityWeeksToWrite}</b>
+          </li>
+        ) : null}
         {summary.settings ? <li>الإعدادات وسجل اللصق في الإكسيل هيرجعوا.</li> : null}
       </ul>
       {read.settings === null ? (
@@ -209,6 +214,12 @@ export function RestorePreview({ read, summary }: RestorePreviewProps) {
       {summary.settlementsRefused > 0 ? (
         <p className={styles.warning} role="alert">
           في النسخة {summary.settlementsRefused} تسوية ناقص مش هترجع دلوقتي، لأن قواعد السيرفر
+          قديمة. انشر نسخة البرنامج الجديدة واعمل الاستعادة تاني، ومفيش حاجة هتتكرر.
+        </p>
+      ) : null}
+      {summary.parityWeeksRefused > 0 ? (
+        <p className={styles.warning} role="alert">
+          في النسخة {summary.parityWeeksRefused} مقارنة بالإكسيل مش هترجع دلوقتي، لأن قواعد السيرفر
           قديمة. انشر نسخة البرنامج الجديدة واعمل الاستعادة تاني، ومفيش حاجة هتتكرر.
         </p>
       ) : null}
