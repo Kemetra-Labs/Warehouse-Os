@@ -214,6 +214,8 @@ export interface StockRow {
 export interface ReorderRow extends StockRow {
   /** Pieces asked for in a month, one decimal. */
   readonly monthly: number
+  /** The same, not rounded: what an item asked for once a year is told by. */
+  readonly perMonth: number
   /** Ordered and not here yet. */
   readonly onTheWay: number
   readonly suggested: number
@@ -244,6 +246,7 @@ export function reorderList(
       return {
         ...r,
         monthly: Math.round(perMonth * 10) / 10,
+        perMonth,
         onTheWay: coming,
         suggested,
         valueMinor: suggested * r.item.priceMinor,

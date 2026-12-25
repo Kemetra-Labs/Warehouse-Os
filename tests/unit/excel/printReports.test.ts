@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { monthlyReport, moved, type ReorderRow } from '../../../src/domain/reports'
+import { planBudget } from '../../../src/domain/budget'
 import { buildMonthlyPrint, buildReorderPrint } from '../../../src/excel/printReports'
 import { item, mov } from '../../helpers/exportFixtures'
 
@@ -42,6 +43,7 @@ describe('the reorder list file', () => {
       reorder: 5,
       status: 'نافد',
       monthly: 1.5,
+      perMonth: 1.5,
       onTheWay: 2,
       suggested,
       valueMinor: suggested * 100,
@@ -52,6 +54,34 @@ describe('the reorder list file', () => {
     expect(sheet?.getRow(10).getCell(10).value).toBe(2)
     expect(sheet?.getRow(12).getCell(11).value).toBe(10)
     expect(sheet?.getRow(12).getCell(13).value).toBe(10)
+  })
+
+  it('sets what the money buys beside what is needed, and lists what it does not reach', () => {
+    const row = (code: string, priceMinor: number): ReorderRow => ({
+      item: item(code, { priceMinor }),
+      balance: 0,
+      reorder: 5,
+      status: 'نافد',
+      monthly: 1,
+      perMonth: 1,
+      onTheWay: 0,
+      suggested: 4,
+      valueMinor: 4 * priceMinor,
+    })
+    const plan = planBudget([row('SCR-01', 100), row('NAL-01', 9000), row('SCR-02', 0)], 300)
+    const book = buildReorderPrint({ rows: plan.buy, coming: [], cover: 'شهر', plan })
+    const [sheet, left] = book.worksheets
+    expect(String(sheet?.getCell('A6').value)).toContain(
+      'المحتاج محسوب على: شهر · الميزانية: 3.00 ج',
+    )
+    const cells = (row: number) => [11, 12, 13, 14].map((c) => sheet?.getRow(row).getCell(c).value)
+    expect(cells(9)).toEqual(['المحتاج', 'نشتري', 'السعر', 'القيمة'])
+    expect(cells(10)).toEqual([4, 3, 1, 3])
+    expect(cells(11)).toEqual(['الإجمالي', 3, '', 3])
+    expect(left?.name).toBe('بره الميزانية')
+    const leftRow = (n: number) => [3, 12, 13].map((c) => left?.getRow(n).getCell(c).value)
+    expect(leftRow(10)).toEqual(['NAL-01', 4, 360])
+    expect(leftRow(11)).toEqual(['SCR-02', 4, 'من غير سعر'])
   })
 
   it('has a sheet for what is on the way, which the list leaves out', () => {

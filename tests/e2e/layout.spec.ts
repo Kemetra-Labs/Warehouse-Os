@@ -234,6 +234,7 @@ test.describe('no horizontal overflow at 412 px', () => {
     await visit(page, '/reports/day', 'end of day')
     await visit(page, '/reports/monthly', 'monthly report')
     await visit(page, '/reports/month-end', 'month-end file')
+    await visit(page, '/reports/reorder?budget=1', 'reorder list with a budget')
     await visit(page, '/reports/reorder', 'reorder list')
     await page.getByRole('button', { name: 'سجّل اللي اتطلب' }).click()
     await expectNoOverflow(page, 'what was ordered')
