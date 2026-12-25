@@ -143,6 +143,14 @@ balances do not set what is usual.
   missing piece shows as a substitute in its place or an issue below zero with a written reason (two
   offline devices that share the last piece write none). The price difference uses the prices of
   that day, before any return.
+- **Repeated shortages** (`src/domain/repeatedShortages.ts`). Items short in two posted counts or more
+  of the period. Each shortage shows what moved since the count before it: a count line's mark
+  (`bookMark`) tells which movements it knew, and the clock does when the mark cannot. What can explain
+  it is only pointed at: one other item of its category over by the same number in the same count, the
+  same number over in the next count or the one before, issues dated before the count and written after
+  it, or the reason in the count. When two items could be the other one, none is named. The workbook's
+  count losses are shortages too, but its counts that matched are not known. Two offline counts that
+  wrote one shortage twice are one.
 - **Stagnant items** (`src/domain/stagnant.ts`). Items in stock, with the whole months since the
   last issue that did not all come back to its batch, or since the empty shelf was filled if
   nothing left it after. A settlement never fills a shelf; the workbook's count losses are not
