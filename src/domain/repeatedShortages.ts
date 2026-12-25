@@ -107,6 +107,8 @@ interface Seen {
   readonly reason: string | null
   /** The movements its book balance was made of. */
   readonly known: ReadonlySet<string>
+  /** The review put a correction in its book that `known` does not have. */
+  readonly corrected: boolean
   /** False when `known` is only what the clock says. */
   readonly sure: boolean
   /** It did not know what a count before it had written off, so its book here is worked out. */
@@ -211,6 +213,7 @@ function workbookCounts(own: readonly MovementRow[]): Seen[] {
       priceMinor: losses[0]!.priceMinor,
       reason: null,
       known: ids(known),
+      corrected: false,
       sure: true,
       blind: false,
       settled,
@@ -229,8 +232,10 @@ function countsOf(
 ): Seen[] {
   const byTime = [...own].sort((a, b) => toMillis(a.postedAt) - toMillis(b.postedAt))
   const effects = new Map(own.map((m) => [m.id, effect(m)]))
+  const dayOf = new Map(own.map((m) => [m.id, m.businessDate]))
   const seen = lines.map(({ count, line }): Seen => {
     const counted = cairoToday(new Date(line.countedAtMs))
+    const { known, sure } = knownTo(line, byTime)
     return {
       count,
       // A device whose clock runs ahead must not date it after its own document.
@@ -240,7 +245,9 @@ function countsOf(
       counted: line.countedQty,
       priceMinor: line.priceMinor,
       reason: line.reason,
-      ...knownTo(line, byTime),
+      known,
+      corrected: line.bookQty !== [...known].reduce((n, id) => n + (effects.get(id) ?? 0), 0),
+      sure,
       blind: false,
       settled: new Set(variance(line) === 0 ? [] : [`${count.id}-${line.itemCode}`]),
     }
@@ -253,7 +260,10 @@ function countsOf(
       // One that matched may have had the correction put in its book before it was posted.
       if (!before || !unknown || diffOf(s) === 0) return [...kept, s]
       const past = new Set([...before.known, ...before.settled])
-      const since = [...s.known].filter((id) => !past.has(id))
+      // What is dated before that one was on the shelf, or off it, when it was counted.
+      const since = [...s.known].filter(
+        (id) => !past.has(id) && (dayOf.get(id) ?? '') >= before.day,
+      )
       const book = since.reduce((n, id) => n + (effects.get(id) ?? 0), before.counted)
       return [...kept, { ...s, book, known: new Set([...past, ...since]), blind: true }]
     }, [])
@@ -310,17 +320,19 @@ const goesOut = (m: MovementRow): boolean =>
 const total = (moves: readonly MovementRow[]): number => moves.reduce((n, m) => n + effect(m), 0)
 
 /**
- * What came on the book between the two counts and was cancelled after this one was posted. A cancel
- * before that is off its book already: the review puts it there.
+ * What came on the book between the two counts and was cancelled after this one. A cancel posted
+ * before the count is in its book already when the review put it there.
  */
 function undoneAfter(
   now: Seen,
   before: Seen | undefined,
   own: readonly MovementRow[],
 ): MovementRow[] {
-  const postedMs = toMillis(now.count?.postedAt)
+  const sinceMs = now.corrected ? toMillis(now.count?.postedAt) : 0
   const undone = new Set(
-    own.flatMap((m) => (toMillis(m.postedAt) > postedMs ? (m.reverses ?? []) : [])),
+    own.flatMap((m) =>
+      !now.known.has(m.id) && toMillis(m.postedAt) > sinceMs ? (m.reverses ?? []) : [],
+    ),
   )
   return own.filter((m) => now.known.has(m.id) && !before?.known.has(m.id) && undone.has(m.id))
 }

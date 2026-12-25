@@ -68,6 +68,23 @@ describe('which items are listed', () => {
     expect(store.report()).toEqual([])
   })
 
+  it('does not add goods that were on the shelf already when the count before was made', () => {
+    // The phone received 10, offline; the laptop found them on the shelf before it heard of them.
+    const store = new CountJournal().receive('01-10', 20).count('c0', '02-01', { A: 19 })
+    const phone = store.copy().receive('02-20', 10)
+    const received = phone.entries.at(-1)!
+    store
+      .count('c1', '03-01', { A: 29 })
+      .count('c2', '03-02', { A: 28 }, noon('03-04'), phone)
+      .entries.push({ ...received, postedAt: { toMillis: () => noon('03-04') } })
+    expect(store.report()[0]?.shortages[1]).toMatchObject({
+      countId: 'c2',
+      book: 29,
+      short: 1,
+      between: { received: 0, other: 0 },
+    })
+  })
+
   it('still sees what went missing between two counts of an offline device', () => {
     const store = new CountJournal().receive('01-10', 20)
     const phone = store.copy()
@@ -261,6 +278,20 @@ describe('what can explain a shortage', () => {
     store
       .post('06-03', [{ type: 'تسوية', qty: 4, reverses: i1.id }])
       .issue('04-01', 4, 'copy', noon('06-03', 1))
+    expect(cluesOf(store)).toEqual([])
+  })
+
+  it('nor when the phone that counted had not heard of the correction', () => {
+    const store = new CountJournal()
+      .receive('01-10', 20)
+      .count('c1', '03-01', { A: 19 })
+      .issue('04-01', 4, 'i1')
+    const phone = store.copy()
+    const i1 = store.data().movements.find((m) => m.source.id === 'i1')!
+    store
+      .post('06-02', [{ type: 'تسوية', qty: 4, reverses: i1.id }])
+      .issue('04-01', 4, 'copy', noon('06-02', 1))
+      .count('c2', '06-01', { A: 13 }, noon('06-03'), phone)
     expect(cluesOf(store)).toEqual([])
   })
 
