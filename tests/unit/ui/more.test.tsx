@@ -75,6 +75,7 @@ describe('More', () => {
           ['/reports/companies', 'كشف حساب الشركة'],
           ['/reports/delivery', 'التزام الشركات'],
           ['/reports/missing', 'متابعة الناقص'],
+          ['/reports/handover', 'محضر تسليم العهدة'],
         ],
       ],
       [

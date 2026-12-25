@@ -134,6 +134,14 @@ balances do not set what is usual.
   still open in it. Daily counts share one paper. A count cancelled after the month stays, marked,
   and so do a cancelled receipt's missing pieces unless a corrected copy took its place, because the
   month's statement still has them. A cancelled issue leaves the shortages, as that paper says.
+- **Custody handover** (`src/domain/handover.ts`, `/reports/handover`). One print for leave, a transfer
+  or a count committee: a first page with what each part is worth, what is signed for and the
+  signatures, then the balances (with empty columns for what the other side counts), the count
+  differences, the open loans and what the companies owe, each on its own page. It is the store as a
+  day ended (`src/domain/asOf.ts`, shared with the month-end file). Differences are those of the
+  counts since the last one of the whole store; short and over are never netted, and no two parts are
+  added together. Items with a balance that were not counted since are counted on the paper. Nothing
+  of it is stored, the names typed on it included.
 - **Reorder list.** Demand is what was asked for: a substitute's pieces count for the item that was
   missing. Suggested = max(reorder point, monthly demand × cover) − balance − on the way.
 - **Reorder point.** From the movements that stand (decided 2026-12-23): neither the pieces nor the

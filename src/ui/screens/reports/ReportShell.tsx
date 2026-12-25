@@ -12,6 +12,9 @@ import styles from './Reports.module.css'
 const MINISTRY = ['وزارة الصحة والسكان', 'مديرية الشئون الصحية بالقليوبية', HOSPITAL_NAME]
 const DOWNLOAD_FAILED = 'ما قدرناش نجهّز الملف. جرّب تاني.'
 
+/** Who signs: the box's heading, and the name when it is known before printing. */
+export type Signature = string | { readonly role: string; readonly name: string }
+
 export interface ReportShellProps {
   readonly title: string
   /** Under the title, on screen and on paper: the month, the cover. */
@@ -21,7 +24,7 @@ export interface ReportShellProps {
   readonly children: ReactNode
   readonly onDownload?: () => Promise<void>
   /** Who signs the paper. None leaves the signatures out. */
-  readonly signatures?: readonly string[]
+  readonly signatures?: readonly Signature[]
   readonly empty?: boolean
   /** The screen it belongs to; the More screen unless it says otherwise. */
   readonly back?: { readonly to: string; readonly label: string }
@@ -59,7 +62,7 @@ function Official() {
 }
 
 function PaperFoot(props: {
-  readonly signatures: readonly string[]
+  readonly signatures: readonly Signature[]
   readonly timed?: boolean | undefined
   readonly bare?: boolean | undefined
 }) {
@@ -73,13 +76,16 @@ function PaperFoot(props: {
     >
       {signatures.length > 0 ? (
         <div className={styles.signatures}>
-          {signatures.map((s) => (
-            <p key={s}>
-              <b>{s}</b>
-              <span>الاسم:</span>
-              <span>التوقيع:</span>
-            </p>
-          ))}
+          {signatures.map((s) => {
+            const { role, name } = typeof s === 'string' ? { role: s, name: '' } : s
+            return (
+              <p key={role}>
+                <b>{role}</b>
+                <span>الاسم:{name === '' ? '' : ` ${name}`}</span>
+                <span>التوقيع:</span>
+              </p>
+            )
+          })}
         </div>
       ) : null}
       <Stamp timed={timed} />
@@ -94,7 +100,7 @@ function PaperFoot(props: {
 export function ReportPaper(props: {
   readonly title: string
   readonly subtitle: ReactNode
-  readonly signatures: readonly string[]
+  readonly signatures: readonly Signature[]
   readonly children: ReactNode
 }) {
   const paper = useRef<HTMLElement>(null)

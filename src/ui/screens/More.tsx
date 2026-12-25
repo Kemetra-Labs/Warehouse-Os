@@ -35,6 +35,12 @@ export const REPORT_LINKS: readonly MoreLink[] = [
     icon: 'M3 7V5h6l2 2h10v12H3zM8 11h8M8 15h5',
   },
   {
+    to: '/reports/handover',
+    label: 'محضر تسليم العهدة',
+    hint: 'لإجازة أو نقل أو لجنة: الأرصدة، فروق الجرد، السلف، والناقص',
+    icon: 'M5 3h10l4 4v14H5zM8 11h8M8 15h3M14 17l2 2 3-4',
+  },
+  {
     to: '/reports/reorder',
     label: 'كشف الطلبات',
     hint: 'النافد واللي وصل حد الطلب، والكمية المقترحة',
@@ -157,7 +163,13 @@ export const MORE_LINKS: readonly MoreLink[] = [
 const GROUPED = [
   {
     name: 'حسابات',
-    paths: ['/reports/reps', '/reports/companies', '/reports/delivery', '/reports/missing'],
+    paths: [
+      '/reports/reps',
+      '/reports/companies',
+      '/reports/delivery',
+      '/reports/missing',
+      '/reports/handover',
+    ],
   },
   {
     name: 'متابعة الأصناف',
