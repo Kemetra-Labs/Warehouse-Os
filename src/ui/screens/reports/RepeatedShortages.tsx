@@ -46,8 +46,9 @@ const issuedOf = (r: RepeatedShortage): number =>
 function verdictText(r: RepeatedShortage): string {
   if (r.verdict === 'recording') return 'غالبًا غلطة تسجيل أو عدّ'
   if (r.verdict === 'damaged') return 'مكتوب إنه تالف'
-  if (r.verdict === 'partly') return `${r.explained} من ${r.shortages.length} ليه تفسير`
-  return 'مالوش تفسير في الدفتر'
+  if (r.verdict === 'explained') return 'ليه تفسير محتمل'
+  if (r.verdict === 'partly') return `${r.explained} من ${r.shortages.length} ليه تفسير محتمل`
+  return 'ما لقيناش تفسير في الدفتر'
 }
 
 function clueText(clue: Clue, nameOf: (code: string) => string): string {
@@ -56,16 +57,18 @@ function clueText(clue: Clue, nameOf: (code: string) => string): string {
   if (clue.kind === 'found')
     return `نفس العدد طلع زيادة في جرد ${formatDay(clue.day)}، فممكن العدّ كان غلط`
   if (clue.kind === 'late')
-    return `${countOf(clue.qty, 'piece')} اتصرفت قبل الجرد وما اتسجّلتش غير بعده`
+    return `${countOf(clue.qty, 'piece')} خرجت قبل الجرد وما اتسجّلتش غير بعده`
+  if (clue.kind === 'receipt')
+    return `استلام فيه ${countOf(clue.qty, 'piece')} اتلغى بعد الجرد، فممكن ما كانتش وصلت أصلًا`
   return `مكتوب في الجرد: ${clue.kind === 'said' ? clue.reason : 'تالف'}`
 }
 
 function shortageText(s: Shortage, nameOf: (code: string) => string): string {
   if (s.clues.length > 0) return s.clues.map((c) => clueText(c, nameOf)).join('. ')
-  if (s.between.issued > 0) return 'مفيش تفسير في الدفتر'
+  if (s.between.issued > 0) return 'ما لقيناش تفسير في الدفتر'
   return s.between.since === null
-    ? 'مفيش تفسير في الدفتر، وما اتصرفش منه حاجة قبل الجرد'
-    : 'مفيش تفسير في الدفتر، وما اتصرفش منه حاجة بين الجردين'
+    ? 'ما لقيناش تفسير في الدفتر، وما اتصرفش منه حاجة قبل الجرد'
+    : 'ما لقيناش تفسير في الدفتر، وما اتصرفش منه حاجة بين الجردين'
 }
 
 const SORTS: SortColumns<RepeatedShortage> = {
@@ -191,8 +194,9 @@ function List({
       <HowCounted onPaper>
         «2 من 3» يعني الصنف اتعدّ في 3 جردات وطلع ناقص في 2. «اتصرف قبل العجز» هو اللي اتسجّل صرفه
         من الجرد اللي قبله لحد الجرد اللي نقص فيه. التفسير بيتقري من الدفتر: صنف زاد بنفس العدد، أو
-        عدّ اتصلّح في الجرد اللي بعده، أو صرف اتسجّل متأخر، أو السبب المكتوب في الجرد. ده بيقول
-        تدوّر فين، ومش حكم على حد. الجرد الملغي مش محسوب، وجرد الإكسيل القديم معروف منه العجز بس.
+        عدّ اتصلّح في الجرد اللي بعده، أو صرف أو سلفة اتسجّلوا متأخر، أو استلام اتلغى بعد الجرد، أو
+        السبب المكتوب في الجرد. ده بيقول تدوّر فين، ومش حكم على حد. الجرد الملغي مش محسوب، وجرد
+        الإكسيل القديم معروف منه العجز بس.
       </HowCounted>
       <ul className={styles.cards} aria-label={TITLE}>
         {rows.map((r) => (

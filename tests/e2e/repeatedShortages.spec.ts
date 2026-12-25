@@ -42,7 +42,7 @@ test('an item short in two counts is listed, with what was issued between them',
   await expect(counts).toHaveCount(2)
   await expect(counts.first()).toContainText('طلع زيادة بنفس العدد')
   await expect(counts.last()).toContainText('اتصرف 6')
-  await expect(counts.last()).toContainText('مفيش تفسير في الدفتر')
+  await expect(counts.last()).toContainText('ما لقيناش تفسير في الدفتر')
   const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
   expect(wide).toBeLessThanOrEqual(0)
   await page.screenshot({ path: test.info().outputPath('item.png'), fullPage: true })

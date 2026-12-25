@@ -7,7 +7,9 @@ import { bookMark, countedLines, UNRECORDED_ISSUE, variance, type CountedLine } 
 import { cairoToday, toMillis } from './dates'
 import type { CountRow, IssueRow, MovementRow } from './entry'
 import { effect, withoutCancelled } from './ledger'
+import { isLoan } from './loan'
 import { COUNT_LOSS_NOTE, isImported } from './stagnant'
+import { isSupplierReturn } from './supplierReturn'
 import { MOVEMENT_TYPES, type Item } from './types'
 
 export type Clue =
@@ -15,8 +17,10 @@ export type Clue =
   | { readonly kind: 'swap'; readonly itemCode: string }
   /** The count before or after found the same number over: one of the two counted wrong. */
   | { readonly kind: 'found'; readonly day: string; readonly countId: string }
-  /** Issues dated before the count and written after it, enough to cover the shortage. */
+  /** Pieces that went out before the count and were written after it, enough to cover the shortage. */
   | { readonly kind: 'late'; readonly qty: number }
+  /** Receipts the count had on its book, cancelled after it: enough pieces that may never have come. */
+  | { readonly kind: 'receipt'; readonly qty: number }
   /** The reason written in the count is a wrong or a missing record. */
   | { readonly kind: 'said'; readonly reason: string }
   | { readonly kind: 'damaged' }
@@ -60,8 +64,12 @@ export interface Shortage {
   readonly clues: readonly Clue[]
 }
 
-/** `recording` and `damaged`: every shortage has an answer. `partly`: some do. */
-export type Verdict = 'recording' | 'damaged' | 'partly' | 'unexplained'
+/**
+ * `recording`: every shortage has a sign of a wrong record or count. `damaged`: each was written as
+ * damage. `explained`: each has an answer, but not one kind, or only another item over by as many,
+ * which can be chance. `partly`: some have one.
+ */
+export type Verdict = 'recording' | 'damaged' | 'explained' | 'partly' | 'unexplained'
 
 export interface RepeatedShortage {
   readonly item: Item
@@ -99,6 +107,10 @@ interface Seen {
   readonly reason: string | null
   /** The movements its book balance was made of. */
   readonly known: ReadonlySet<string>
+  /** False when `known` is only what the clock says. */
+  readonly sure: boolean
+  /** It did not know what a count before it had written off: its book here has that taken off. */
+  readonly blind: boolean
   /** The movements that settled it. */
   readonly settled: ReadonlySet<string>
 }
@@ -121,11 +133,55 @@ function groupBy<T>(all: readonly T[], keyOf: (one: T) => string): Map<string, T
   return out
 }
 
-/** The movements a counted line knew: by the mark it keeps of them, else by the clock. */
-function knownTo(line: CountedLine, byTime: readonly MovementRow[]): ReadonlySet<string> {
-  const first = byTime.slice(0, line.bookMoves)
-  const exact = first.length === line.bookMoves && bookMark(first).bookSum === line.bookSum
-  return ids(exact ? first : byTime.filter((m) => toMillis(m.postedAt) <= line.countedAtMs))
+/** How far around the count, and how many at once, movements that came out of order are looked for. */
+const OUT_OF_ORDER_WINDOW = 12
+const OUT_OF_ORDER_MOST = 3
+
+/** Every choice of `size` of `moves`, with the sum of their marks. */
+function choices(
+  moves: readonly MovementRow[],
+  size: number,
+): { readonly picked: readonly MovementRow[]; readonly sum: number }[] {
+  if (size === 0) return [{ picked: [], sum: 0 }]
+  return moves.flatMap((m, i) =>
+    choices(moves.slice(i + 1), size - 1).map((c) => ({
+      picked: [m, ...c.picked],
+      sum: (c.sum + bookMark([m]).bookSum) >>> 0,
+    })),
+  )
+}
+
+/**
+ * The movements a counted line knew, by the mark it keeps of them. They are usually the first ones
+ * posted. A device that counted offline knew its own documents, which reached the server later, and
+ * not those of the others, so a few around the count are swapped until the mark fits. When none
+ * fit, the clock says, and that is not sure.
+ */
+function knownTo(
+  line: CountedLine,
+  byTime: readonly MovementRow[],
+): { readonly known: ReadonlySet<string>; readonly sure: boolean } {
+  const n = line.bookMoves
+  const first = byTime.slice(0, n)
+  if (first.length === n) {
+    const missing = (line.bookSum - bookMark(first).bookSum) >>> 0
+    if (missing === 0) return { known: ids(first), sure: true }
+    const early = first.slice(-OUT_OF_ORDER_WINDOW)
+    const late = byTime.slice(n, n + OUT_OF_ORDER_WINDOW)
+    for (let size = 1; size <= OUT_OF_ORDER_MOST; size++) {
+      const added = new Map(choices(late, size).map((c) => [c.sum, c.picked]))
+      for (const out of choices(early, size)) {
+        const into = added.get((missing + out.sum) >>> 0)
+        if (!into) continue
+        const known = first.filter((m) => !out.picked.includes(m))
+        return { known: ids([...known, ...into]), sure: true }
+      }
+    }
+  }
+  return {
+    known: ids(byTime.filter((m) => toMillis(m.postedAt) <= line.countedAtMs)),
+    sure: false,
+  }
 }
 
 /** The counts of the old workbook: all that is left of them is what they wrote off, by day. */
@@ -150,37 +206,48 @@ function workbookCounts(own: readonly MovementRow[]): Seen[] {
       priceMinor: losses[0]!.priceMinor,
       reason: null,
       known: ids(known),
+      sure: true,
+      blind: false,
       settled,
     }
   })
 }
 
 /**
- * Every count that had the item, oldest first. A count that did not know what the one before it
- * had already written off (both posted offline) saw the same shortage, not another.
+ * Every count that had the item, oldest first. A count that did not know what one before it had
+ * written off (both posted offline) is held against the book after it: the same shortage seen twice
+ * is one.
  */
 function countsOf(
   own: readonly MovementRow[],
   lines: readonly { readonly count: CountRow; readonly line: CountedLine }[],
 ): Seen[] {
   const byTime = [...own].sort((a, b) => toMillis(a.postedAt) - toMillis(b.postedAt))
-  const seen = lines.map(({ count, line }): Seen => ({
-    count,
-    day: cairoToday(new Date(line.countedAtMs)),
-    atMs: line.countedAtMs,
-    book: line.bookQty,
-    counted: line.countedQty,
-    priceMinor: line.priceMinor,
-    reason: line.reason,
-    known: knownTo(line, byTime),
-    settled: new Set(variance(line) === 0 ? [] : [`${count.id}-${line.itemCode}`]),
-  }))
+  const effects = new Map(own.map((m) => [m.id, effect(m)]))
+  const seen = lines.map(({ count, line }): Seen => {
+    const counted = cairoToday(new Date(line.countedAtMs))
+    return {
+      count,
+      // A device whose clock runs ahead must not date it after its own document.
+      day: counted > count.businessDate ? count.businessDate : counted,
+      atMs: line.countedAtMs,
+      book: line.bookQty,
+      counted: line.countedQty,
+      priceMinor: line.priceMinor,
+      reason: line.reason,
+      ...knownTo(line, byTime),
+      blind: false,
+      settled: new Set(variance(line) === 0 ? [] : [`${count.id}-${line.itemCode}`]),
+    }
+  })
   return [...workbookCounts(own), ...seen]
     .sort((a, b) => a.day.localeCompare(b.day) || a.atMs - b.atMs)
-    .reduce<Seen[]>((kept, s) => {
-      const before = kept.at(-1)
-      const blind = before !== undefined && [...before.settled].some((id) => !s.known.has(id))
-      return blind ? kept : [...kept, s]
+    .reduce<Seen[]>((before, s) => {
+      const unknown = before.flatMap((b) => [...b.settled]).filter((id) => !s.known.has(id))
+      // One that matched may have had the correction put in its book before it was posted.
+      if (unknown.length === 0 || diffOf(s) === 0) return [...before, s]
+      const book = unknown.reduce((n, id) => n + (effects.get(id) ?? 0), s.book)
+      return [...before, { ...s, book, known: new Set([...s.known, ...unknown]), blind: true }]
     }, [])
 }
 
@@ -228,22 +295,43 @@ function betweenOf(
   }
 }
 
-/** Pieces of issues dated between the two counts that this one did not know of, less what came back. */
-function lateIssues(now: Seen, before: Seen | undefined, own: readonly MovementRow[]): number {
-  const standing = withoutCancelled(own)
-  const late = standing.filter(
-    (m) =>
-      m.type === MOVEMENT_TYPES.ISSUE &&
-      m.source.kind !== 'import' &&
-      !now.known.has(m.id) &&
-      m.businessDate < now.day &&
-      (before === undefined || m.businessDate >= before.day),
+/** What takes pieces off the shelf: an issue, a loan, a return to a company. */
+const goesOut = (m: MovementRow): boolean =>
+  effect(m) < 0 && (m.type === MOVEMENT_TYPES.ISSUE || isLoan(m) || isSupplierReturn(m))
+
+const total = (moves: readonly MovementRow[]): number => moves.reduce((n, m) => n + effect(m), 0)
+
+/** What the count had on its book and was cancelled after it. */
+function undoneAfter(now: Seen, own: readonly MovementRow[]): MovementRow[] {
+  const undone = new Set(own.flatMap((m) => (now.known.has(m.id) ? [] : (m.reverses ?? []))))
+  return own.filter((m) => now.known.has(m.id) && undone.has(m.id))
+}
+
+/**
+ * Pieces that went out between the two counts and that this one did not know of, less what was back
+ * by then. The corrected copy of a document it did know adds only what the first one lacked.
+ */
+function lateOut(now: Seen, before: Seen | undefined, own: readonly MovementRow[]): number {
+  const unknown = withoutCancelled(own).filter(
+    (m) => !now.known.has(m.id) && m.source.kind !== 'import' && m.businessDate < now.day,
+  )
+  const late = unknown.filter(
+    (m) => goesOut(m) && (before === undefined || m.businessDate >= before.day),
   )
   const from = new Set(late.flatMap((m) => m.source.id ?? []))
-  const back = standing.filter(
-    (m) => m.type === MOVEMENT_TYPES.RETURN && from.has(m.source.id ?? ''),
+  const back = unknown.filter((m) => effect(m) > 0 && from.has(m.source.id ?? ''))
+  return total(undoneAfter(now, own).filter(goesOut)) - total([...late, ...back])
+}
+
+/** Pieces of receipts since the count before that were cancelled after this one, less their copies. */
+function neverCame(now: Seen, before: Seen | undefined, own: readonly MovementRow[]): number {
+  const isReceipt = (m: MovementRow): boolean =>
+    m.type === MOVEMENT_TYPES.ADD && m.source.kind === 'receipt'
+  const copies = withoutCancelled(own).filter(
+    (m) => isReceipt(m) && !now.known.has(m.id) && m.businessDate <= now.day,
   )
-  return [...late, ...back].reduce((n, m) => n - effect(m), 0)
+  const undone = undoneAfter(now, own).filter((m) => isReceipt(m) && !before?.known.has(m.id))
+  return total(undone) - total(copies)
 }
 
 /**
@@ -285,8 +373,9 @@ function foundAgain(seen: readonly Seen[]): Map<Seen, Seen> {
 function verdictOf(shortages: readonly Shortage[], explained: number): Verdict {
   if (explained === 0) return 'unexplained'
   if (explained < shortages.length) return 'partly'
-  const allDamaged = shortages.every((s) => s.clues.every((c) => c.kind === 'damaged'))
-  return allDamaged ? 'damaged' : 'recording'
+  const all = (fits: (clue: Clue) => boolean): boolean => shortages.every((s) => s.clues.some(fits))
+  if (all((c) => c.kind === 'damaged')) return 'damaged'
+  return all((c) => c.kind !== 'damaged' && c.kind !== 'swap') ? 'recording' : 'explained'
 }
 
 /** The items short in two counts or more since `from`: most often first, then most money. */
@@ -312,16 +401,21 @@ export function repeatedShortages(input: RepeatedInput): RepeatedShortage[] {
       const found = foundAgain(all)
 
       const cluesOf = (s: Seen, before: Seen | undefined): Clue[] => {
+        const reason = s.reason?.trim() ?? ''
+        // Somebody looked at the pieces: nothing in the journal says it better.
+        if (reason === DAMAGED) return [{ kind: 'damaged' }]
         const clues: Clue[] = []
-        const swap = s.count && swaps.get(s.count.id)?.get(item.code)
+        const swap = s.count && !s.blind && swaps.get(s.count.id)?.get(item.code)
         if (swap) clues.push({ kind: 'swap', itemCode: swap })
         const other = found.get(s)
         if (other?.count) clues.push({ kind: 'found', day: other.day, countId: other.count.id })
-        const late = s.count ? lateIssues(s, before, own) : 0
+        // What came after the count can be told only when it is sure what it knew.
+        const after = s.count !== null && s.sure
+        const late = after ? lateOut(s, before, own) : 0
         if (late >= -diffOf(s)) clues.push({ kind: 'late', qty: late })
-        const reason = s.reason?.trim() ?? ''
+        const receipt = after ? neverCame(s, before, own) : 0
+        if (receipt >= -diffOf(s)) clues.push({ kind: 'receipt', qty: receipt })
         if (WRONG_RECORD.includes(reason)) clues.push({ kind: 'said', reason })
-        if (reason === DAMAGED) clues.push({ kind: 'damaged' })
         return clues
       }
 

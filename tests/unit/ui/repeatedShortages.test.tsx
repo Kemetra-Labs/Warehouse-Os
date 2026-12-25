@@ -49,7 +49,7 @@ describe('the repeated shortages report', () => {
       '5',
       '9',
       '5.00',
-      'مالوش تفسير في الدفتر',
+      'ما لقيناش تفسير في الدفتر',
     ])
     const link = host.querySelector('li a')
     expect(link?.textContent).toContain('طلع ناقص في 2 من 2')
@@ -84,7 +84,7 @@ describe('the repeated shortages report', () => {
       '16',
       '2',
       'فرق جرد',
-      'مفيش تفسير في الدفتر',
+      'ما لقيناش تفسير في الدفتر',
     ])
     const issues = host.querySelector('[data-testid="issues"] tbody tr:last-child')
     expect(issues?.textContent).toContain('أحمد')

@@ -48,6 +48,23 @@ describe('which items are listed', () => {
     expect(store.report()).toEqual([])
   })
 
+  it('does so with a count between them, and counts only what went missing since', () => {
+    const store = new CountJournal().receive('01-10', 20)
+    const blind = store.copy()
+    const both = store.count('c1', '03-01', { A: 17 }).count('c2', '03-02', { A: 17 })
+    const same = both.copy().count('c3', '03-03', { A: 17 }, noon('03-03', 2), blind)
+    expect(same.report()).toEqual([])
+    const less = both.copy().count('c3', '03-03', { A: 15 }, noon('03-03', 2), blind)
+    expect(less.report()[0]).toMatchObject({ counts: 3, pieces: 5 })
+    expect(less.report()[0]?.shortages[1]).toMatchObject({ book: 17, counted: 15, short: 2 })
+  })
+
+  it('never dates a count after its document, whatever the clock of the device said', () => {
+    const store = twice()
+    store.entries.at(-1)!.count!.lines[0]!.countedAtMs += 400 * 86_400_000
+    expect(store.report()[0]?.shortages[1]?.day).toBe('2026-06-01')
+  })
+
   it('puts the item short most often on top, then the dearest', () => {
     const store = new CountJournal()
       .receive('01-01', 20)
@@ -113,12 +130,29 @@ describe('what happened between two counts', () => {
     })
   })
 
-  it('goes by the clock when the count cannot tell which movements it knew', () => {
-    const store = twice()
-    const c2 = store.entries.at(-1)!
-    c2.count!.lines[0]!.bookSum = 1
-    store.issue('07-01', 1, 'i2')
-    expect(store.report()[0]?.shortages[1]?.between).toMatchObject({ issued: 4, received: 10 })
+  it('knows what an offline device knew, though the server had it later than others', () => {
+    // The phone holds an issue and counts, offline. The laptop posts another one before it syncs.
+    const store = new CountJournal().receive('01-10', 20).count('c1', '03-01', { A: 18 })
+    const phone = store.copy().issue('05-10', 4, 'i1')
+    const x = phone.entries.at(-1)!
+    const synced = { ...x, postedAt: { toMillis: () => noon('05-13') } }
+    store.issue('05-11', 1, 'y')
+    store.entries.push(synced as typeof x)
+    store.count('c2', '05-12', { A: 11 }, noon('05-13', 1), phone)
+    expect(store.report()[0]?.shortages[1]).toMatchObject({
+      book: 14,
+      clues: [],
+      between: { issued: 4, other: 0, issues: [{ batchId: 'i1' }] },
+    })
+  })
+
+  it('goes by the clock when the count cannot tell, and then calls no issue late', () => {
+    const store = twice().issue('05-20', 2, 'late', noon('06-03'))
+    store.entries.find((e) => e.id === 'c2')!.count!.lines[0]!.bookSum = 1
+    expect(store.report()[0]?.shortages[1]).toMatchObject({
+      between: { issued: 4, received: 10 },
+      clues: [],
+    })
   })
 })
 
@@ -174,10 +208,70 @@ describe('what can explain a shortage', () => {
     // Too few to cover it, dated on the day itself, or all of it back again: no answer.
     expect(cluesOf(twice().issue('05-20', 1, 'late', noon('06-03')))).toEqual([])
     expect(cluesOf(twice().issue('06-01', 2, 'late', noon('06-03')))).toEqual([])
-    const back = twice()
-      .issue('05-20', 2, 'late', noon('06-03'))
-      .post('06-04', [{ type: 'مرتجع', qty: 2, source: { kind: 'issue', id: 'late' } }])
+    const late = () => twice().issue('05-20', 2, 'late', noon('06-03'))
+    const returned = (day: string) =>
+      late().post(
+        day,
+        [{ type: 'مرتجع', qty: 2, source: { kind: 'issue', id: 'late' } }],
+        noon('06-04'),
+      )
+    const back = returned('05-25')
     expect(cluesOf(back)).toEqual([])
+    // Back only after the count: the pieces were not on the shelf when it was counted.
+    expect(cluesOf(returned('06-04'))).toEqual([{ kind: 'late', qty: 2 }])
+    // Dated before the count before: that one had already settled it.
+    const older = twice().issue('02-20', 2, 'late', noon('06-03'))
+    expect(cluesOf(older)).toEqual([])
+  })
+
+  it('does not take the corrected copy of an issue the count knew for a late one', () => {
+    const store = twice()
+    const i1 = store.data().movements.find((m) => m.source.id === 'i1')!
+    store
+      .post('06-03', [{ type: 'تسوية', qty: 4, reverses: i1.id }])
+      .issue('04-01', 4, 'copy', noon('06-03', 1))
+    expect(cluesOf(store)).toEqual([])
+  })
+
+  it('takes a loan or a return to a company written late like an issue', () => {
+    for (const id of ['ln-1', 'sr-1']) {
+      const store = twice().post(
+        '05-20',
+        [{ type: 'تسوية', qty: -2, source: { kind: 'manual', id } }],
+        noon('06-03'),
+      )
+      expect(cluesOf(store)).toEqual([{ kind: 'late', qty: 2 }])
+    }
+  })
+
+  it('takes a receipt cancelled after the count as pieces that never came, unless corrected', () => {
+    const cancelled = () => {
+      const store = twice()
+      const r = store.data().movements.find((m) => m.source.id === 'r-05-01')!
+      return store.post('06-03', [{ type: 'تسوية', qty: -10, reverses: r.id }])
+    }
+    expect(cluesOf(cancelled())).toEqual([{ kind: 'receipt', qty: 10 }])
+    const corrected = cancelled().post(
+      '05-01',
+      [{ qty: 10, source: { kind: 'receipt', id: 'copy' } }],
+      noon('06-03', 1),
+    )
+    expect(cluesOf(corrected)).toEqual([])
+  })
+
+  it('lets written damage stand over a coincidence, and calls a swap alone only possible', () => {
+    const base = () => new CountJournal().receive('01-10', 20).receive('01-11', 20, 'B')
+    const damaged = base()
+      .count('c1', '03-01', { A: [19, 'تالف'], B: 21 })
+      .count('c2', '06-01', { A: [18, 'تالف'], B: 21 })
+    expect(damaged.report()[0]).toMatchObject({
+      verdict: 'damaged',
+      shortages: [{ clues: [{ kind: 'damaged' }] }, { clues: [{ kind: 'damaged' }] }],
+    })
+    const swapped = base()
+      .count('c1', '03-01', { A: 19, B: 21 })
+      .count('c2', '06-01', { A: 18, B: 22 })
+    expect(swapped.report()[0]?.verdict).toBe('explained')
   })
 
   it('takes the reason written in the count, and tells damage from a wrong record', () => {
@@ -192,7 +286,7 @@ describe('what can explain a shortage', () => {
       { kind: 'said', reason: 'اتصرف من غير تسجيل' },
     ])
     expect(said('تالف', 'تالف').report()[0]?.verdict).toBe('damaged')
-    expect(said('تالف', 'غلط في تسجيل قديم').report()[0]?.verdict).toBe('recording')
+    expect(said('تالف', 'غلط في تسجيل قديم').report()[0]?.verdict).toBe('explained')
     expect(said('فرق جرد', 'مش عارف').report()[0]).toMatchObject({
       verdict: 'unexplained',
       shortages: [{ reason: 'فرق جرد' }, { reason: 'مش عارف' }],
