@@ -64,6 +64,10 @@
   font-size: var(--text-md);
 }
 
+.field input[aria-invalid='true'] {
+  border-color: var(--short);
+}
+
 .check {
   display: inline-flex;
   align-items: center;
@@ -519,6 +523,22 @@
     border-inline-start: 0;
   }
 
+  /* Sums of money do not fit side by side: one under the other. */
+  dl.budget {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  dl.budget > div,
+  dl.budget .wideTotal {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-3);
+    margin-block-start: 0;
+    padding-block: var(--space-1);
+    border-inline-start: 0;
+  }
+
   /* The list is one panel with hairlines, so more of it is in sight. */
   ul.cards {
     gap: 0;
@@ -637,7 +657,8 @@
   .totals,
   .explain,
   .notice,
-  .table .hint {
+  .table .hint,
+  .screenOnly {
     display: none;
   }
 
@@ -654,6 +675,11 @@
 
   .totals.keep .wideTotal {
     grid-column: auto;
+  }
+
+  .totals.budget {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    margin-block-end: 4mm;
   }
 
   .official {

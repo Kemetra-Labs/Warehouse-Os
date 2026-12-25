@@ -1,8 +1,9 @@
 import ExcelJS from 'exceljs'
 import { cairoToday } from '../domain/dates'
 import { formatDay } from '../domain/fieldInput'
-import { fromMinor } from '../domain/money'
+import { formatMoney, fromMinor } from '../domain/money'
 import type { OnTheWay } from '../domain/orders'
+import type { BudgetPlan, PlannedRow } from '../domain/budget'
 import { moved, type MonthlyReport, type MonthlyRow, type ReorderRow } from '../domain/reports'
 import type { Item } from '../domain/types'
 import { workbookBytes, type XlsxFile } from './bytes'
@@ -145,9 +146,14 @@ export interface ReorderPrintInput {
   readonly rows: readonly ReorderRow[]
   /** Ordered and not here yet: why an item out of stock may be missing from the list. */
   readonly coming: readonly ComingRow[]
-  /** How long the quantities last, in words. */
+  /** How long the quantities last, in words; empty when a budget cut them. */
   readonly cover: string
+  /** The budget the rows were picked by. Left out of a file that can go to a company. */
+  readonly plan?: BudgetPlan
 }
+
+const SUGGESTED = 'الكمية المقترحة'
+const VALUE = 'القيمة'
 
 const REORDER: readonly Column<ReorderRow>[] = [
   { header: 'م', width: 5, value: (_r, i) => i + 1 },
@@ -160,9 +166,9 @@ const REORDER: readonly Column<ReorderRow>[] = [
   { header: 'حد الطلب', width: 8, value: (r) => r.reorder },
   { header: 'المطلوب في الشهر', width: 10, value: (r) => r.monthly, format: '0.0' },
   { header: 'في الطريق', width: 8, value: (r) => r.onTheWay },
-  { header: 'الكمية المقترحة', width: 10, value: (r) => r.suggested },
+  { header: SUGGESTED, width: 10, value: (r) => r.suggested },
   { header: 'السعر', width: 11, value: (r) => fromMinor(r.item.priceMinor), format: MONEY_FORMAT },
-  { header: 'القيمة', width: 14, value: (r) => fromMinor(r.valueMinor), format: MONEY_FORMAT },
+  { header: VALUE, width: 14, value: (r) => fromMinor(r.valueMinor), format: MONEY_FORMAT },
 ]
 
 const COMING: readonly Column<ComingRow>[] = [
@@ -177,6 +183,44 @@ const COMING: readonly Column<ComingRow>[] = [
   { header: 'وصل', width: 10, value: (r) => r.arrived },
   { header: 'لسه جاي', width: 10, value: (r) => r.left },
 ]
+
+const NEEDED: Column<ReorderRow & { readonly needed?: number }> = {
+  header: 'المحتاج',
+  width: 9,
+  value: (r) => r.needed ?? r.suggested,
+}
+
+/** With a budget: what is needed, beside what the money buys of it. */
+const PLANNED: readonly Column<ReorderRow & { readonly needed?: number }>[] = REORDER.flatMap(
+  (c) => (c.header === SUGGESTED ? [NEEDED, { ...c, header: 'نشتري' }] : [c]),
+)
+
+const LEFT: readonly Column<PlannedRow>[] = [
+  ...REORDER.filter((c) => c.header !== SUGGESTED && c.header !== VALUE),
+  { header: 'المحتاج', width: 10, value: (r) => r.needed },
+  {
+    header: 'قيمته',
+    width: 14,
+    value: (r) => (r.item.priceMinor > 0 ? fromMinor(r.needed * r.item.priceMinor) : 'من غير سعر'),
+    format: MONEY_FORMAT,
+  },
+]
+
+function addLeftSheet(workbook: ExcelJS.Workbook, plan: BudgetPlan): void {
+  const sheet = newPrintSheet(
+    workbook,
+    'بره الميزانية',
+    LEFT.map((c) => c.width),
+  )
+  sheet.pageSetup.orientation = 'landscape'
+  addHeaderBlock(sheet, LEFT.length, 'أصناف محتاجينها والميزانية ما وصلتلهاش', false)
+  putSpan(sheet, INFO_ROW, 1, LEFT.length, `التاريخ: ${formatDay(cairoToday())}`)
+  addTableHeader(
+    sheet,
+    LEFT.map((c) => c.header),
+  )
+  addRows(sheet, LEFT, [...plan.left, ...plan.unpriced])
+}
 
 function addComingSheet(workbook: ExcelJS.Workbook, coming: readonly ComingRow[]): void {
   const sheet = newPrintSheet(
@@ -195,33 +239,47 @@ function addComingSheet(workbook: ExcelJS.Workbook, coming: readonly ComingRow[]
 }
 
 /** كشف الطلبات, on A4 landscape, and what is on the way on a sheet of its own. */
-export function buildReorderPrint({ rows, coming, cover }: ReorderPrintInput): ExcelJS.Workbook {
+export function buildReorderPrint(input: ReorderPrintInput): ExcelJS.Workbook {
+  const { rows, coming, cover, plan } = input
+  const columns = plan ? PLANNED : REORDER
   const workbook = new ExcelJS.Workbook()
   const sheet = newPrintSheet(
     workbook,
     'كشف الطلبات',
-    REORDER.map((c) => c.width),
+    columns.map((c) => c.width),
   )
   sheet.pageSetup.orientation = 'landscape'
-  addHeaderBlock(sheet, REORDER.length, 'كشف الأصناف المطلوبة', false)
-  putSpan(sheet, INFO_ROW, 1, 6, `الكمية تكفي: ${cover}`, { bold: true })
-  putSpan(sheet, INFO_ROW, 7, REORDER.length, `التاريخ: ${formatDay(cairoToday())}`)
+  addHeaderBlock(sheet, columns.length, 'كشف الأصناف المطلوبة', false)
+  putSpan(
+    sheet,
+    INFO_ROW,
+    1,
+    6,
+    plan
+      ? `المحتاج محسوب على: ${cover} · الميزانية: ${formatMoney(plan.budgetMinor)} ج`
+      : cover === ''
+        ? ''
+        : `الكمية تكفي: ${cover}`,
+    { bold: true },
+  )
+  putSpan(sheet, INFO_ROW, 7, columns.length, `التاريخ: ${formatDay(cairoToday())}`)
   addTableHeader(
     sheet,
-    REORDER.map((c) => c.header),
+    columns.map((c) => c.header),
   )
-  const end = addRows(sheet, REORDER, rows)
+  const end = addRows(sheet, columns, rows)
   const value = rows.reduce((n, r) => n + r.valueMinor, 0)
   addTotalRow(
     sheet,
     end,
-    REORDER.length,
+    columns.length,
     new Map([
-      [11, { value: rows.reduce((n, r) => n + r.suggested, 0) }],
-      [13, { value: fromMinor(value), format: MONEY_FORMAT }],
+      [columns.length - 2, { value: rows.reduce((n, r) => n + r.suggested, 0) }],
+      [columns.length, { value: fromMinor(value), format: MONEY_FORMAT }],
     ]),
   )
-  addSignatureBlocks(sheet, end + 2, REORDER.length, ['أمين المخزن', 'المراجع'])
+  addSignatureBlocks(sheet, end + 2, columns.length, ['أمين المخزن', 'المراجع'])
+  if (plan && plan.left.length + plan.unpriced.length > 0) addLeftSheet(workbook, plan)
   if (coming.length > 0) addComingSheet(workbook, coming)
   return workbook
 }
