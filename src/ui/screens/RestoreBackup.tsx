@@ -67,6 +67,7 @@ export function RestoreBackup({ makeStore = createRestoreStore }: RestoreBackupP
         pastOrders: read.pastOrders,
         kits: read.kits,
         settlements: read.settlements,
+        parityWeeks: read.parityWeeks,
         settings: read.settings,
         ctx: { uid },
       })
@@ -92,6 +93,7 @@ export function RestoreBackup({ makeStore = createRestoreStore }: RestoreBackupP
         pastOrders: read.pastOrders,
         kits: read.kits,
         settlements: read.settlements,
+        parityWeeks: read.parityWeeks,
         settings: read.settings,
         ctx: { uid },
         onProgress: (p) => setStage({ kind: 'writing', done: p.doneOps, total: p.totalOps }),
@@ -195,6 +197,9 @@ export function RestoreBackup({ makeStore = createRestoreStore }: RestoreBackupP
           {stage.summary.kitsToWrite > 0 ? ` و${stage.summary.kitsToWrite} طقم` : ''}
           {stage.summary.settlementsToWrite > 0
             ? ` و${stage.summary.settlementsToWrite} تسوية ناقص`
+            : ''}
+          {stage.summary.parityWeeksToWrite > 0
+            ? ` و${stage.summary.parityWeeksToWrite} مقارنة بالإكسيل`
             : ''}
           .
         </p>
