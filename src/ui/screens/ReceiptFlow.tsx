@@ -14,6 +14,7 @@ import { cairoToday } from '../../domain/dates'
 import type { ReceiptDraft } from '../../domain/receipt'
 import { isBlankDraft, splitOpenLine, withFittingReasons } from '../../domain/receiptEdit'
 import { recentNames } from '../../domain/recentNames'
+import { SignedPapers } from '../components/SignedPapers'
 import { downloadReceiptPrint } from './exportActions'
 import { Receive } from './Receive'
 import { ReceiptReview, type SealInfo } from './ReceiptReview'
@@ -178,6 +179,15 @@ function ReceiptEditor({ id, initial, sealed, isNew, onNew }: EditorProps) {
         onCancel={cancel}
         onPrint={print}
         paper={posted ? <ReceiptPaper receipt={posted} items={items} /> : null}
+        signed={
+          posted ? (
+            <SignedPapers
+              docId={id}
+              name={`إذن استلام ${posted.deliveryNo.trim()}`}
+              cancelled={posted.status === 'cancelled'}
+            />
+          ) : null
+        }
         onFinish={() => void navigate('/')}
         onCorrect={posted?.status === 'cancelled' ? correct : undefined}
         onExit={leave}

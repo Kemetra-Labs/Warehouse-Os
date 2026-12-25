@@ -118,6 +118,8 @@ export interface LoanPermit {
 
 export interface Payback extends LoanPermit {
   readonly id: string
+  /** When it was posted, in ms; the largest number until the server stamps it. */
+  readonly postedMs: number
 }
 
 export interface Owed {
@@ -223,6 +225,7 @@ export function loans(movements: readonly MovementRow[]): Loan[] {
       const paybacks = [...groups]
         .map(([key, lines]): Payback => ({
           id: key.slice(`${id}-B-`.length),
+          postedMs: postedMs(lines),
           ...permitOf(lines, reversal),
         }))
         .sort(byNumber)

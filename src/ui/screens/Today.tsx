@@ -4,12 +4,15 @@ import { useOnline } from '../../app/useOnline'
 import { useData } from '../../data/DataProvider'
 import { useOrders } from '../../data/OrdersProvider'
 import { useSettlements } from '../../data/SettlementsProvider'
+import { useSignedPages } from '../../data/SignedPagesProvider'
+import { useVouchers } from '../../data/useVouchers'
 import { useLedger } from '../../data/useLedger'
 import { countOf, daysAgo } from '../../domain/arabicCount'
 import { formatExpiry } from '../../domain/fieldInput'
 import { loans, openLoans } from '../../domain/loan'
 import { followShortages } from '../../domain/missing'
 import { daysBetween, lateOrders, onTheWay } from '../../domain/orders'
+import { toSignedPaper } from '../../domain/signedPapers'
 import { EXPIRY_SOON_DAYS, expiryAlerts } from '../../domain/reports'
 import { NO_SUPPLIER } from '../../domain/supplierStatement'
 import { Bdi } from '../components/Bdi'
@@ -46,6 +49,7 @@ function useWaiting(): { readonly groups: readonly Group[]; readonly unknown: re
   const { rows } = useLedger()
   const { orders, ...ordersState } = useOrders()
   const { settlements, ...settlementsState } = useSettlements()
+  const { unsigned, known: signedKnown } = useVouchers()
   const today = useCairoToday()
 
   const expiring = useMemo(
@@ -145,12 +149,24 @@ function useWaiting(): { readonly groups: readonly Group[]; readonly unknown: re
       })),
       all: { to: '/loans', label: 'افتح السلف' },
     },
+    {
+      label: 'أذون من غير ورقة موقّعة',
+      hint: oldest(unsigned[0]?.businessDate),
+      rows: unsigned.map((v) => ({
+        key: v.docId,
+        to: toSignedPaper(v),
+        title: v.title,
+        detail: `${v.party} · ${age(v.businessDate)}`,
+      })),
+      all: { to: '/signed', label: 'امسح الورق بالكاميرا' },
+    },
   ]
   return {
     groups: groups.filter((g) => g.rows.length > 0),
     unknown: [
       ...(ordersKnown ? [] : ['الطلبات اللي في الطريق']),
       ...(missingKnown ? [] : ['اللي اتقفل من الناقص']),
+      ...(signedKnown ? [] : ['الورق الموقّع']),
     ],
   }
 }
@@ -190,13 +206,16 @@ function Fold({ group }: { readonly group: Group }) {
 
 /**
  * المطلوب منك النهارده: what waits on the storekeeper outside the balances. Batches near their date,
- * orders that are late, pieces a company still owes and loans still open. Each kind is a row that
+ * orders that are late, pieces a company still owes, loans still open and permits whose signed paper was
+ * not photographed. Each kind is a row that
  * unfolds, and each thing in it opens where it is dealt with.
  */
 export function Today() {
   const { items } = useData()
   const { groups, unknown } = useWaiting()
   const online = useOnline()
+  // Under rules older than signed papers, nothing can be said of them.
+  const { denied: noSigned } = useSignedPages()
   if (items.length === 0) return null
   return (
     <section className={styles.panel} aria-labelledby="today">
@@ -212,7 +231,7 @@ export function Today() {
       ) : unknown.length === 0 ? (
         <p className={styles.note}>
           مفيش صلاحيات هتنتهي خلال {EXPIRY_SOON_DAYS} يوم، ولا طلبات اتأخرت، ولا ناقص من الشركات،
-          ولا سلف مفتوحة.
+          ولا سلف مفتوحة{noSigned ? '' : '، ولا أذون من غير ورقة موقّعة'}.
         </p>
       ) : null}
       {unknown.length > 0 ? (

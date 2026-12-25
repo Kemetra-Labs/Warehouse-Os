@@ -29,6 +29,7 @@ import { ItemName } from '../components/ItemName'
 import { ItemPickerSheet } from '../components/ItemPickerSheet'
 import { replaceOnType } from '../components/replaceOnType'
 import styles from './SupplierReturn.module.css'
+import { SignedPapers } from '../components/SignedPapers'
 import { PaperButton, ReturnPaper } from './PermitPaper'
 
 const HOME = '/company-return'
@@ -428,6 +429,11 @@ export function ReturnDetail({
         </p>
       )}
       <PaperButton ready variant="primary" size="main" />
+      <SignedPapers
+        docId={permit.id}
+        name={`إذن مرتجع رقم ${permit.number}`}
+        cancelled={permit.cancelled}
+      />
       {permit.cancelled ? null : (
         <CancelAction
           noun={CANCEL_NOUN}

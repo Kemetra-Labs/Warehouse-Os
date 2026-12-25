@@ -65,7 +65,7 @@ describe('createCameraSource.start', () => {
     const onCode = vi.fn()
     const session = await createCameraSource(d).start(video as unknown as HTMLVideoElement, onCode)
     expect(d.mediaDevices?.getUserMedia).toHaveBeenCalledWith({
-      video: { facingMode: 'environment' },
+      video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } },
       audio: false,
     })
     expect(video.srcObject).not.toBeNull()

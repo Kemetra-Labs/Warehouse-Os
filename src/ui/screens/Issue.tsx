@@ -71,6 +71,8 @@ export interface IssueProps {
   readonly paper?: ReactNode
   /** What came back of the posted batch, and the way to record more. */
   readonly returns?: ReactNode
+  /** The photos of its signed paper. */
+  readonly signed?: ReactNode
   /** The ✕ of the task bar: leave the batch (a draft stays saved). */
   readonly onExit?: () => void
   /** Deletes the draft for good and leaves. Without it: no such button. */
@@ -196,6 +198,7 @@ function SealedView({ props, seal, totals, justPosted, onCancelled }: SealedView
       <IssueRecord draft={draft} items={items} totals={totals} overdrawn={NO_OVERDRAW} />
       {printing && !next ? <PaperButton ready={props.paper !== null} /> : null}
       {props.onPrint ? <PrintButton run={props.onPrint} label="نزّل ملف إكسيل" /> : null}
+      {props.signed}
       {props.returns}
       {canCancel && props.onCancel ? (
         <CancelAction

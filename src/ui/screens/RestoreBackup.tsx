@@ -9,17 +9,21 @@ import {
   type RestoreSummary,
 } from '../../data/restoreWriter'
 import {
+  INVOICE_PAGES,
   pagesHere,
   pictureFiles,
   planPictures,
   restorePictures,
+  SIGNED_PAGES,
+  type PagesKind,
   type PicturesPlan,
   type PicturesRestored,
 } from '../../data/restorePictures'
 import type { InvoicePage } from '../../domain/invoicePages'
+import type { SignedPage } from '../../domain/signedPapers'
 import { readBackup, type BackupRead } from '../../excel/readBackup'
 import { Button } from '../components/Button'
-import { RestorePictures } from './RestorePictures'
+import { RestorePictures, type PicturesKind } from './RestorePictures'
 import { RestorePreview } from './RestorePreview'
 import { STALLED, useStalled } from '../useStalled'
 import shared from './ImportParity.module.css'
@@ -28,6 +32,12 @@ import styles from './Exports.module.css'
 const GENERIC_ERROR = 'حصلت مشكلة غير متوقعة. جرّب تاني.'
 const SHOWN_ERRORS = 8
 
+/** The pages the database holds already. Null for a kind that its rules do not take. */
+interface PagesHere {
+  readonly invoices: readonly InvoicePage[] | null
+  readonly signed: readonly SignedPage[] | null
+}
+
 type Stage =
   | { readonly kind: 'idle' }
   | { readonly kind: 'checking' }
@@ -35,19 +45,55 @@ type Stage =
       readonly kind: 'ready'
       readonly read: BackupRead
       readonly summary: RestoreSummary
-      readonly here: readonly InvoicePage[] | null
+      readonly here: PagesHere
     }
   | { readonly kind: 'writing'; readonly done: number; readonly total: number }
-  | { readonly kind: 'done'; readonly summary: RestoreSummary; readonly pictures: PicturesRestored }
+  | {
+      readonly kind: 'done'
+      readonly summary: RestoreSummary
+      readonly invoices: PicturesRestored
+      readonly signed: PicturesRestored
+    }
 
 const NO_FILES: ReadonlyMap<string, File> = new Map()
+const NO_PICTURES: PicturesRestored = { written: 0, skipped: 0 }
 
-/** What can be put back of the photos of invoices. Null when the rules do not take them. */
-const picturesOf = (
+/** What can be put back of one kind of photos. Null when the rules do not take them. */
+const planOf = <P extends { readonly id: string }>(
+  kind: PagesKind<P>,
+  pages: readonly P[],
+  files: ReadonlyMap<string, File>,
+  here: readonly P[] | null,
+): PicturesPlan<P> | null => (here === null ? null : planPictures(kind, pages, files, here))
+
+/** The server is asked only about a kind that the backup has. */
+const pagesOf = async (store: RestoreStore, read: BackupRead): Promise<PagesHere> => ({
+  invoices: read.invoicePages.length > 0 ? await pagesHere(() => store.invoicePages()) : [],
+  signed: read.signedPages.length > 0 ? await pagesHere(() => store.signedPages()) : [],
+})
+
+/** The photos that the backup knows of, and what can be put back of each kind. */
+function kindsOf(
   read: BackupRead,
   files: ReadonlyMap<string, File>,
-  here: readonly InvoicePage[] | null,
-): PicturesPlan | null => (here === null ? null : planPictures(read.invoicePages, files, here))
+  here: PagesHere,
+): PicturesKind[] {
+  const { invoicePages, signedPages } = read
+  return [
+    {
+      name: 'صور الفواتير',
+      one: 'صورة فاتورة',
+      count: invoicePages.length,
+      plan: planOf(INVOICE_PAGES, invoicePages, files, here.invoices),
+    },
+    {
+      name: 'صور الورق الموقّع',
+      one: 'صورة ورقة موقّعة',
+      count: signedPages.length,
+      plan: planOf(SIGNED_PAGES, signedPages, files, here.signed),
+    },
+  ].filter((kind) => kind.count > 0)
+}
 
 export interface RestoreBackupProps {
   /** The Firestore adapter; tests pass a fake. */
@@ -86,7 +132,7 @@ export function RestoreBackup({ makeStore = createRestoreStore }: RestoreBackupP
         return
       }
       const store = makeStore()
-      const here = read.invoicePages.length > 0 ? await pagesHere(store) : []
+      const here = await pagesOf(store, read)
       const summary = await previewRestore({
         store,
         items: read.items,
@@ -132,20 +178,25 @@ export function RestoreBackup({ makeStore = createRestoreStore }: RestoreBackupP
         ctx: { uid },
         onProgress,
       })
-      let pictures: PicturesRestored = { written: 0, skipped: 0 }
-      if (read.invoicePages.length > 0) {
-        // Asked again: a run that was cut off may have left some, and none is written twice.
-        const chosen = files ?? NO_FILES
-        const plan = picturesOf(read, chosen, await pagesHere(store))
-        if (plan) {
-          const { written, skipped } =
-            plan.pages.length > 0
-              ? await restorePictures({ plan, files: chosen, store, onProgress })
-              : pictures
-          pictures = { written, skipped: skipped + plan.missing }
-        }
+      // Asked again: a run that was cut off may have left some, and none is written twice.
+      const here = await pagesOf(store, read)
+      const chosen = files ?? NO_FILES
+      const putBack = async <P extends { readonly id: string }>(
+        kind: PagesKind<P>,
+        pages: readonly P[],
+        present: readonly P[] | null,
+      ): Promise<PicturesRestored> => {
+        const plan = planOf(kind, pages, chosen, present)
+        if (!plan) return NO_PICTURES
+        const { written, skipped } =
+          plan.pages.length > 0
+            ? await restorePictures({ kind, plan, files: chosen, store, onProgress })
+            : NO_PICTURES
+        return { written, skipped: skipped + plan.missing }
       }
-      setStage({ kind: 'done', summary: done, pictures })
+      const invoices = await putBack(INVOICE_PAGES, read.invoicePages, here.invoices)
+      const signed = await putBack(SIGNED_PAGES, read.signedPages, here.signed)
+      setStage({ kind: 'done', summary: done, invoices, signed })
     } catch (err) {
       setErrors([err instanceof Error && err.message !== '' ? err.message : GENERIC_ERROR])
       setStage(ready)
@@ -156,12 +207,13 @@ export function RestoreBackup({ makeStore = createRestoreStore }: RestoreBackupP
     stage.kind === 'writing' ? `${stage.done}` : stage.kind === 'checking' ? 'checking' : null,
   )
   const ready = stage.kind === 'ready' ? stage : null
-  const pictures = ready ? picturesOf(ready.read, files ?? NO_FILES, ready.here) : null
+  const pictures = ready ? kindsOf(ready.read, files ?? NO_FILES, ready.here) : []
+  const skipped = stage.kind === 'done' ? stage.invoices.skipped + stage.signed.skipped : 0
   const nothing =
     ready !== null &&
     ready.summary.batchCount === 0 &&
     ready.summary.settings === null &&
-    (pictures?.pages.length ?? 0) === 0
+    pictures.every(({ plan }) => plan === null || plan.pages.length === 0)
 
   return (
     <section className={styles.card} aria-labelledby="restore-title">
@@ -205,10 +257,9 @@ export function RestoreBackup({ makeStore = createRestoreStore }: RestoreBackupP
       {ready ? (
         <>
           <RestorePreview read={ready.read} summary={ready.summary} />
-          {ready.read.invoicePages.length > 0 ? (
+          {pictures.length > 0 ? (
             <RestorePictures
-              count={ready.read.invoicePages.length}
-              plan={pictures}
+              kinds={pictures}
               chosen={files !== null}
               onFiles={(list) => setFiles(pictureFiles(list))}
             />
@@ -260,13 +311,14 @@ export function RestoreBackup({ makeStore = createRestoreStore }: RestoreBackupP
           {stage.summary.parityWeeksToWrite > 0
             ? ` و${stage.summary.parityWeeksToWrite} مقارنة بالإكسيل`
             : ''}
-          {stage.pictures.written > 0 ? ` و${stage.pictures.written} صورة فاتورة` : ''}.
+          {stage.invoices.written > 0 ? ` و${stage.invoices.written} صورة فاتورة` : ''}
+          {stage.signed.written > 0 ? ` و${stage.signed.written} صورة ورقة موقّعة` : ''}.
         </p>
       ) : null}
-      {stage.kind === 'done' && stage.pictures.skipped > 0 ? (
+      {skipped > 0 ? (
         <p className={styles.warning} role="alert">
-          {stage.pictures.skipped} صورة فاتورة ما رجعتش: مش موجودة في الفولدر اللي اخترته أو مش
-          مقروءة. لو لقيتها، اختار ملف النسخة تاني ومعاه الفولدر، ومفيش حاجة هتتكرر.
+          {skipped} صورة ما رجعتش: مش موجودة في الفولدر اللي اخترته أو مش مقروءة. لو لقيتها، اختار
+          ملف النسخة تاني ومعاه الفولدر، ومفيش حاجة هتتكرر.
         </p>
       ) : null}
     </section>

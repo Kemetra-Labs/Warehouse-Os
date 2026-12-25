@@ -22,6 +22,7 @@ const mocks = vi.hoisted(() => ({
   photos: { photos: new Map(), confirmed: true, denied: false },
   orders: { orders: [], confirmed: true, denied: false },
   pages: { pages: [], confirmed: true, denied: false },
+  signed: { pages: [], confirmed: true, denied: false },
   downloadLedgerRows: vi.fn(),
   downloadBackup: vi.fn(),
   saveBackupTo: vi.fn(),
@@ -48,6 +49,9 @@ vi.mock('../../../src/data/KitsProvider', () => ({
 }))
 vi.mock('../../../src/data/InvoicePagesProvider', () => ({
   useInvoicePages: () => mocks.pages,
+}))
+vi.mock('../../../src/data/SignedPagesProvider', () => ({
+  useSignedPages: () => mocks.signed,
 }))
 vi.mock('../../../src/data/useOutboxEntries', () => ({
   useOutboxEntries: () => ({ entries: mocks.unsent, loaded: true }),

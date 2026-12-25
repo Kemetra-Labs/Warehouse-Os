@@ -8,6 +8,7 @@ import { OrdersProvider } from '../data/OrdersProvider'
 import { ParityWeeksProvider } from '../data/ParityWeeksProvider'
 import { PastOrdersProvider } from '../data/PastOrdersProvider'
 import { PhotosProvider } from '../data/PhotosProvider'
+import { SignedPagesProvider } from '../data/SignedPagesProvider'
 import { missingFirebaseConfig } from '../data/firebase'
 import { AccessDenied } from '../ui/screens/AccessDenied'
 import { ConfigError } from '../ui/screens/ConfigError'
@@ -43,11 +44,13 @@ function AuthGate() {
             <KitsProvider>
               <SettlementsProvider>
                 <InvoicePagesProvider>
-                  <ParityWeeksProvider>
-                    <BackupFolderProvider>
-                      <DataGate />
-                    </BackupFolderProvider>
-                  </ParityWeeksProvider>
+                  <SignedPagesProvider>
+                    <ParityWeeksProvider>
+                      <BackupFolderProvider>
+                        <DataGate />
+                      </BackupFolderProvider>
+                    </ParityWeeksProvider>
+                  </SignedPagesProvider>
                 </InvoicePagesProvider>
               </SettlementsProvider>
             </KitsProvider>

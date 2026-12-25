@@ -4,7 +4,7 @@ import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { BackupFolderProvider, useBackupFolder } from '../../../src/app/BackupFolderProvider'
 import type { FolderRecord, FolderRecords } from '../../../src/data/folderRecord'
-import { PICTURES_FOLDER } from '../../../src/data/saveToFolder'
+import { PICTURES_FOLDER, SIGNED_FOLDER } from '../../../src/data/saveToFolder'
 import { FolderBackupNotice } from '../../../src/ui/components/FolderBackupNotice'
 import { FolderBackup } from '../../../src/ui/screens/FolderBackup'
 import { buttonByText, click } from '../../helpers/dom'
@@ -20,6 +20,7 @@ const mocks = vi.hoisted(() => ({
 }))
 vi.mock('../../../src/ui/useBackupData', () => ({ useBackupData: () => mocks.backup }))
 vi.mock('../../../src/data/repos/invoicePages', () => ({ readInvoiceFile: mocks.read }))
+vi.mock('../../../src/data/repos/signedPages', () => ({ readSignedFile: mocks.read }))
 vi.mock('../../../src/data/repos/settings', () => ({ markBackupDone: mocks.markBackupDone }))
 vi.mock('../../../src/excel/backup', () => ({ backupFile: mocks.build }))
 
@@ -46,6 +47,7 @@ function setBackup(over: Record<string, unknown> = {}): void {
     data: {
       items: [{}],
       movements: [],
+      issueBatches: [],
       receipts: [{ id: 'r1', supplier: 'شركة', invoiceNo: '7' }],
       stored: { entries: [{}, {}], invoicePages: [PAGE] },
     },
@@ -129,6 +131,20 @@ describe('the backup in a folder', () => {
     expect(host.textContent).toContain('نسخ المخزن')
     expect(status()).toContain('اتحفظت')
     expect(home()).toBe('')
+  })
+
+  it('saves the photos of signed papers in a folder of their own', async () => {
+    const { data } = mocks.backup as { data: { stored: object } }
+    const signedPages = [{ id: 's1', docId: 'gone', at: 1 }]
+    setBackup({ data: { ...data, receipts: [], stored: { ...data.stored, signedPages } } })
+    const dir = new FakeFolder('نسخ المخزن')
+    vi.stubGlobal('showDirectoryPicker', vi.fn().mockResolvedValue(dir))
+    await open()
+    click(buttonByText(host, 'اختار الفولدر'))
+    await settle()
+    expect([...dir.folders.get(PICTURES_FOLDER)!.files.keys()]).toHaveLength(1)
+    expect([...dir.folders.get(SIGNED_FOLDER)!.files.keys()]).toEqual(['إذن ورقة 1 s1.jpg'])
+    expect(status()).toContain('المحفوظة: 2')
   })
 
   it('changes nothing when the person closes the question', async () => {

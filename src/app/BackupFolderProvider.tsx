@@ -10,9 +10,20 @@ import {
 } from 'react'
 import { createFolderRecords, type FolderRecord, type FolderRecords } from '../data/folderRecord'
 import { readInvoiceFile } from '../data/repos/invoicePages'
+import { readSignedFile } from '../data/repos/signedPages'
 import { markBackupDone } from '../data/repos/settings'
-import { savePictures, saveWorkbook, type PicturesSaved } from '../data/saveToFolder'
-import { backupPictures } from '../domain/backupPictures'
+import {
+  savePictures,
+  saveWorkbook,
+  SIGNED_FOLDER,
+  type PicturesSaved,
+  type ReadPicture,
+} from '../data/saveToFolder'
+import { backupPictures, signedPictures, type BackupPicture } from '../domain/backupPictures'
+import { loans } from '../domain/loan'
+import { vouchers } from '../domain/signedPapers'
+import { supplierReturns } from '../domain/supplierReturn'
+import type { BackupData } from '../excel/backup'
 import { isTraining } from '../training/mode'
 import { useBackupData } from '../ui/useBackupData'
 import { useCairoToday } from '../ui/useCairoToday'
@@ -88,6 +99,30 @@ const NEW_DAY_AFTER_MS = 60_000
 
 const NO_PICTURES: PicturesSaved = { kept: 0, gone: 0, left: 0, failed: 0 }
 
+/** The photos of invoices, then those of signed papers, each kind in a folder of its own. */
+async function saveAllPictures(
+  dir: FileSystemDirectoryHandle,
+  data: BackupData,
+): Promise<PicturesSaved> {
+  const { receipts, issueBatches, movements, stored } = data
+  const save = (list: readonly BackupPicture[], read: ReadPicture, name?: string) =>
+    savePictures(dir, list, read, name).catch((): PicturesSaved => ({
+      ...NO_PICTURES,
+      failed: list.length,
+    }))
+  const invoices = await save(backupPictures(stored.invoicePages ?? [], receipts), readInvoiceFile)
+  const pages = stored.signedPages ?? []
+  if (pages.length === 0) return invoices
+  const permits = vouchers(receipts, issueBatches, supplierReturns(movements), loans(movements))
+  const signed = await save(signedPictures(pages, permits), readSignedFile, SIGNED_FOLDER)
+  return {
+    kept: invoices.kept + signed.kept,
+    gone: invoices.gone + signed.gone,
+    left: invoices.left + signed.left,
+    failed: invoices.failed + signed.failed,
+  }
+}
+
 const isNamed = (error: unknown, name: string): boolean =>
   error instanceof DOMException && error.name === name
 
@@ -157,12 +192,7 @@ function Saving({ children, records = defaultRecords }: BackupFolderProviderProp
       // Settles on the server's answer. If it is lost, the reminder only shows again.
       if (complete) markBackupDone().catch(() => undefined)
       say('pictures')
-      const list = backupPictures(data.stored.invoicePages ?? [], data.receipts)
-      const pictures = await savePictures(dir, list, readInvoiceFile).catch(() => ({
-        ...NO_PICTURES,
-        failed: list.length,
-      }))
-      say('saved', pictures)
+      say('saved', await saveAllPictures(dir, data))
     } catch (error) {
       const state = await (dir as Permitted)
         .queryPermission(WRITE)

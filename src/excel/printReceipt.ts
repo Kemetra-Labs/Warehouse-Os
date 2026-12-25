@@ -10,6 +10,7 @@ import {
   addHeaderBlock,
   addSignatureBlocks,
   addTableHeader,
+  addVoucherCode,
   FIRST_LINE_ROW,
   INFO_ROW,
   MONEY_FORMAT,
@@ -84,6 +85,7 @@ export function buildReceiptPrint(input: ReceiptPrintInput): ExcelJS.Workbook {
   const sheet = newPrintSheet(workbook, 'إذن استلام', WIDTHS)
   const columns = RECEIPT_COLUMNS.length
   addHeaderBlock(sheet, columns, `إذن استلام — ${STORE_TITLE}`, receipt.status === 'cancelled')
+  addVoucherCode(sheet, receipt.id, 9, columns)
   addInfoRows(sheet, receipt)
   addTableHeader(sheet, RECEIPT_COLUMNS)
   const after = addLines(sheet, receipt, byCode)

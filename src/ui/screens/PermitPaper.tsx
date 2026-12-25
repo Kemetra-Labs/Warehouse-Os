@@ -2,6 +2,7 @@ import { useRef, useState, type ReactNode } from 'react'
 import { STORE_NAME } from '../../app/nav'
 import type { MovementDoc } from '../../data/deriveLedger'
 import { cairoToday } from '../../domain/dates'
+import { code128Path } from '../../domain/code128'
 import { formatDay, formatExpiry } from '../../domain/fieldInput'
 import { postedTotals } from '../../domain/issue'
 import { itemLabel, ltr } from '../../domain/itemLabel'
@@ -10,6 +11,7 @@ import { lineValueMinor, receiptTotalMinor } from '../../domain/receipt'
 import type { Loan, LoanPermit } from '../../domain/loan'
 import type { SupplierReturn } from '../../domain/supplierReturn'
 import type { IssueBatch, Item, Receipt } from '../../domain/types'
+import { voucherCode } from '../../domain/voucherCode'
 import {
   HEADER_LINES,
   ISSUE_COLUMNS,
@@ -40,7 +42,28 @@ function Stamp() {
   )
 }
 
+const BAR_HEIGHT = 40
+/** The empty modules each side that a scanner needs. */
+const QUIET = 10
+
+function CodeBars({ code }: { readonly code: string }) {
+  const bars = code128Path(code, BAR_HEIGHT)
+  if (bars === null) return null
+  return (
+    <figure className={styles.code}>
+      <svg viewBox={`-${QUIET} 0 ${bars.modules + 2 * QUIET} ${BAR_HEIGHT}`}>
+        <path d={bars.path} />
+      </svg>
+      <figcaption>
+        <Bdi>{code}</Bdi>
+      </figcaption>
+    </figure>
+  )
+}
+
 interface PaperProps {
+  /** The document it is of: its code is printed as bars, to find it again from the signed paper. */
+  readonly docId: string
   readonly title: string
   /** Names the document at the head of every page after the first. */
   readonly running: string
@@ -72,7 +95,8 @@ function runningHead(page: string, text: string): string {
 }
 
 function Paper(props: PaperProps) {
-  const { title, running, cancelled, wide, info, columns, signatures, children } = props
+  const { docId, title, running, cancelled, wide, info, columns, signatures, children } = props
+  const code = voucherCode(docId)
   const heading = cancelled ? `ملغي — ${title}` : title
   const paper = useRef<HTMLDivElement>(null)
   useKeptTail(paper)
@@ -87,13 +111,16 @@ function Paper(props: PaperProps) {
       <style>
         {runningHead(
           wide ? 'permit-wide' : 'permit-tall',
-          cancelled ? `ملغي — ${running}` : running,
+          `${cancelled ? `ملغي — ${running}` : running} · ${ltr(code)}`,
         )}
       </style>
-      <div className={styles.official}>
-        {[...HEADER_LINES, STORE_NAME].map((line) => (
-          <p key={line}>{line}</p>
-        ))}
+      <div className={styles.head}>
+        <div className={styles.official}>
+          {[...HEADER_LINES, STORE_NAME].map((line) => (
+            <p key={line}>{line}</p>
+          ))}
+        </div>
+        <CodeBars code={code} />
       </div>
       <p className={styles.title}>{heading}</p>
       <div className={styles.info}>
@@ -151,6 +178,7 @@ export function IssuePaper({ batch, items, movements }: IssuePaperProps) {
   const pieces = batch.issued.reduce((n, l) => n + l.qty, 0)
   return (
     <Paper
+      docId={batch.id}
       title={`إذن صرف — دفعة ${batch.number}`}
       running={`إذن صرف — دفعة ${batch.number} · ${batch.rep}`}
       cancelled={batch.status === 'cancelled'}
@@ -212,7 +240,7 @@ export function IssuePaper({ batch, items, movements }: IssuePaperProps) {
 }
 
 export interface ReceiptPaperProps {
-  readonly receipt: Receipt
+  readonly receipt: Receipt & { readonly id: string }
   readonly items: readonly ItemInfo[]
 }
 
@@ -223,6 +251,7 @@ export function ReceiptPaper({ receipt, items }: ReceiptPaperProps) {
   return (
     <Paper
       wide
+      docId={receipt.id}
       title="إذن استلام"
       running={`إذن استلام رقم ${ltr(receipt.deliveryNo)} · ${receipt.supplier}`}
       cancelled={receipt.status === 'cancelled'}
@@ -302,6 +331,7 @@ export function ReturnPaper({
   return (
     <Paper
       wide
+      docId={permit.id}
       title={`إذن مرتجع للشركة رقم ${permit.number}`}
       running={`إذن مرتجع للشركة رقم ${permit.number} · ${permit.supplier}`}
       cancelled={permit.cancelled}
@@ -361,11 +391,14 @@ const LOAN_SIGNATURES = ['أمين المخزن', 'مندوب المستشفى',
 export function LoanPaper({
   loan,
   permit,
+  docId,
   items,
 }: {
   readonly loan: Loan
   /** `loan` itself, or one of its paybacks. */
   readonly permit: LoanPermit
+  /** The loan's id, or `paybackDocId`. */
+  readonly docId: string
   readonly items: readonly ItemInfo[]
 }) {
   const byCode = new Map(items.map((i) => [i.code, i]))
@@ -374,6 +407,7 @@ export function LoanPaper({
   return (
     <Paper
       wide
+      docId={docId}
       title={`${LOAN_TITLES[loan.side][itself ? 'loan' : 'back']} رقم ${permit.number}`}
       running={`${LOAN_TITLES[loan.side][itself ? 'loan' : 'back']} رقم ${permit.number} · ${loan.hospital}`}
       cancelled={permit.cancelled}

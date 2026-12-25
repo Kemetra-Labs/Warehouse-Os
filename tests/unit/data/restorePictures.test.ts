@@ -1,9 +1,11 @@
 import { expect, it, vi } from 'vitest'
 import type { PlannedOp } from '../../../src/data/importWriter'
 import {
+  INVOICE_PAGES,
   pictureFiles,
   planPictures,
   restorePictures,
+  SIGNED_PAGES,
   type PictureStore,
 } from '../../../src/data/restorePictures'
 
@@ -21,6 +23,7 @@ it('finds the pictures among everything else in the folder', () => {
 
 it('plans only the pages that are not there, and says which have no picture', () => {
   const plan = planPictures(
+    INVOICE_PAGES,
     [page('p1'), page('p2'), page('p3'), page('c1', 'r2', 'p1')],
     pictureFiles([file('p1.jpg'), file('p2.jpg')]),
     [page('p2')],
@@ -30,7 +33,9 @@ it('plans only the pages that are not there, and says which have no picture', ()
 })
 
 it('needs no file for a page whose picture is in the store already', () => {
-  const plan = planPictures([page('p1'), page('c1', 'r2', 'p1')], new Map(), [page('p1')])
+  const plan = planPictures(INVOICE_PAGES, [page('p1'), page('c1', 'r2', 'p1')], new Map(), [
+    page('p1'),
+  ])
   expect(plan.pages.map((p) => p.id)).toEqual(['c1'])
   expect(plan.missing).toBe(0)
 })
@@ -46,9 +51,9 @@ it('writes a picture with its first page, and never a second time', async () => 
   // The copy comes first in the file: its picture still belongs to the receipt it was taken for.
   const pages = [page('c1', 'r2', 'p1'), page('p1'), page('c9', 'r9', 'p9')]
   const files = pictureFiles([file('p1.jpg')])
-  const plan = planPictures(pages, files, [page('p9', 'r8')])
+  const plan = planPictures(INVOICE_PAGES, pages, files, [page('p9', 'r8')])
   const onProgress = vi.fn()
-  expect(await restorePictures({ plan, files, store, onProgress })).toEqual({
+  expect(await restorePictures({ kind: INVOICE_PAGES, plan, files, store, onProgress })).toEqual({
     written: 3,
     skipped: 0,
   })
@@ -71,9 +76,9 @@ it('leaves out a picture that cannot be read or is too large, and says how many'
     throw new DOMException('gone', 'NotFoundError')
   }
   const files = pictureFiles([gone, file('p2.jpg', 'x'.repeat(600_000)), file('p3.jpg')])
-  const plan = planPictures([page('p1'), page('p2'), page('p3')], files, [])
+  const plan = planPictures(INVOICE_PAGES, [page('p1'), page('p2'), page('p3')], files, [])
   const commit = vi.fn().mockResolvedValue(undefined)
-  expect(await restorePictures({ plan, files, store: { commit } })).toEqual({
+  expect(await restorePictures({ kind: INVOICE_PAGES, plan, files, store: { commit } })).toEqual({
     written: 1,
     skipped: 2,
   })
@@ -82,7 +87,35 @@ it('leaves out a picture that cannot be read or is too large, and says how many'
 
 it('says it can be run again when the network goes', async () => {
   const files = pictureFiles([file('p1.jpg')])
-  const plan = planPictures([page('p1')], files, [])
+  const plan = planPictures(INVOICE_PAGES, [page('p1')], files, [])
   const store = { commit: () => Promise.reject(new Error('offline')) }
-  await expect(restorePictures({ plan, files, store })).rejects.toThrow('اضغط استعادة تاني')
+  await expect(restorePictures({ kind: INVOICE_PAGES, plan, files, store })).rejects.toThrow(
+    'اضغط استعادة تاني',
+  )
+})
+
+it('puts the photo of a signed paper back with its page, as the rules take them', async () => {
+  const signed = [
+    { id: 's1', docId: 'r1', at: 1 },
+    { id: 's2', docId: 'l1-B-x', at: 2 },
+  ]
+  const files = pictureFiles([file('استلام ورقة 1 s1.jpg'), file('s2.jpg')])
+  const plan = planPictures(SIGNED_PAGES, signed, files, [signed[1]!])
+  expect(plan).toMatchObject({ pages: [signed[0]], already: 1, missing: 0 })
+  const commit = vi.fn().mockResolvedValue(undefined)
+  await restorePictures({ kind: SIGNED_PAGES, plan, files, store: { commit } })
+  expect(commit.mock.calls).toEqual([
+    [
+      [
+        {
+          collection: 'signedFiles',
+          id: 's1',
+          data: { id: 's1', docId: 'r1', image: `data:image/jpeg;base64,${btoa('pic')}` },
+          stamp: 'updatedAt',
+          movements: 0,
+        },
+        { collection: 'signedPages', id: 's1', data: signed[0], stamp: null, movements: 0 },
+      ],
+    ],
+  ])
 })

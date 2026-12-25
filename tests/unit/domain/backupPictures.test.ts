@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { backupPictures, pictureIdOf } from '../../../src/domain/backupPictures'
+import { backupPictures, pictureIdOf, signedPictures } from '../../../src/domain/backupPictures'
 
 const page = (id: string, receiptId: string, at: number, fileId = id) => ({
   id,
@@ -35,6 +35,25 @@ describe('backupPictures', () => {
     const [long] = backupPictures([page('p1', 'r1', 1)], [receipt('r1', 'ش'.repeat(300), '7')])
     expect(long!.fileName.length).toBeLessThan(100)
     expect(pictureIdOf(long!.fileName)).toBe('p1')
+  })
+})
+
+describe('signedPictures', () => {
+  it('names each photo by its permit, and keeps one whose permit is not known', () => {
+    const list = signedPictures(
+      [
+        { id: 's2', docId: 'b1', at: 20 },
+        { id: 's1', docId: 'b1', at: 10 },
+        { id: 's3', docId: 'gone', at: 30 },
+      ],
+      [{ docId: 'b1', title: 'صرف · دفعة 12', party: 'مستشفى أ/ب' }],
+    )
+    expect(list).toEqual([
+      { fileId: 's1', fileName: 'صرف · دفعة 12 مستشفى أ-ب ورقة 1 s1.jpg' },
+      { fileId: 's2', fileName: 'صرف · دفعة 12 مستشفى أ-ب ورقة 2 s2.jpg' },
+      { fileId: 's3', fileName: 'إذن ورقة 1 s3.jpg' },
+    ])
+    expect(list.map((p) => pictureIdOf(p.fileName))).toEqual(['s1', 's2', 's3'])
   })
 })
 

@@ -24,6 +24,7 @@ import { isBlankIssueDraft, permitsServedBefore } from '../../domain/issueEdit'
 import { hasDuplicateNumber } from '../../domain/issueNumbers'
 import { downloadIssuePrint } from './exportActions'
 import { Issue } from './Issue'
+import { SignedPapers } from '../components/SignedPapers'
 import { IssueReturn } from './IssueReturn'
 import { recentNames } from '../../domain/recentNames'
 import { useDeletedElsewhere } from './useDeletedElsewhere'
@@ -174,6 +175,15 @@ function IssueEditor({ id, initial, sealed, isNew }: EditorProps) {
       paper={
         posted && issuePaperReady({ batch: posted, movements }) ? (
           <IssuePaper batch={posted} items={items} movements={movements} />
+        ) : null
+      }
+      signed={
+        posted ? (
+          <SignedPapers
+            docId={id}
+            name={`إذن صرف دفعة ${posted.number}`}
+            cancelled={posted.status === 'cancelled'}
+          />
         ) : null
       }
       returns={posted ? <IssueReturn batch={posted} /> : null}

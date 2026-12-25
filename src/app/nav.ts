@@ -22,7 +22,7 @@ const BELONGS: readonly (readonly [RegExp, string])[] = [
   [/^\/items(\/|$)/, '/items'],
   [/^\/(documents|movements)(\/|$)/, '/documents'],
   [
-    /^\/(more|exports|import|settings|unsent|reports|count|company-return|loans|training)(\/|$)/,
+    /^\/(more|exports|import|settings|unsent|reports|count|company-return|loans|signed|training)(\/|$)/,
     '/more',
   ],
 ]

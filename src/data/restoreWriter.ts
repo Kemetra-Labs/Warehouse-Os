@@ -5,6 +5,7 @@ import type { Order, PastOrder } from '../domain/orders'
 import type { ParityWeek } from '../domain/parityWeeks'
 import type { Settlement } from '../domain/missing'
 import type { SmallPhoto } from '../domain/photos'
+import type { SignedPage } from '../domain/signedPapers'
 import { chunk, MAX_BATCH_OPS, type ImportProgress, type PlannedOp } from './importWriter'
 
 export interface RestoreContext {
@@ -326,6 +327,8 @@ export interface RestoreStore {
   commit(ops: readonly PlannedOp[]): Promise<void>
   /** The photos of invoices it holds. Null when the database does not take them (older rules). */
   invoicePages(): Promise<readonly InvoicePage[] | null>
+  /** The photos of signed papers. As above. */
+  signedPages(): Promise<readonly SignedPage[] | null>
   /** Merges the patch into `settings/app`. */
   mergeSettings(patch: SettingsPatch): Promise<void>
 }

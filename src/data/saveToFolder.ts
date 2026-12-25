@@ -1,11 +1,12 @@
 /**
- * The backup in a folder the person chose: one workbook a day, and the invoice photos as files of
- * their own, each written once. Nothing in the folder is ever deleted.
+ * The backup in a folder the person chose: one workbook a day, and the photos of invoices and
+ * signed papers as files of their own, each written once. Nothing in the folder is ever deleted.
  */
 import { pictureIdOf, type BackupPicture } from '../domain/backupPictures'
 import { backupFileName } from '../excel/bytes'
 
 export const PICTURES_FOLDER = 'صور الفواتير'
+export const SIGNED_FOLDER = 'الورق الموقّع'
 
 /** What this device wrote last, and how many documents were in it. */
 export interface LastSave {
@@ -118,9 +119,10 @@ export async function savePictures(
   dir: FileSystemDirectoryHandle,
   pictures: readonly BackupPicture[],
   read: ReadPicture,
+  name: string = PICTURES_FOLDER,
 ): Promise<PicturesSaved> {
   if (pictures.length === 0) return { kept: 0, gone: 0, left: 0, failed: 0 }
-  const folder = await dir.getDirectoryHandle(PICTURES_FOLDER, { create: true })
+  const folder = await dir.getDirectoryHandle(name, { create: true })
   const saved = await savedIds(folder)
   const missing = pictures.filter((p) => !saved.has(p.fileId))
   let kept = pictures.length - missing.length

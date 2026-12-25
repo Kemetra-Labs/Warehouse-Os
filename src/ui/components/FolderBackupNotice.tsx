@@ -36,8 +36,8 @@ export function FolderBackupNotice() {
     return (
       <div className={styles.banner} role="alert" data-testid="folder-notice">
         <p className={styles.text}>
-          النسخة اتحفظت في فولدر <Bdi>{folder.name}</Bdi>، بس {lost} صورة فاتورة ما اتكتبتش فيه.
-          اتأكد إن فيه مساحة.
+          النسخة اتحفظت في فولدر <Bdi>{folder.name}</Bdi>، بس {lost} صورة ما اتكتبتش فيه. اتأكد إن
+          فيه مساحة.
         </p>
         <Button onClick={folder.saveNow}>جرّب تاني</Button>
       </div>

@@ -76,6 +76,7 @@ function makeStore(
         },
       }),
     invoicePages: () => Promise.resolve(existing.pages === undefined ? [] : existing.pages),
+    signedPages: () => Promise.resolve(existing.pages === null ? null : []),
     mergeSettings: (patch) => {
       merged.push(patch)
       return Promise.resolve()
@@ -276,7 +277,23 @@ describe('RestoreBackup', () => {
       expect(host.querySelector('[data-testid="restore-done"]')?.textContent).toContain(
         '1 صورة فاتورة',
       )
-      expect(host.textContent).toContain('1 صورة فاتورة ما رجعتش')
+      expect(host.textContent).toContain('1 صورة ما رجعتش')
+    })
+
+    it('puts the photos of signed papers back from the same folder', async () => {
+      const signedPages = [{ id: 's1', docId: 'r1', at: 1 }]
+      const both = { ...DATA_WITH, stored: { ...DATA_WITH.stored, signedPages } }
+      await mount(makeStore(ALL))
+      await pick((await backupFile(both, '2026-10-12')).bytes)
+      expect(box()?.textContent).toContain('صور الورق الموقّع في النسخة: 1')
+      await pickFolder(['p1.jpg', 'p2.jpg', 'استلام ورقة 1 s1.jpg'])
+      click(buttonByText(host, 'استعد دلوقتي'))
+      await done()
+      const ids = committed.flat().map((o) => `${o.collection}/${o.id}`)
+      expect(ids.slice(-2)).toEqual(['signedFiles/s1', 'signedPages/s1'])
+      expect(host.querySelector('[data-testid="restore-done"]')?.textContent).toContain(
+        '2 صورة فاتورة و1 صورة ورقة موقّعة',
+      )
     })
 
     it('asks what is there again before writing: a cut-off run may have left some', async () => {

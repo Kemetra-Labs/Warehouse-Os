@@ -30,6 +30,8 @@ export interface PlannedOp {
     | 'settlements'
     | 'invoicePages'
     | 'invoiceFiles'
+    | 'signedPages'
+    | 'signedFiles'
     | 'parityWeeks'
   readonly id: string
   readonly data: Readonly<Record<string, unknown>>

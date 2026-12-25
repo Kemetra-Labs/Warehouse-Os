@@ -8,6 +8,7 @@ import type { Order, PastOrder } from '../domain/orders'
 import type { Settlement } from '../domain/missing'
 import type { ParityWeek } from '../domain/parityWeeks'
 import type { SmallPhoto } from '../domain/photos'
+import type { SignedPage } from '../domain/signedPapers'
 import type { IssueBatch, Item, Receipt, Settings } from '../domain/types'
 import { rowMark, type Manifest } from './backupCheck'
 import { backupFileName, workbookBytes, type XlsxFile } from './bytes'
@@ -345,6 +346,8 @@ export interface BackupData {
     readonly settlements?: readonly Settlement[]
     /** Which receipts have photos of their invoice. The photos are files beside this one. */
     readonly invoicePages?: readonly InvoicePage[]
+    /** Which permits have photos of their signed paper. As above. */
+    readonly signedPages?: readonly SignedPage[]
     /** The weekly comparisons with the workbook. */
     readonly parityWeeks?: readonly ParityWeek[]
   }
@@ -422,6 +425,7 @@ function storedRows(stored: BackupData['stored']): DataRow[] {
     ...(stored.kits ?? []).flatMap((k) => dataRows('kit', k.id, k)),
     ...(stored.settlements ?? []).flatMap((s) => dataRows('settlement', s.id, s)),
     ...(stored.invoicePages ?? []).flatMap((p) => dataRows('invoicePage', p.id, p)),
+    ...(stored.signedPages ?? []).flatMap((p) => dataRows('signedPage', p.id, p)),
     ...(stored.parityWeeks ?? []).flatMap((w) => dataRows('parityWeek', w.id, w)),
     ...dataRows('settings', 'app', settingsJson(stored.settings, ms)),
   ]

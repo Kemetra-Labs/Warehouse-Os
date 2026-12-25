@@ -12,8 +12,8 @@ import {
 import { approveReceipt, backHome, fillLine, openLineByPage, startReceipt, toReview } from './flows'
 
 /**
- * The backup in a folder: chosen once, saved by itself when the app opens again, with the invoice's
- * photo beside it; then the database is lost, and both come back. The browser's own private folder
+ * The backup in a folder: chosen once, saved by itself when the app opens again, with the photos of
+ * the invoice and of the signed paper beside it; then the database is lost, and all come back. The browser's own private folder
  * stands for the one a person picks: a real handle, kept and written the same way.
  *
  * Needs the Firebase emulators: `npm run test:e2e:full`.
@@ -88,12 +88,20 @@ test('a folder chosen once gets a backup at each opening, and gives everything b
   await expect(box.locator('img')).toHaveCount(1)
   await approveReceipt(page)
   await waitForEntry(request, 'receipt.deliveryNo', 'FLD-1')
+  const signed = page.getByRole('region', { name: 'الورقة الموقّعة' })
+  await signed
+    .getByLabel('اختار من الصور')
+    .setInputFiles([
+      { name: '2.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(picture, 'base64') },
+    ])
+  await expect(signed.locator('img')).toHaveCount(1)
+  await expect.poll(async () => (await listDocs(request, 'signedFiles')).length).toBe(1)
   await backHome(page)
 
   await page.goto('/exports')
   await page.getByRole('button', { name: 'اختار الفولدر' }).click()
   const status = page.getByTestId('folder-status')
-  await expect(status).toContainText('صور الفواتير المحفوظة: 1', { timeout: 20_000 })
+  await expect(status).toContainText('المحفوظة: 2', { timeout: 20_000 })
   if (process.env.FOLDER_SHOTS) {
     await page.setViewportSize({ width: 1280, height: 900 })
     await page.getByRole('region', { name: 'نسخة تلقائية في فولدر' }).scrollIntoViewIfNeeded()
@@ -101,6 +109,7 @@ test('a folder chosen once gets a backup at each opening, and gives everything b
   }
   const first = await filesIn(page)
   expect(first.map((f) => f.name).sort()).toEqual([
+    expect.stringMatching(/^استلام · إذن FLD-1 .*ورقة 1 [\w-]+\.jpg$/),
     expect.stringMatching(/^شركة اختبار فاتورة INV-7 ورقة 1 [\w-]+\.jpg$/),
     expect.stringMatching(/^نسخة-احتياطية-[\d-]+\.xlsx$/),
   ])
@@ -114,7 +123,7 @@ test('a folder chosen once gets a backup at each opening, and gives everything b
     })
     .toBe(true)
   const saved = await filesIn(page)
-  expect(saved).toHaveLength(2)
+  expect(saved).toHaveLength(3)
   await expect(page.getByTestId('folder-notice')).toHaveCount(0)
   await page.close()
 
@@ -133,9 +142,12 @@ test('a folder chosen once gets a backup at each opening, and gives everything b
   await fresh.getByLabel('فولدر النسخ').setInputFiles(dir)
   await expect(fresh.getByTestId('restore-pictures')).toContainText('هترجع 1')
   await fresh.getByRole('button', { name: 'استعد دلوقتي' }).click()
-  await expect(fresh.getByTestId('restore-done')).toContainText('1 صورة فاتورة', {
-    timeout: 30_000,
-  })
+  await expect(fresh.getByTestId('restore-done')).toContainText(
+    '1 صورة فاتورة و1 صورة ورقة موقّعة',
+    {
+      timeout: 30_000,
+    },
+  )
   expect(await listDocs(request, 'invoicePages')).toHaveLength(1)
   const [file] = await listDocs(request, 'invoiceFiles')
   expect(file?.fields.image?.stringValue).toContain('data:image/jpeg;base64,')
@@ -144,5 +156,6 @@ test('a folder chosen once gets a backup at each opening, and gives everything b
   await expect(
     fresh.getByRole('region', { name: 'صورة فاتورة الشركة' }).locator('img'),
   ).toHaveCount(1)
+  await expect(fresh.getByRole('region', { name: 'الورقة الموقّعة' }).locator('img')).toHaveCount(1)
   await context.close()
 })

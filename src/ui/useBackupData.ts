@@ -9,6 +9,7 @@ import { isOpenEntry } from '../data/outbox'
 import { useParityWeeks } from '../data/ParityWeeksProvider'
 import { usePastOrders } from '../data/PastOrdersProvider'
 import { usePhotos } from '../data/PhotosProvider'
+import { useSignedPages } from '../data/SignedPagesProvider'
 import { useSettlements } from '../data/SettlementsProvider'
 import { useOutboxEntries } from '../data/useOutboxEntries'
 import type { BackupData } from '../excel/backup'
@@ -37,14 +38,22 @@ export function useBackupData(): BackupSource {
   const { settlements, ...settlementsAre } = useSettlements()
   const { parityWeeks, ...weeksAre } = useParityWeeks()
   const { pages, ...pagesAre } = useInvoicePages()
+  const { pages: signed, ...signedAre } = useSignedPages()
   const { entries: unsent, loaded: outboxRead } = useOutboxEntries(outbox)
   const online = useOnline()
   const live = useLive()
 
   // Rules older than a collection refuse it: there is nothing of it to wait for.
-  const known = [photosAre, ordersAre, pastAre, kitsAre, settlementsAre, weeksAre, pagesAre].every(
-    (side) => side.confirmed || side.denied,
-  )
+  const known = [
+    photosAre,
+    ordersAre,
+    pastAre,
+    kitsAre,
+    settlementsAre,
+    weeksAre,
+    pagesAre,
+    signedAre,
+  ].every((side) => side.confirmed || side.denied)
   const confirmed = store.serverConfirmed && known && online && live && !store.stale
   const unreadable = store.invalidDocs.length
   const data = useMemo<BackupData>(
@@ -63,6 +72,7 @@ export function useBackupData(): BackupSource {
         settlements,
         parityWeeks,
         invoicePages: pages,
+        signedPages: signed,
       },
     }),
     [
@@ -79,6 +89,7 @@ export function useBackupData(): BackupSource {
       settlements,
       parityWeeks,
       pages,
+      signed,
     ],
   )
   const settled = outboxRead && !unsent.some(isOpenEntry) && unreadable === 0
