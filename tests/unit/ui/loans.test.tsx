@@ -29,6 +29,7 @@ let host: HTMLDivElement
 let root: Root
 
 beforeEach(() => {
+  localStorage.clear()
   host = document.createElement('div')
   document.body.append(host)
   root = createRoot(host)
@@ -168,6 +169,38 @@ describe('one loan', () => {
     await mount(view([row, paid]))
     expect(field()?.value).toBe('1')
     expect(host.querySelector('[aria-label="لسه ناقص"]')?.textContent).toContain('الباقي 0')
+  })
+
+  it('keeps a return being typed when the loan is left and opened again', async () => {
+    const [loan] = loans([row])
+    const onPayback = vi.fn().mockResolvedValue({ ok: true })
+    const view = (
+      <LoanDetail
+        loan={loan!}
+        items={items}
+        movements={[...stock, row]}
+        number={2}
+        today="2026-12-23"
+        onPayback={onPayback}
+        onCancel={vi.fn()}
+      />
+    )
+    const field = () => host.querySelector<HTMLInputElement>('[aria-label="رجع منه SCR-01"]')
+    const reopen = async () => {
+      act(() => root.unmount())
+      root = createRoot(host)
+      await mount(view)
+    }
+    await mount(view)
+    type(field()!, '1')
+    await reopen()
+    expect(field()?.value).toBe('1')
+    click(buttonByText(host, 'سجّل'))
+    await flush()
+    expect(onPayback).toHaveBeenCalledOnce()
+    expect(field()?.value).toBe('')
+    await reopen()
+    expect(field()?.value).toBe('')
   })
 
   it('takes back all of it, and prints the permit', async () => {

@@ -2,8 +2,8 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
-  /* Room for the fixed approve button under the last row. */
-  padding-block-end: calc(var(--tap-main) + var(--space-5));
+  /* Room for the fixed bar under the last row (two buttons after posting): it hides none of them. */
+  padding-block-end: calc(var(--tap-main) + var(--tap-min) + var(--space-6));
 }
 
 .back {

@@ -35,7 +35,7 @@ export function SignedPapers({ docId, name, cancelled }: SignedPapersProps) {
         title="الورقة الموقّعة"
         of="الورقة الموقّعة"
         name={name}
-        fileName={(n) => signedPageName(name, n)}
+        fileName={(n) => signedPageName(name.replaceAll('\u200E', ''), n)}
         listLabel="الورق الموقّع"
         takeLabel="صوّر الورقة الموقّعة"
         pages={pages}

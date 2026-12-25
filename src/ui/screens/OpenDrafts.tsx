@@ -4,6 +4,7 @@ import { useData } from '../../data/DataProvider'
 import { countOf } from '../../domain/arabicCount'
 import { countedLines, scopeLabel } from '../../domain/count'
 import styles from './OpenDrafts.module.css'
+import { paperNo } from '../../domain/itemLabel'
 
 /** "كمّل" and a chevron that points the way RTL reads on (towards the left). */
 function Resume() {
@@ -44,7 +45,7 @@ export function OpenWork() {
       .map((r) => ({
         to: `/receive/${r.id}`,
         title: `استلام · ${r.supplier || 'من غير شركة'}`,
-        holds: `إذن ${r.deliveryNo || '—'} · ${countOf(r.lines.length, 'line')}`,
+        holds: `إذن ${paperNo(r.deliveryNo)} · ${countOf(r.lines.length, 'line')}`,
       })),
     ...counts
       .filter((c) => c.status === 'draft')

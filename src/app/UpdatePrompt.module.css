@@ -27,8 +27,10 @@
   }
 }
 
-/* In a task mode (receive, issue) nothing may cut the work off: the snackbar waits until it ends. */
-:global(html[data-task='true']) .snackbar {
+/* In a task mode (receive, issue), or with a form typed and not saved, nothing may cut the work off:
+   the snackbar waits until it ends. */
+:global(html[data-task='true']) .snackbar,
+:global(html[data-unsaved='true']) .snackbar {
   display: none;
 }
 

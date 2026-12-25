@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
+import { z } from 'zod'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { useAuth } from '../../app/AuthProvider'
 import { useData } from '../../data/DataProvider'
@@ -36,10 +37,12 @@ import { CancelAction } from '../components/CancelAction'
 import { ItemName } from '../components/ItemName'
 import { ItemPickerSheet } from '../components/ItemPickerSheet'
 import { usePageBar } from '../components/PageBar'
+import { KeptNotice } from '../components/KeptNotice'
+import { useKeptForm } from '../useKeptForm'
 import { replaceOnType } from '../components/replaceOnType'
 import { SignedPapers } from '../components/SignedPapers'
 import { LoanPaper } from './PermitPaper'
-import { LineRow, type Draft } from './SupplierReturn'
+import { draftSchema, LineRow, type Draft } from './SupplierReturn'
 import styles from './SupplierReturn.module.css'
 
 const HOME = '/loans'
@@ -136,6 +139,26 @@ export default function Loans() {
   )
 }
 
+const formSchema = z.object({
+  id: z.string(),
+  hospital: z.string(),
+  day: z.string(),
+  note: z.string(),
+  lines: z.array(draftSchema).readonly(),
+})
+type Form = z.infer<typeof formSchema>
+
+const paybackSchema = z.object({
+  /** One id until it is saved: the same permit sent again writes nothing twice. */
+  id: z.string(),
+  day: z.string(),
+  /** What is typed, by item code. */
+  texts: z.record(z.string(), z.string()),
+  /** Items that did not come back of the batch they were lent from. */
+  otherBatch: z.array(z.string()).readonly(),
+})
+type PaybackDraft = z.infer<typeof paybackSchema>
+
 export interface NewLoanViewProps {
   readonly side: LoanSide
   readonly items: readonly Item[]
@@ -151,16 +174,27 @@ export interface NewLoanViewProps {
 export function NewLoanView(props: NewLoanViewProps) {
   const { side, items, hospitals, movements, number, today, onSave, onSaved } = props
   const balances = useMemo(() => itemBalances(movements), [movements])
-  const [id] = useState(() => newLoanId(side, crypto.randomUUID()))
-  const [hospital, setHospital] = useState('')
-  const [day, setDay] = useState(today)
-  const [note, setNote] = useState('')
-  const [lines, setLines] = useState<readonly Draft[]>([])
+  const kept = useKeptForm<Form>({
+    formKey: `loan-${side}`,
+    schema: formSchema,
+    fresh: () => ({
+      id: newLoanId(side, crypto.randomUUID()),
+      hospital: '',
+      day: today,
+      note: '',
+      lines: [],
+    }),
+    today,
+    reopen: (f, typedOn) => (f.day === typedOn ? { ...f, day: today } : f),
+  })
+  const { id, hospital, day, note, lines } = kept.form
+  const set = (patch: Partial<Form>): void => kept.change((f) => ({ ...f, ...patch }))
+  const setLines = (next: (all: readonly Draft[]) => readonly Draft[]): void =>
+    kept.change((f) => ({ ...f, lines: next(f.lines) }))
   const [picking, setPicking] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const sent = useRef(false)
-  const nextKey = useRef(0)
   const byCode = useMemo(() => new Map(items.map((i) => [i.code, i])), [items])
   // Borrowed pieces are not of a batch the store holds.
   const batches = (code: string): readonly BatchBalance[] =>
@@ -189,9 +223,11 @@ export function NewLoanView(props: NewLoanViewProps) {
   const change = (key: number, patch: Partial<Draft>): void =>
     setLines((all) => all.map((l) => (l.key === key ? { ...l, ...patch } : l)))
   const add = (item: Item): void => {
-    nextKey.current += 1
-    const key = nextKey.current
-    setLines((all) => [...all, { key, itemCode: item.code, qtyText: '', batch: null }])
+    setLines((all) => {
+      // Above every key there is: the lines may have come back from before.
+      const key = Math.max(0, ...all.map((l) => l.key)) + 1
+      return [...all, { key, itemCode: item.code, qtyText: '', batch: null }]
+    })
     setPicking(false)
   }
 
@@ -202,7 +238,10 @@ export function NewLoanView(props: NewLoanViewProps) {
     setError(null)
     onSave(loan)
       .then((result) => {
-        if (result.ok) return onSaved(loan.id)
+        if (result.ok) {
+          kept.saved()
+          return onSaved(loan.id)
+        }
         setError(result.problems.join(' '))
       })
       .catch(() => setError(SAVE_FAILED))
@@ -223,6 +262,7 @@ export function NewLoanView(props: NewLoanViewProps) {
       <h1 data-page-title id="loans-title" className={styles.title}>
         {title}
       </h1>
+      <KeptNotice of={kept} />
       <fieldset className={styles.fields} disabled={busy}>
         <label className={styles.field}>
           <span>المستشفى</span>
@@ -233,7 +273,7 @@ export function NewLoanView(props: NewLoanViewProps) {
             list="loan-hospitals"
             maxLength={200}
             value={hospital}
-            onChange={(e) => setHospital(e.target.value)}
+            onChange={(e) => set({ hospital: e.target.value })}
           />
         </label>
         <datalist id="loan-hospitals">
@@ -243,7 +283,12 @@ export function NewLoanView(props: NewLoanViewProps) {
         </datalist>
         <label className={styles.field}>
           <span>التاريخ</span>
-          <input type="date" max={today} value={day} onChange={(e) => setDay(e.target.value)} />
+          <input
+            type="date"
+            max={today}
+            value={day}
+            onChange={(e) => set({ day: e.target.value })}
+          />
         </label>
         {lines.length > 0 ? (
           <ul className={styles.lines} aria-label="أصناف السلف">
@@ -269,7 +314,7 @@ export function NewLoanView(props: NewLoanViewProps) {
             autoComplete="off"
             maxLength={500}
             value={note}
-            onChange={(e) => setNote(e.target.value)}
+            onChange={(e) => set({ note: e.target.value })}
           />
         </label>
       </fieldset>
@@ -360,24 +405,34 @@ interface PaybackFormProps {
 /** What came back, or goes back, now. What is typed stays through whatever arrives meanwhile. */
 function PaybackForm(props: PaybackFormProps) {
   const { loan, itemsByCode, movements, number, today, onSave } = props
-  // One id until it is saved: the same permit sent again writes nothing twice.
-  const [id, setId] = useState(() => crypto.randomUUID())
-  const [day, setDay] = useState(today)
-  const [texts, setTexts] = useState<ReadonlyMap<string, string>>(new Map())
-  const [otherBatch, setOtherBatch] = useState<ReadonlySet<string>>(new Set())
+  const fresh = (): PaybackDraft => ({
+    id: crypto.randomUUID(),
+    day: today,
+    texts: {},
+    otherBatch: [],
+  })
+  const kept = useKeptForm<PaybackDraft>({
+    formKey: `payback-${loan.id}`,
+    schema: paybackSchema,
+    fresh,
+    today,
+    reopen: (f, typedOn) => (f.day === typedOn ? { ...f, day: today } : f),
+  })
+  const { id, day, texts, otherBatch } = kept.form
+  const set = (patch: Partial<PaybackDraft>): void => kept.change((f) => ({ ...f, ...patch }))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const sent = useRef(false)
   // A line typed into stays when the other device pays it off, to be refused and not dropped.
-  const owed = loan.owed.filter((o) => o.left > 0 || (texts.get(o.itemCode)?.trim() ?? '') !== '')
+  const owed = loan.owed.filter((o) => o.left > 0 || (texts[o.itemCode]?.trim() ?? '') !== '')
   const payback: PaybackInput = {
     id,
     number,
     businessDate: day,
     lines: owed.flatMap((o) => {
-      const text = texts.get(o.itemCode)?.trim() ?? ''
+      const text = texts[o.itemCode]?.trim() ?? ''
       if (text === '') return []
-      const batch = otherBatch.has(o.itemCode) ? null : lentBatchOf(loan, o.itemCode)
+      const batch = otherBatch.includes(o.itemCode) ? null : lentBatchOf(loan, o.itemCode)
       return [{ itemCode: o.itemCode, qty: parseQtyInput(text) ?? 0, ...batch }]
     }),
   }
@@ -392,9 +447,7 @@ function PaybackForm(props: PaybackFormProps) {
     onSave(payback)
       .then((result) => {
         if (!result.ok) return setError(result.problems.join(' '))
-        setId(crypto.randomUUID())
-        setTexts(new Map())
-        setOtherBatch(new Set())
+        kept.saved(fresh())
       })
       .catch(() => setError(SAVE_FAILED))
       .finally(() => {
@@ -408,6 +461,7 @@ function PaybackForm(props: PaybackFormProps) {
 
   return (
     <fieldset className={styles.fields} disabled={busy}>
+      <KeptNotice of={kept} />
       <ul className={styles.lines} aria-label="الباقي من السلف">
         {owed.map((o) => {
           const item = itemsByCode.get(o.itemCode)
@@ -428,21 +482,19 @@ function PaybackForm(props: PaybackFormProps) {
                   dir="ltr"
                   autoComplete="off"
                   aria-label={`${SIDE[loan.side].back} ${o.itemCode}`}
-                  value={texts.get(o.itemCode) ?? ''}
+                  value={texts[o.itemCode] ?? ''}
                   onFocus={replaceOnType}
-                  onChange={(e) => setTexts(new Map(texts).set(o.itemCode, e.target.value))}
+                  onChange={(e) => set({ texts: { ...texts, [o.itemCode]: e.target.value } })}
                 />
               </label>
               {batch ? (
                 <label className={styles.check}>
                   <input
                     type="checkbox"
-                    checked={!otherBatch.has(o.itemCode)}
+                    checked={!otherBatch.includes(o.itemCode)}
                     onChange={(e) => {
-                      const next = new Set(otherBatch)
-                      if (e.target.checked) next.delete(o.itemCode)
-                      else next.add(o.itemCode)
-                      setOtherBatch(next)
+                      const rest = otherBatch.filter((code) => code !== o.itemCode)
+                      set({ otherBatch: e.target.checked ? rest : [...rest, o.itemCode] })
                     }}
                   />
                   <span>
@@ -456,14 +508,18 @@ function PaybackForm(props: PaybackFormProps) {
       </ul>
       <Button
         onClick={() =>
-          setTexts(new Map(owed.flatMap((o) => (o.left > 0 ? [[o.itemCode, String(o.left)]] : []))))
+          set({
+            texts: Object.fromEntries(
+              owed.flatMap((o) => (o.left > 0 ? [[o.itemCode, String(o.left)]] : [])),
+            ),
+          })
         }
       >
         {SIDE[loan.side].all}
       </Button>
       <label className={styles.field}>
         <span>تاريخ الرجوع</span>
-        <input type="date" max={today} value={day} onChange={(e) => setDay(e.target.value)} />
+        <input type="date" max={today} value={day} onChange={(e) => set({ day: e.target.value })} />
       </label>
       {started && problems.length > 0 && !busy ? (
         <ul className={styles.issues} aria-label="لسه ناقص">

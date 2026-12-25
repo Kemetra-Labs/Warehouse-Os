@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { itemLabel, ltr } from '../../../src/domain/itemLabel'
+import { docNo, itemLabel, ltr, ltrNumbers, paperNo } from '../../../src/domain/itemLabel'
 
 it('puts the size after the name, and nothing when there is no size', () => {
   expect(itemLabel({ nameAr: 'مسمار قشري', size: '3.5x20' })).toBe('مسمار قشري \u200E3.5x20\u200E')
@@ -9,4 +9,15 @@ it('puts the size after the name, and nothing when there is no size', () => {
 it('marks a number that Arabic text would turn round, and leaves nothing as nothing', () => {
   expect(ltr(' 2026-118 ')).toBe('\u200E2026-118\u200E')
   expect(ltr(' ')).toBe('')
+})
+
+it('marks only the numbers of papers that are written in parts', () => {
+  expect(docNo(' 19808953 ')).toBe('19808953')
+  expect(docNo('2026-118')).toBe('\u200E2026-118\u200E')
+  expect(docNo('INV-9')).toBe('\u200EINV-9\u200E')
+  expect(paperNo('')).toBe('—')
+  expect(paperNo(undefined)).toBe('—')
+  expect(paperNo('77/2')).toBe('\u200E77/2\u200E')
+  expect(ltrNumbers('استلام إذن 2026-118')).toBe('استلام إذن \u200E2026-118\u200E')
+  expect(ltrNumbers('أذون 1001، 1002')).toBe('أذون 1001، 1002')
 })

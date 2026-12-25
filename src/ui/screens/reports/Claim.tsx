@@ -10,9 +10,10 @@ import { Bdi } from '../../components/Bdi'
 import { SizeText } from '../../components/SizeText'
 import styles from './Missing.module.css'
 import report from './Reports.module.css'
+import { paperNo } from '../../../domain/itemLabel'
 
 export const papersOf = (s: { readonly deliveryNo: string; readonly invoiceNo: string }): string =>
-  `إذن ${s.deliveryNo || '—'} · فاتورة ${s.invoiceNo || '—'}`
+  `إذن ${paperNo(s.deliveryNo)} · فاتورة ${paperNo(s.invoiceNo)}`
 
 /** Why the claim may not be final yet, on the screen and on the paper. */
 export function ClaimNotices(props: {

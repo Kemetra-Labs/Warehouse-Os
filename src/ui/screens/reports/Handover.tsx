@@ -24,6 +24,7 @@ import { HowCounted } from './HowCounted'
 import { LoansPaper, MissingPaper, nameOf, type Items } from './OwedPapers'
 import styles from './Reports.module.css'
 import { ReportPaper, ReportShell, type Signature } from './ReportShell'
+import { ReportDoubtProvider, useDoubtNow } from './reportDoubt'
 import { isMeant } from './usePeriod'
 
 const keptNote = `${styles.explain} ${styles.keep}`
@@ -391,6 +392,14 @@ function Warnings({ file, items }: { readonly file: File; readonly items: Items 
 
 /** محضر تسليم وتسلّم العهدة: one file to print and sign when the store changes hands or is counted. */
 export default function Handover() {
+  return (
+    <ReportDoubtProvider value={useDoubtNow()}>
+      <HandoverReport />
+    </ReportDoubtProvider>
+  )
+}
+
+function HandoverReport() {
   const { stored, items, movements, receipts, issueBatches, counts } = useData()
   const { settlements, loaded, denied } = useSettlements()
   const today = useCairoToday()

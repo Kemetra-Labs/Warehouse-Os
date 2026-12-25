@@ -1,8 +1,11 @@
 import { useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
+import { z } from 'zod'
 import { useData } from '../../data/DataProvider'
 import { saveItem, updateItem } from '../../data/repos/items'
 import { settleQuickly } from '../../data/settle'
+import { NOT_A_NUMBER } from '../../data/keptForms'
+import { cairoToday } from '../../domain/dates'
 import { lastPurchases } from '../../domain/entry'
 import { formatPriceInput, parsePriceInput } from '../../domain/fieldInput'
 import {
@@ -20,10 +23,12 @@ import {
 } from '../../domain/items'
 import { formatMoney } from '../../domain/money'
 import { normalizeDigits } from '../../domain/search'
-import type { Item } from '../../domain/types'
+import { itemSchema, type Item } from '../../domain/types'
 import { Bdi } from '../components/Bdi'
 import { Button } from '../components/Button'
 import { ParsedField, type Parsed } from '../components/ParsedField'
+import { KeptNotice } from '../components/KeptNotice'
+import { useKeptForm } from '../useKeptForm'
 import { ItemGtins } from './ItemGtins'
 import styles from './ItemEdit.module.css'
 import { usePageBar } from '../components/PageBar'
@@ -66,18 +71,65 @@ interface FormProps {
   readonly items: readonly Item[]
 }
 
+/** Its server times do not go through storage whole, and nothing compares them here. */
+const keptItem = itemSchema
+  .omit({ updatedAt: true, priceSetAt: true })
+  .transform((item): Item => ({ ...item, updatedAt: new Date(0) }))
+/** Text that is not a number stays an error when the form comes back. */
+const keptNumber = z.union([
+  z.number(),
+  z.null(),
+  z.literal(NOT_A_NUMBER).transform(() => Number.NaN),
+])
+const formSchema = z.object({
+  original: keptItem.nullable(),
+  stored: keptItem.nullable(),
+  typed: z.object({
+    code: z.string(),
+    page: keptNumber,
+    category: z.string(),
+    nameAr: z.string(),
+    nameEn: z.string(),
+    material: z.string(),
+    size: z.string(),
+    unit: z.string(),
+    supplier: z.string(),
+    gtins: z.array(z.string()).readonly(),
+    authorityCode: z.string(),
+    priceMinor: keptNumber,
+    reorderManual: keptNumber,
+    location: z.string(),
+    active: z.boolean(),
+  }),
+  touched: z.object({ code: z.boolean(), page: z.boolean() }),
+})
+interface Form {
+  /**
+   * As the form opened on it. What another device changes meanwhile is not taken for a change made
+   * here: it stays, or is asked about when both changed the same field.
+   */
+  readonly original: Item | null
+  readonly stored: Item | null
+  readonly typed: ItemDraft
+  readonly touched: { readonly code: boolean; readonly page: boolean }
+}
+
 /** The add and edit form. A save writes the item document only: movements keep their prices. */
 function ItemForm({ items, ...opened }: FormProps) {
-  // As the form opened on it. What another device changes meanwhile is not taken for a change made
-  // here: it stays, or is asked about when both changed the same field.
-  const [{ original, stored }] = useState(opened)
+  const kept = useKeptForm<Form>({
+    formKey: `item-${opened.original?.code ?? 'new'}`,
+    schema: formSchema,
+    fresh: () => ({
+      ...opened,
+      typed: opened.original ? draftFromItem(opened.original) : emptyDraft(items),
+      touched: { code: false, page: false },
+    }),
+    today: cairoToday(),
+  })
+  const { original, stored, typed, touched } = kept.form
   usePageBar(original ? 'تعديل الصنف' : 'صنف جديد')
   const navigate = useNavigate()
   const { movements } = useData()
-  const [typed, setTyped] = useState<ItemDraft>(() =>
-    original ? draftFromItem(original) : emptyDraft(items),
-  )
-  const [touched, setTouched] = useState({ code: false, page: false })
   const [saving, setSaving] = useState(false)
   const [failed, setFailed] = useState<string | null>(null)
   // A new item's code and page follow the items (which may still be loading) and the category,
@@ -92,7 +144,12 @@ function ItemForm({ items, ...opened }: FormProps) {
   const issues = validateItemDraft(draft, items, original)
   const invalid = Object.keys(issues.errors).length > 0
   const error = (field: ItemField): string | undefined => issues.errors[field]
-  const patch = (change: Partial<ItemDraft>): void => setTyped((d) => ({ ...d, ...change }))
+  const patch = (change: Partial<ItemDraft>, own: Partial<Form['touched']> = {}): void =>
+    kept.change((f) => ({
+      ...f,
+      typed: { ...f.typed, ...change },
+      touched: { ...f.touched, ...own },
+    }))
 
   const priceChanged = original !== null && draft.priceMinor !== original.priceMinor
   const target = original ? `/items/${original.code}` : '/items'
@@ -116,14 +173,21 @@ function ItemForm({ items, ...opened }: FormProps) {
       setSaving(false)
       return
     }
+    kept.saved()
     void navigate(`/items/${code}`)
   }
 
   return (
-    <section data-column="form" className={styles.screen} aria-labelledby="edit-title">
+    <section
+      key={kept.epoch}
+      data-column="form"
+      className={styles.screen}
+      aria-labelledby="edit-title"
+    >
       <h1 data-page-title id="edit-title" className={styles.title}>
         {original ? 'تعديل الصنف' : 'صنف جديد'}
       </h1>
+      <KeptNotice of={kept} />
 
       <div className={styles.grid}>
         {original ? (
@@ -142,10 +206,7 @@ function ItemForm({ items, ...opened }: FormProps) {
             parse={text}
             dir="ltr"
             hint={<Problem message={error('code')} />}
-            onCommit={(code) => {
-              setTouched((t) => ({ ...t, code: true }))
-              patch({ code })
-            }}
+            onCommit={(code) => patch({ code }, { code: true })}
           />
         )}
         <ParsedField<number | null>
@@ -157,10 +218,7 @@ function ItemForm({ items, ...opened }: FormProps) {
           inputMode="numeric"
           dir="ltr"
           hint={<Problem message={error('page')} />}
-          onCommit={(page) => {
-            setTouched((t) => ({ ...t, page: true }))
-            patch({ page })
-          }}
+          onCommit={(page) => patch({ page }, { page: true })}
         />
       </div>
 
@@ -323,7 +381,7 @@ function ItemForm({ items, ...opened }: FormProps) {
         >
           {saving ? 'بيحفظ...' : 'حفظ'}
         </Button>
-        <Link to={target} className={styles.cancel}>
+        <Link to={target} className={styles.cancel} onClick={() => kept.saved()}>
           إلغاء
         </Link>
       </div>

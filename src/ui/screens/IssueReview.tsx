@@ -26,6 +26,10 @@ export function batchCounts(draft: IssueDraft) {
   }
 }
 
+/** A batch with no patient's permit is an ordinary one here: it is said, not warned about. */
+const permitsText = (draft: IssueDraft): string =>
+  draft.permits.length === 0 ? 'من غير إذن مريض' : `${draft.permits.length} إذن`
+
 /** Requested value, issued value, the difference (FR-045). */
 export function Totals({ totals }: { readonly totals: BatchTotals }) {
   const diff = totals.differenceMinor
@@ -83,7 +87,7 @@ export function IssueRecord({ draft, items, totals, overdrawn }: IssueRecordProp
     <>
       <p className={styles.meta}>
         {draft.rep.trim() === '' ? 'من غير مندوب' : <b>{draft.rep}</b>} ·{' '}
-        {formatDay(draft.businessDate)} · {draft.permits.length} إذن
+        {formatDay(draft.businessDate)} · {permitsText(draft)}
       </p>
       <PermitList permits={draft.permits} />
       <CountTable
@@ -133,7 +137,7 @@ function ConfirmSheet({ open, draft, totals, busy, onConfirm, onClose }: Confirm
         <p className={styles.restate} data-testid="confirm-summary">
           <b>{c.items}</b> صنف · <b>{c.pieces}</b> قطعة · بقيمة{' '}
           <b>{formatMoney(totals.issuedMinor)}</b> ج
-          {draft.rep.trim() !== '' ? <> للمندوب {draft.rep.trim()}</> : null}
+          {draft.rep.trim() !== '' ? <> للمندوب {draft.rep.trim()}</> : null} · {permitsText(draft)}
         </p>
         <p className={styles.warnNote}>
           بعد الاعتماد الدفعة مش هتتعدّل. لو طلع فيها غلط، إلغاؤها بيعمل حركات عكسية والأصلية بتفضل

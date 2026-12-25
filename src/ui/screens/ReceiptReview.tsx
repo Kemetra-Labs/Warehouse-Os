@@ -41,6 +41,7 @@ import { PaperButton } from './PermitPaper'
 import { RECEIVE_STEPS, receiveTitle } from './receive/steps'
 import styles from './ReceiptReview.module.css'
 import { buildReviewRows, type ReasonField } from './reviewRows'
+import { docNo, paperNo } from '../../domain/itemLabel'
 
 /** A receipt that is already posted (or cancelled): shown read-only under its seal. */
 export interface SealInfo {
@@ -229,7 +230,7 @@ export function ReceiptReview(props: ReceiptReviewProps) {
   const blocked = unsettled || phase.kind === 'posting'
   // Another device's receipt can arrive while the sheet is open: what it raises is behind the sheet.
   if (confirming && unsettled && phase.kind !== 'posting') setConfirming(false)
-  const docNumber = draft.deliveryNo.trim() === '' ? 'استلام' : `إذن ${draft.deliveryNo.trim()}`
+  const docNumber = draft.deliveryNo.trim() === '' ? 'استلام' : `إذن ${docNo(draft.deliveryNo)}`
 
   const exit = props.onExit ?? props.onFinish ?? (() => undefined)
   const sum = totals(draft)
@@ -255,7 +256,7 @@ export function ReceiptReview(props: ReceiptReviewProps) {
       <header className={styles.head}>
         <div>
           <p className={styles.meta}>
-            {draft.supplier || 'من غير شركة'} · فاتورة {draft.invoiceNo || '—'} ·{' '}
+            {draft.supplier || 'من غير شركة'} · فاتورة {paperNo(draft.invoiceNo)} ·{' '}
             {formatDay(draft.businessDate)}
           </p>
         </div>

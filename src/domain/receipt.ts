@@ -10,6 +10,7 @@ import {
   type ReceiptLine,
 } from './types'
 import { isUnusualPieces, isUnusualPrice } from './unusual'
+import { docNo } from './itemLabel'
 
 /** The editable part of a receipt: header and lines. Status and timestamps live on the document. */
 export interface ReceiptDraft {
@@ -256,7 +257,7 @@ export function numberElsewhere(
       others.map((r) => (r.supplier.trim() === '' ? 'إذن من غير اسم شركة' : r.supplier.trim())),
     ),
   ]
-  const taken = `رقم الإذن ${deliveryNo.trim()} متسجّل قبل كده (${names.join('، ')}).`
+  const taken = `رقم الإذن ${docNo(deliveryNo)} متسجّل قبل كده (${names.join('، ')}).`
   return company === ''
     ? `${taken} لو ده من شركة تانية، اكتب اسمها في بيانات الإذن`
     : `${taken} لو هو نفس الإذن، يبقى متسجّل خلاص وبلاش تعتمده تاني`
@@ -300,7 +301,7 @@ function headerIssues(draft: ReceiptDraft, ctx: ValidationContext): ReceiptIssue
   if (dup) {
     out.push({
       code: 'duplicate-delivery',
-      message: `رقم الإذن ${draft.deliveryNo.trim()} متسجّل قبل كده`,
+      message: `رقم الإذن ${docNo(draft.deliveryNo)} متسجّل قبل كده`,
       existingId: dup.id,
     })
   } else if (elsewhere !== null) {

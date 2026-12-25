@@ -1,5 +1,6 @@
 import { useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
+import { useReportDoubt } from './reportDoubt'
 import { cairoTime, cairoToday } from '../../../domain/dates'
 import { formatDay } from '../../../domain/fieldInput'
 import { HOSPITAL_NAME, STORE_NAME } from '../../../app/nav'
@@ -41,10 +42,12 @@ export interface ReportShellProps {
 /** The day the paper is printed, and the time where one more document can still change it. */
 function Stamp({ timed }: { readonly timed: boolean }) {
   const now = usePrintedAt()
+  const doubt = useReportDoubt()
   return (
     <p className={styles.stamp}>
       طُبع بتاريخ {formatDay(cairoToday(now))}
       {timed ? ` الساعة ${cairoTime(now)}` : ''}
+      {doubt ? ` · ${doubt.paper}` : ''}
     </p>
   )
 }
@@ -133,6 +136,7 @@ export function ReportShell(props: ReportShellProps) {
   const { title, subtitle, controls, children, onDownload, signatures = [], empty } = props
   const { back = { to: '/more', label: 'المزيد' } } = props
   usePageBar(title, back)
+  const doubt = useReportDoubt()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const paper = useRef<HTMLElement>(null)
@@ -157,6 +161,11 @@ export function ReportShell(props: ReportShellProps) {
         <Link to={back.to}>{back.label}</Link>
       </nav>
       <Official />
+      {doubt ? (
+        <p className={styles.notice} role="status" data-testid="report-doubt">
+          {doubt.screen}
+        </p>
+      ) : null}
       <header className={styles.head}>
         <div>
           <h1 data-page-title id="report-title" className={styles.title}>

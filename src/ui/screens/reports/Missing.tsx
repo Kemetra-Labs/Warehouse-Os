@@ -37,6 +37,7 @@ import { Claim, ClaimNotices, ClaimTotal, papersOf } from './Claim'
 import styles from './Missing.module.css'
 import { ReportShell } from './ReportShell'
 import report from './Reports.module.css'
+import { docNo, paperNo } from '../../../domain/itemLabel'
 
 const KINDS: readonly { readonly kind: SettlementKind; readonly label: string }[] = [
   { kind: 'came', label: 'الشركة كمّلته' },
@@ -128,7 +129,7 @@ export function CloseForm({ shortage, receipts, shortages, today, onSave }: Clos
                   }}
                 />
                 <span>
-                  إذن {a.deliveryNo || '—'} · {formatDay(a.day)} · فيه {countOf(a.free, 'piece')}
+                  إذن {paperNo(a.deliveryNo)} · {formatDay(a.day)} · فيه {countOf(a.free, 'piece')}
                 </span>
               </label>
             ))}
@@ -192,7 +193,7 @@ function Written({
   const from = receipts.find((r) => r.id === of.ref)
   const how: ReactNode =
     of.kind === 'came' ? (
-      <Link to={`/receive/${of.ref}`}>جت في إذن {from?.deliveryNo.trim() || '—'}</Link>
+      <Link to={`/receive/${of.ref}`}>جت في إذن {paperNo(from?.deliveryNo)}</Link>
     ) : of.kind === 'credit' ? (
       <>إشعار خصم {of.ref}</>
     ) : (
@@ -241,7 +242,7 @@ function InvoiceButton({ of }: { readonly of: Shortage }) {
       </Button>
       <BottomSheet
         open={open}
-        title={of.invoiceNo === '' ? 'صورة الفاتورة' : `فاتورة ${of.invoiceNo}`}
+        title={of.invoiceNo === '' ? 'صورة الفاتورة' : `فاتورة ${docNo(of.invoiceNo)}`}
         onClose={() => setOpen(false)}
       >
         <div className={styles.form}>
@@ -412,7 +413,7 @@ export default function Missing() {
               <Written
                 key={o.id}
                 of={{ ...o, void: false, overdrawn: false }}
-                about={`${itemsByCode.get(o.itemCode)?.nameAr ?? o.itemCode} · إذن ${o.deliveryNo || '—'}`}
+                about={`${itemsByCode.get(o.itemCode)?.nameAr ?? o.itemCode} · إذن ${paperNo(o.deliveryNo)}`}
                 receipts={receipts}
                 onRemove={remove}
               />

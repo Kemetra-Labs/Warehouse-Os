@@ -72,7 +72,7 @@ it('shows the item the camera read last, with its size and a count to put right'
 
   type(card()!.querySelector('input'), '7')
   const inList = host.querySelector<HTMLInputElement>(
-    `[aria-label="العدد الفعلي: ${ITEM_B.nameAr}"]`,
+    `[aria-label^="العدد الفعلي: ${ITEM_B.nameAr}"]`,
   )
   expect(inList?.value).toBe('7')
 
@@ -97,8 +97,38 @@ it('does not swap the item under a number being typed on the card', async () => 
   await scan('6001234567890')
   expect(card()?.textContent).toContain(ITEM_B.nameAr)
   const of = (name: string) =>
-    host.querySelector<HTMLInputElement>(`[aria-label="العدد الفعلي: ${name}"]`)?.value
+    host.querySelector<HTMLInputElement>(`[aria-label^="العدد الفعلي: ${name}"]`)?.value
   expect(of(ITEM_A.nameAr)).toBe('')
   expect(of(ITEM_B.nameAr)).toBe('2')
   expect(host.querySelector('[data-testid="notice"]')?.textContent).toContain('خلّص كتابة العدد')
+})
+
+it('names the size beside the item, and in the label of its field', () => {
+  act(() => root.render(<Harness />))
+  const field = host.querySelector(`[aria-label^="العدد الفعلي: ${ITEM_B.nameAr}"]`)!
+  expect(field.getAttribute('aria-label')).toContain('3.5x20')
+  expect(field.closest('li')?.querySelector('b [data-testid="size"]')?.textContent).toBe('3.5x20')
+})
+
+it('starts each search over, and Enter goes to the count of the item found', () => {
+  act(() => root.render(<Harness />))
+  const search = host.querySelector<HTMLInputElement>('input[type="search"]')!
+  const enter = () =>
+    act(
+      () =>
+        void search.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })),
+    )
+  act(() => search.focus())
+  enter()
+  expect(document.activeElement).toBe(search)
+  type(search, ITEM_B.nameAr)
+  enter()
+  expect(document.activeElement?.getAttribute('aria-label')).toContain(ITEM_B.nameAr)
+  act(() => search.focus())
+  expect([search.selectionStart, search.selectionEnd]).toEqual([0, ITEM_B.nameAr.length])
+
+  // A handheld reader's next code must not be typed into a count.
+  type(search, '6001234567891')
+  enter()
+  expect(document.activeElement).toBe(search)
 })

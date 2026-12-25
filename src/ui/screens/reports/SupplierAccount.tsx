@@ -24,6 +24,7 @@ import { ReportShell } from './ReportShell'
 import { SortTh, useSort, type SortColumns } from './sort'
 import styles from './Reports.module.css'
 import { usePeriod } from './usePeriod'
+import { paperNo } from '../../../domain/itemLabel'
 
 const explain = `${styles.explain} ${styles.keep}`
 const notice = `${styles.notice} ${styles.keep}`
@@ -166,7 +167,7 @@ function Rows(props: {
 }
 
 const papersOf = (r: { readonly deliveryNo: string; readonly invoiceNo: string }): string =>
-  `إذن ${r.deliveryNo || '—'} · فاتورة ${r.invoiceNo || '—'}`
+  `إذن ${paperNo(r.deliveryNo)} · فاتورة ${paperNo(r.invoiceNo)}`
 
 /** Line by line, what the company is asked for: the item, how many, and what was written about it. */
 function Differences({ rows }: { readonly rows: readonly Difference[] }) {
@@ -393,8 +394,8 @@ function Statement({ of }: { readonly of: SupplierStatement }) {
         rows={of.receipts.map((r) => ({
           ...r,
           key: r.id,
-          title: <Link to={`/receive/${r.id}`}>إذن {r.deliveryNo || '—'}</Link>,
-          detail: `فاتورة ${r.invoiceNo || '—'} · ${formatDay(r.day)}`,
+          title: <Link to={`/receive/${r.id}`}>إذن {paperNo(r.deliveryNo)}</Link>,
+          detail: `فاتورة ${paperNo(r.invoiceNo)} · ${formatDay(r.day)}`,
         }))}
       />
     </>

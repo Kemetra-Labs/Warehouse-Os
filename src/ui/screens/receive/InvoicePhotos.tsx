@@ -6,6 +6,7 @@ import {
 } from '../../../data/repos/invoicePages'
 import { pageName, type InvoicePage } from '../../../domain/invoicePages'
 import { PagePhotos } from '../../components/PagePhotos'
+import { docNo } from '../../../domain/itemLabel'
 
 const NOT_YET = 'صور الفواتير هتشتغل بعد ما نسخة البرنامج الجديدة تتنشر على السيرفر.'
 const NONE: readonly InvoicePage[] = []
@@ -30,7 +31,7 @@ export function InvoicePhotos({ receiptId, invoiceNo, differs, cancelled }: Invo
     <PagePhotos
       title="صورة فاتورة الشركة"
       of="الفاتورة"
-      name={no === '' ? 'الفاتورة' : `فاتورة ${no}`}
+      name={no === '' ? 'الفاتورة' : `فاتورة ${docNo(no)}`}
       fileName={(n) => pageName(no, n)}
       listLabel="ورق الفاتورة"
       takeLabel="صوّر الفاتورة"

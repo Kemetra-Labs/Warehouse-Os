@@ -11,6 +11,7 @@ import { searchHay, searchWords } from './search'
 import { isLoan, loanWord } from './loan'
 import { isSupplierReturn } from './supplierReturn'
 import { MOVEMENT_TYPE_LIST, type Movement, type MovementSource } from './types'
+import { docNo, ltrNumbers } from './itemLabel'
 
 export type MovementType = (typeof MOVEMENT_TYPE_LIST)[number]
 export type SourceKind = MovementSource['kind']
@@ -127,7 +128,7 @@ function documentOf(
     const r = source.id === null ? undefined : receipts.get(source.id)
     const no = nonEmpty(r?.deliveryNo) ? r.deliveryNo : m.docNumber
     return {
-      label: nonEmpty(no) ? `إذن ${no}` : 'إذن استلام',
+      label: nonEmpty(no) ? `إذن ${docNo(no)}` : 'إذن استلام',
       link: source.id === null ? itemLink(m.itemCode) : `/receive/${encodeURIComponent(source.id)}`,
       cancelled: r?.status === 'cancelled',
       reason: r?.cancelReason ?? null,
@@ -152,7 +153,7 @@ function documentOf(
     }
   }
   if (source.kind === 'import') {
-    const parts = ['من ملف الإكسيل', m.docNumber, m.reference].filter(nonEmpty)
+    const parts = ['من ملف الإكسيل', ltrNumbers(m.docNumber ?? ''), m.reference].filter(nonEmpty)
     return { label: parts.join(' · '), link: itemLink(m.itemCode), cancelled: false, reason: null }
   }
   if (isLoan(m)) {
@@ -160,7 +161,7 @@ function documentOf(
     const parts = [
       m.reverses === null ? word : `إلغاء ${word}`,
       m.supplier,
-      m.docNumber === null ? null : `إذن ${m.docNumber}`,
+      m.docNumber === null ? null : `إذن ${docNo(m.docNumber)}`,
       m.reason === word ? null : m.reason,
     ]
     return {
@@ -172,7 +173,7 @@ function documentOf(
   }
   if (isSupplierReturn(m)) {
     const what = m.reverses === null ? 'مرتجع للشركة' : 'إلغاء مرتجع للشركة'
-    const parts = [what, m.docNumber === null ? null : `إذن ${m.docNumber}`, m.reason]
+    const parts = [what, m.docNumber === null ? null : `إذن ${docNo(m.docNumber)}`, m.reason]
     return {
       label: parts.filter(nonEmpty).join(' · '),
       link: `/company-return/${source.id}`,

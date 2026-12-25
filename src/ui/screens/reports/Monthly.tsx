@@ -9,6 +9,7 @@ import { downloadMonthly } from '../exportActions'
 import { askedMonth, MonthField } from './MonthField'
 import { MonthlyTable } from './MonthlyTable'
 import { ReportShell } from './ReportShell'
+import { ReportDoubtProvider, useDoubtNow } from './reportDoubt'
 import { signedOrDash, monthLabel } from './text'
 import { ItemName } from '../../components/ItemName'
 import { useCairoToday } from '../../useCairoToday'
@@ -16,6 +17,14 @@ import styles from './Reports.module.css'
 
 /** كشف الحركة الشهري: what each item started with, what moved, and what it ended with. */
 export default function Monthly() {
+  return (
+    <ReportDoubtProvider value={useDoubtNow()}>
+      <MonthlyReport />
+    </ReportDoubtProvider>
+  )
+}
+
+function MonthlyReport() {
   const { stored, movements } = useData()
   const today = useCairoToday()
   const [params, setParams] = useSearchParams()

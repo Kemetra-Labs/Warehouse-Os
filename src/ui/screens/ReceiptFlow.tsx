@@ -24,6 +24,7 @@ import { useDraftAutosave, type AutosaveAdapter } from './useDraftAutosave'
 import { draftOf, useReceiptLoad } from './useReceiptLoad'
 import { ReceiptPaper } from './PermitPaper'
 import styles from './Receive.module.css'
+import { docNo } from '../../domain/itemLabel'
 
 const NOT_LOADED: CancelAttempt = {
   ok: false,
@@ -183,7 +184,7 @@ function ReceiptEditor({ id, initial, sealed, isNew, onNew }: EditorProps) {
           posted ? (
             <SignedPapers
               docId={id}
-              name={`إذن استلام ${posted.deliveryNo.trim()}`}
+              name={`إذن استلام ${docNo(posted.deliveryNo)}`}
               cancelled={posted.status === 'cancelled'}
             />
           ) : null

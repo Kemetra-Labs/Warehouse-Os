@@ -19,6 +19,7 @@ import {
 import type { SearchClass } from '../../domain/search'
 import type { Item, ReceiptLine } from '../../domain/types'
 import type { ScanCode, ScanFeedback } from '../../scan/types'
+import { docNo } from '../../domain/itemLabel'
 
 /** What a search did: a scan's answers, or several items to choose from. */
 export type SearchFeedback = ScanFeedback | 'choose'
@@ -55,7 +56,8 @@ export interface ReceiveFlow {
   readonly chooseItems: readonly Item[] | null
   /** The line whose GTIN is being linked to an item; null when no resolver is open. */
   readonly resolving: ResolveTarget | null
-  onCode(code: ScanCode): ScanFeedback
+  /** `refusal`: why nothing may be counted now. It is said in place of counting the read. */
+  onCode(code: ScanCode, refusal?: string | null): ScanFeedback
   onSearch(cls: SearchClass): SearchFeedback
   /** What is in the search field now, on every keystroke. */
   onSearchText(text: string): void
@@ -179,7 +181,9 @@ export function useReceiveFlow(input: ReceiveFlowInput): ReceiveFlow {
       return 'known'
     }
     onChange(next)
-    setNotice(numberElsewhere(existing, next, selfId) ?? `رقم الإذن اتملى من الكود: ${deliveryNo}`)
+    setNotice(
+      numberElsewhere(existing, next, selfId) ?? `رقم الإذن اتملى من الكود: ${docNo(deliveryNo)}`,
+    )
     return 'known'
   }
 
@@ -217,7 +221,11 @@ export function useReceiveFlow(input: ReceiveFlowInput): ReceiveFlow {
     notice,
     chooseItems,
     resolving,
-    onCode(code) {
+    onCode(code, refusal = null) {
+      if (refusal !== null) {
+        setNotice(refusal)
+        return 'blocked'
+      }
       const got = applyOutcome(interpretScan(items, code))
       return got === 'choose' ? 'known' : got
     },

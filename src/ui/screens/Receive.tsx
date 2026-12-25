@@ -13,7 +13,7 @@ import { receiptTotalMinor, type ExistingReceipt, type ReceiptDraft } from '../.
 import { classify, isBarcode } from '../../domain/search'
 import type { Item, ReceiptLine } from '../../domain/types'
 import { Scanner } from '../../scan/Scanner'
-import type { ScanSource } from '../../scan/types'
+import type { ScanCode, ScanFeedback, ScanSource } from '../../scan/types'
 import { Button } from '../components/Button'
 import { DeleteDraft } from '../components/DeleteDraft'
 import { FieldValidityProvider } from '../components/FieldValidity'
@@ -88,6 +88,8 @@ function summaryRows(draft: ReceiptDraft, pending: ReceiptLine | null): SummaryR
     { label: 'القيمة (ج)', value: formatMoney(receiptTotalMinor(lines)) },
   ]
 }
+
+const FINISH_TYPING = 'خلّص كتابة الأول (المس برّه الخانة) وبعدين اقرا الصنف.'
 
 /** What to fill in first on an open line that cannot join yet, in the order the card asks for it. */
 const MISSING = [
@@ -189,17 +191,27 @@ export function Receive(props: ReceiveProps) {
   useEffect(() => {
     if (read !== null) lookUp.current(read.text)
   }, [read])
-  /** Enter goes through the open line's fields, and from the last one back to the search. */
+  /**
+   * On a laptop Enter goes through the open line's fields, and from the last one back to the search.
+   * On a phone it puts the keyboard away, and the camera counts again.
+   */
   const onLineKey = (e: KeyboardEvent<HTMLDivElement>): void => {
     const from = e.target
-    if (!desk || e.defaultPrevented || e.key !== 'Enter' || !(from instanceof HTMLInputElement))
-      return
+    if (e.defaultPrevented || e.key !== 'Enter' || !(from instanceof HTMLInputElement)) return
     e.preventDefault()
+    if (!desk) return from.blur()
     if (from.getAttribute('aria-invalid') === 'true') return
     const fields = [...e.currentTarget.querySelectorAll('input')]
     const next = fields[fields.indexOf(from) + 1] ?? search.current
     next?.focus()
     next?.select()
+  }
+  const onCode = (code: ScanCode): ScanFeedback => {
+    const at = document.activeElement
+    // A read now would change the number, or join the line, under the keys. The search holds nothing
+    // of the receipt, and on a laptop the focus rests in it.
+    const typing = at instanceof HTMLInputElement && at !== search.current
+    return flow.onCode(code, typing ? FINISH_TYPING : null)
   }
   const exit = props.onExit ?? (() => undefined)
   const savedAsDraft = !isBlankDraft(draft)
@@ -255,7 +267,7 @@ export function Receive(props: ReceiveProps) {
       <Scanner
         fill
         source={scanSource}
-        onCode={flow.onCode}
+        onCode={onCode}
         onUnavailable={() => setCameraOff(true)}
         onEnlarge={largeCamera ? undefined : () => setLargeCamera(true)}
       />
