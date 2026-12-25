@@ -53,6 +53,12 @@ export const REPORT_LINKS: readonly MoreLink[] = [
     icon: 'M4 8h13M13 4l4 4-4 4M20 16H7M11 12l-4 4 4 4',
   },
   {
+    to: '/reports/repeated',
+    label: 'العجز المتكرر في الجرد',
+    hint: 'اللي بيطلع ناقص كل جرد، واتصرف منه إيه بينهم',
+    icon: 'M5 4h14v16H5zM8 9h8M8 13h5M15 17l2-2 2 2',
+  },
+  {
     to: '/reports/stagnant',
     label: 'الأصناف الراكدة',
     hint: 'اللي واقف على الرف من شهور، وقيمته',
@@ -176,6 +182,7 @@ const GROUPED = [
     paths: [
       '/reports/expiry',
       '/reports/shortages',
+      '/reports/repeated',
       '/reports/stagnant',
       '/reports/prices',
       '/reports/batch',

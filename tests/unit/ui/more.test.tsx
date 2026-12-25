@@ -83,6 +83,7 @@ describe('More', () => {
         [
           ['/reports/expiry', 'الصلاحيات'],
           ['/reports/shortages', 'العجز والبدائل'],
+          ['/reports/repeated', 'العجز المتكرر في الجرد'],
           ['/reports/stagnant', 'الأصناف الراكدة'],
           ['/reports/prices', 'تغير الأسعار'],
           ['/reports/batch', 'تتبّع تشغيلة'],

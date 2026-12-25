@@ -29,9 +29,9 @@ export interface StagnantRow {
 }
 
 /** How the workbook marks what a count found missing: written as an issue, but nobody took it. */
-const COUNT_LOSS_NOTE = 'تسوية عجز الجرد'
+export const COUNT_LOSS_NOTE = 'تسوية عجز الجرد'
 
-const isImported = (m: MovementRow, note: string): boolean =>
+export const isImported = (m: MovementRow, note: string): boolean =>
   m.source.kind === 'import' && (m.note ?? '').trim() === note
 
 /** Movements that still stand: neither a cancel nor something cancelled. */

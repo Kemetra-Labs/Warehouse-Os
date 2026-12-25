@@ -156,6 +156,9 @@ export default function CountStart() {
               </li>
             ))}
           </ul>
+          <Link to="/reports/repeated" className={styles.link}>
+            الأصناف اللي بتطلع ناقصة كل جرد
+          </Link>
         </>
       ) : null}
     </section>
