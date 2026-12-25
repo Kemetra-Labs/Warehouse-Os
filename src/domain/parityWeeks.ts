@@ -35,7 +35,10 @@ export function weekOf(iso: string): string {
   return new Date(at - sinceSaturday * DAY_MS).toISOString().slice(0, 10)
 }
 
-export const parityWeekSchema = fields.refine((w) => w.id === weekOf(w.day))
+export const parityWeekSchema = fields.refine(
+  // Asked even when the day itself was refused.
+  (w) => isRealDay(w.day) && w.id === weekOf(w.day),
+)
 
 export function parityWeek(
   report: Pick<ParityReport, 'total' | 'balanceMatched'>,

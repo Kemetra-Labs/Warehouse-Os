@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => ({
   save: vi.fn(),
   current: vi.fn(),
   entries: [] as unknown[],
+  invalid: [] as unknown[],
   weeks: {} as Record<string, unknown>,
 }))
 
@@ -30,6 +31,8 @@ vi.mock('../../../src/data/DataProvider', () => ({
     items: mocks.here,
     stored: { items: mocks.here, entries: mocks.entries },
     movements: [],
+    stale: false,
+    invalidDocs: mocks.invalid,
     serverConfirmed: mocks.confirmed,
     settings: { ...DEFAULT_SETTINGS, workbookImport: mocks.imported },
   }),
@@ -69,6 +72,7 @@ beforeEach(() => {
   mocks.imported = null
   mocks.confirmed = true
   mocks.entries = []
+  mocks.invalid = []
   mocks.current.mockReset().mockResolvedValue(true)
   mocks.save.mockReset().mockResolvedValue(undefined)
   mocks.weeks = { parityWeeks: [], loaded: true, confirmed: true, denied: false }
@@ -284,6 +288,13 @@ describe('the weekly comparison', () => {
     await flush()
     expect(mocks.current).toHaveBeenLastCalledWith(['e1', 'e2'])
     expect(mocks.save).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not ask to wait for a document it cannot read', async () => {
+    mocks.invalid = [{ collection: 'entries', id: 'e1', message: 'x' }]
+    await open(0)
+    expect(mocks.current).not.toHaveBeenCalled()
+    expect(note()).toContain('مش كاملة')
   })
 
   it('says so when it was refused, and when the rules are older', async () => {

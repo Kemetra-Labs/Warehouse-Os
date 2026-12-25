@@ -30,6 +30,8 @@ const NOTES: Readonly<Record<Saving, string>> = {
 }
 const WAITING =
   'النتيجة لسه ما اتسجلتش: بنتأكد من السيرفر إن بيانات الجهاز ده كاملة. خليك في الصفحة والنت شغّال.'
+const INCOMPLETE =
+  'النتيجة مش هتتسجّل، لأن بيانات الجهاز ده مش كاملة. اقفل البرنامج وافتحه تاني. ولو فيه مستندات مش مقروءة، راجعها في «المستندات اللي ما اتبعتتش».'
 const OLD_RULES =
   'النتيجة مش هتتسجّل دلوقتي، لأن قواعد السيرفر قديمة. انشر نسخة البرنامج الجديدة واختار الملف تاني.'
 
@@ -39,19 +41,26 @@ export interface ComparedFile {
   readonly report: ParityReport
 }
 
+/** What this device lacks will not come by waiting: a document it cannot read, or a stopped listener. */
+function useIncomplete(): boolean {
+  const { stale, invalidDocs } = useData()
+  return stale || invalidDocs.some((d) => d.collection === 'entries')
+}
+
 /**
  * Records a comparison once, when the server holds the very ledger that was compared: another
  * device's document this one has not heard of, or one still waiting here, would make it untrue.
  */
 function useRecorded(compared: ComparedFile | null): Saving | null {
   const { movements, stored, serverConfirmed } = useData()
+  const broken = useIncomplete()
   const { confirmed } = useParityWeeks()
   const online = useOnline()
   const [state, setState] = useState<{ file: object; saving: Saving } | null>(null)
   const taken = useRef<object | null>(null)
   const { entries } = stored
   useEffect(() => {
-    if (!compared || !online || !serverConfirmed || !confirmed) return
+    if (!compared || broken || !online || !serverConfirmed || !confirmed) return
     const { file, report } = compared
     if (taken.current === file) return
     let over = false
@@ -76,7 +85,7 @@ function useRecorded(compared: ComparedFile | null): Saving | null {
     return () => {
       over = true
     }
-  }, [compared, online, serverConfirmed, confirmed, movements, entries])
+  }, [compared, broken, online, serverConfirmed, confirmed, movements, entries])
   return compared && state?.file === compared.file ? state.saving : null
 }
 
@@ -91,11 +100,20 @@ function stateText(state: WeekState, week: ParityWeek): string {
 export function ExcelRetirement({ compared }: { readonly compared: ComparedFile | null }) {
   const { parityWeeks, loaded, denied } = useParityWeeks()
   const saving = useRecorded(compared)
+  const broken = useIncomplete()
   const { weeks, count, ready, matchedOn, comparedThisWeek } = retirement(
     parityWeeks,
     cairoToday(new Date(useNow())),
   )
-  const note = denied ? OLD_RULES : saving ? NOTES[saving] : compared ? WAITING : null
+  const note = denied
+    ? OLD_RULES
+    : saving
+      ? NOTES[saving]
+      : compared
+        ? broken
+          ? INCOMPLETE
+          : WAITING
+        : null
   return (
     <section className={styles.panel} aria-labelledby="retire-title" data-testid="retirement">
       <h2 id="retire-title" className={styles.title}>

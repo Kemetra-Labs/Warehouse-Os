@@ -81,6 +81,7 @@ describe('when the workbook can be let go', () => {
   it('reads no week whose day is not in it', () => {
     expect(parityWeekSchema.safeParse(week('2026-12-19', 1)).success).toBe(true)
     expect(parityWeekSchema.safeParse(week('2026-12-20', 1)).success).toBe(false)
+    expect(parityWeekSchema.safeParse(week('2026-13-45', 1)).success).toBe(false)
   })
 
   it('is not broken by a week with no comparison', () => {
