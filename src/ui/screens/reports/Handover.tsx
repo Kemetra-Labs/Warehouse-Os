@@ -234,14 +234,13 @@ function loansLine(loans: readonly Loan[], side: LoanSide): Listed {
 }
 
 function linesOf(file: File, day: string): readonly Listed[] {
-  const since = file.countedFrom === null ? '' : ` من ${formatDay(file.countedFrom)}`
   const missingPieces = file.missing.reduce((n, s) => n + s.remaining, 0)
   const differences: readonly Listed[] =
     file.differences.length === 0
       ? [
           {
             title: 'فروق الجرد',
-            holds: file.counts === 0 ? 'مفيش جرد متسجّل' : `الجرد${since} مطابق من غير فروق`,
+            holds: file.counts === 0 ? 'مفيش جرد متسجّل' : 'مفيش فروق في اللي اتعدّ',
             minor: null,
             to: '/count',
           },
@@ -253,7 +252,7 @@ function linesOf(file: File, day: string): readonly Listed[] {
           ] as const
         ).map(([title, sum]) => ({
           title,
-          holds: sum.pieces === 0 ? 'مفيش' : `${countOf(sum.pieces, 'piece')}${since}`,
+          holds: sum.pieces === 0 ? 'مفيش' : countOf(sum.pieces, 'piece'),
           minor: sum.pieces === 0 ? null : sum.minor,
           to: '/count',
         }))
@@ -338,8 +337,28 @@ function Summary({ lines }: { readonly lines: readonly Listed[] }) {
 function Warnings({ file, items }: { readonly file: File; readonly items: Items }) {
   const below = file.held.filter((h) => h.balance < 0)
   const unpriced = file.held.filter((h) => h.balance !== 0 && h.priceMinor === 0)
+  const over = file.loans.filter((l) => l.over > 0)
   return (
     <>
+      {file.repeated.length > 0 ? (
+        <p className={keptNotice}>
+          المحضر مش نهائي: إذن متسجّل أكتر من مرة، فالرصيد وقيمته والناقص ممكن يكونوا محسوبين مرتين
+          (
+          {file.repeated.map((d, i) => (
+            <span key={d.receipts.map((r) => r.id).join()}>
+              {i > 0 ? '، ' : ''}
+              إذن <Bdi>{d.deliveryNo}</Bdi>
+            </span>
+          ))}
+          ). الغي الزيادة قبل ما حد يوقّع.
+        </p>
+      ) : null}
+      {over.length > 0 ? (
+        <p className={keptNotice}>
+          المحضر مش نهائي: متسجّل رجوع زيادة عن السلفة (إذن {over.map((l) => l.number).join('، ')}).
+          راجعه من «السلف مع المستشفيات».
+        </p>
+      ) : null}
       {below.length > 0 ? (
         <p className={keptNotice}>
           رصيد بالسالب في {countOf(below.length, 'item')} (
@@ -355,9 +374,9 @@ function Warnings({ file, items }: { readonly file: File; readonly items: Items 
       {file.uncounted > 0 ? (
         <p className={keptNotice}>
           {file.countedFrom === null
-            ? 'مفيش جرد للمخزن كله متسجّل على البرنامج'
-            : `آخر جرد للمخزن كله يوم ${formatDay(file.countedFrom)}`}
-          ، وأصناف ليها رصيد ما اتعدّتش ({file.uncounted}). رصيدها من الدفتر بس.
+            ? 'مفيش جرد للمخزن كله متسجّل على البرنامج، وأصناف ليها رصيد ما اتعدّتش'
+            : `آخر جرد على المخزن كله كان يوم ${formatDay(file.countedFrom)}، وأصناف ليها رصيد ما اتعدّتش فيه ولا بعده`}{' '}
+          ({file.uncounted}). رصيدها من الدفتر بس.
         </p>
       ) : null}
       {file.settledTwice.length > 0 ? (
@@ -453,13 +472,13 @@ export default function Handover() {
         }
       >
         {file.drafts > 0 ? (
-          <p className={styles.notice}>
-            لسه فيه مستندات ما اتعتمدتش ({file.drafts})، فهي مش في المحضر. اعتمدها أو امسحها من{' '}
-            <Link to="/">الصفحة الرئيسية</Link> قبل ما تطبع.
+          <p className={keptNotice}>
+            لسه فيه مستندات ما اتعتمدتش ({file.drafts})، فهي مش في المحضر.{' '}
+            <Link to="/">اعتمدها أو امسحها قبل التوقيع</Link>.
           </p>
         ) : null}
         {day < today && file.postedLate > 0 ? (
-          <p className={styles.notice}>
+          <p className={keptNotice}>
             {file.postedLate} حركة بتاريخ اليوم ده أو قبله اتسجلت بعده. لو المحضر اتطبع قبل كده،
             الأرقام هنا ممكن تختلف عنه.
           </p>
@@ -470,11 +489,11 @@ export default function Handover() {
           <>
             <HowCounted onPaper>
               الأرصدة من الدفتر بعد تسوية فروق الجرد، بآخر سعر متسجّل لحد اليوم ده. السلف اللي لينا
-              مش جوه الأرصدة، واللي علينا جواها. الناقص على الشركات بسعر الفاتورة. القيم دي مش
-              بتتجمع على بعض. لو جهاز تاني شغّال من غير نت، اللي عليه بيظهر هنا بعد ما يتبعت.
+              مش جوه الأرصدة، واللي علينا ما اتخصمتش منها. الناقص على الشركات بسعر الفاتورة. القيم
+              دي مش بتتجمع على بعض. لو جهاز تاني شغّال من غير نت، اللي عليه بيظهر هنا بعد ما يتبعت.
             </HowCounted>
             <Warnings file={file} items={byCode} />
-            <ClaimNotices unknown={unknown} twice={file.twice} oversettled={file.oversettled} />
+            <ClaimNotices unknown={unknown} twice={[]} oversettled={file.oversettled} />
             <Summary lines={linesOf(file, day)} />
             <p className={keptNote} data-tail>
               {declaration(reason, ...names)}
@@ -489,12 +508,11 @@ export default function Handover() {
         </ReportPaper>
       ) : null}
       {file.differences.length > 0 ? (
-        <ReportPaper
-          title="فروق الجرد"
-          subtitle={file.countedFrom === null ? asOf : `من ${formatDay(file.countedFrom)} ${asOf}`}
-          signatures={signatures}
-        >
-          <p className={keptNote}>الفروق دي اتسجّلت تسويات، والأرصدة في المحضر محسوبة بعدها.</p>
+        <ReportPaper title="فروق الجرد" subtitle={asOf} signatures={signatures}>
+          <p className={keptNote}>
+            فروق كل صنف من آخر جرد للمخزن كله اتعدّ فيه. اتسجّلت تسويات، والأرصدة في المحضر محسوبة
+            بعدها.
+          </p>
           <DifferencesTable file={file} items={byCode} />
         </ReportPaper>
       ) : null}

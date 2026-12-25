@@ -88,16 +88,44 @@ describe('the custody handover', () => {
       counts: [
         count('old', '2026-09-01', { lines: [line('SCR-01', 50, 1)] }),
         count('all', '2026-10-20', { lines: [line('SCR-01', 8, 5), line('SCR-02', 4, 4)] }),
-        count('part', '2026-10-22', { scope: 'مسامير', lines: [line('SCR-02', 4, 6)] }),
+        count('part', '2026-10-22', {
+          scope: 'مسامير',
+          lines: [{ ...line('SCR-02', 4, 6), countedAtMs: Date.UTC(2026, 9, 21, 9) }],
+        }),
         count('later', '2026-10-26'),
       ],
     })
     expect(f.countedFrom).toBe('2026-10-20')
-    expect(f.counts).toBe(2)
+
     expect(f.differences.map((d) => d.count.id)).toEqual(['all', 'part'])
     expect(f.shortage).toEqual({ pieces: 3, minor: 3_000 })
     expect(f.surplus).toEqual({ pieces: 2, minor: 2_000 })
-    expect(f.held.map((h) => h.countedOn)).toEqual(['2026-10-20', '2026-10-22'])
+    expect(f.held.map((h) => h.countedOn)).toEqual(['2026-10-20', '2026-10-21'])
+  })
+
+  it('keeps the difference of an item that a later count of the whole store left out', () => {
+    const f = file({
+      counts: [
+        count('full', '2026-10-01', { lines: [line('SCR-01', 50, 10), line('SCR-02', 4, 4)] }),
+        count('partial', '2026-10-20', { lines: [line('SCR-02', 4, 4)] }),
+      ],
+    })
+    expect(f.differences.map((d) => [d.count.id, d.line.itemCode])).toEqual([['full', 'SCR-01']])
+    expect(f.shortage.pieces).toBe(40)
+  })
+
+  it('tells a difference settled twice as the counts stood on the day', () => {
+    const undone = { status: 'cancelled', cancelledAt: at('2026-10-28') } as const
+    const a = count('a', '2026-10-20')
+    expect(file({ counts: [a, count('b', '2026-10-20', undone)] }).settledTwice).toEqual(['SCR-01'])
+    expect(file({ counts: [a, count('b', '2026-10-27')] }).settledTwice).toEqual([])
+  })
+
+  it('names a delivery posted twice even when nothing of it was short', () => {
+    const lines = receiptDoc().lines.slice(1)
+    const f = file({ receipts: [receiptDoc({ lines }), receiptDoc({ id: 'r2', lines })] })
+    expect(f.missing).toEqual([])
+    expect(f.repeated.map((d) => d.deliveryNo)).toEqual(['D-77/2'])
   })
 
   it('takes every count when the whole store was never counted', () => {

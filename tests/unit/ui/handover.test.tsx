@@ -109,8 +109,8 @@ it('says what each part is worth, and adds none of them together', async () => {
   await mount()
   expect(summary()).toEqual([
     ['الأرصدة في المخزن', 'صنف واحد برصيد', '878.50'],
-    ['عجز في الجرد', 'قطعة واحدة من 20/10/2026', '10.00'],
-    ['زيادة في الجرد', 'قطعتين من 20/10/2026', '10.00'],
+    ['عجز في الجرد', 'قطعة واحدة', '10.00'],
+    ['زيادة في الجرد', 'قطعتين', '10.00'],
     ['سلف لينا عند مستشفيات', 'عدد الأذون 1 · 4 قطع', '502.00'],
     ['سلف علينا لمستشفيات', 'عدد الأذون 1 · قطعتين', '251.00'],
     ['الناقص المستحق على الشركات', 'قطعتين', '251.00'],
@@ -154,6 +154,19 @@ it('warns on the paper of what is below zero, unpriced or not counted', async ()
   expect(kept).toContain('رصيد بالسالب في صنف واحد')
   expect(kept).toContain('سعرها صفر')
   expect(kept).toContain('مفيش جرد للمخزن كله متسجّل')
+})
+
+it('warns on the first page of a delivery posted twice, though nothing was short', async () => {
+  const lines = receiptDoc().lines.slice(1)
+  mocks.data = {
+    ...mocks.data,
+    receipts: [receiptDoc({ lines }), receiptDoc({ id: 'r2', lines })],
+  }
+  await mount()
+  const first = host.querySelector('[data-report]')
+  expect(first?.querySelector('p[class*="keep"][class*="notice"]')?.textContent).toContain(
+    'فالرصيد وقيمته والناقص ممكن يكونوا محسوبين مرتين (إذن D-77/2)',
+  )
 })
 
 it('has nothing to print of an empty store', async () => {
