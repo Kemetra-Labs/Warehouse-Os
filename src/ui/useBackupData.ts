@@ -6,6 +6,7 @@ import { useInvoicePages } from '../data/InvoicePagesProvider'
 import { useKits } from '../data/KitsProvider'
 import { useOrders } from '../data/OrdersProvider'
 import { isOpenEntry } from '../data/outbox'
+import { useParityWeeks } from '../data/ParityWeeksProvider'
 import { usePastOrders } from '../data/PastOrdersProvider'
 import { usePhotos } from '../data/PhotosProvider'
 import { useSettlements } from '../data/SettlementsProvider'
@@ -34,13 +35,14 @@ export function useBackupData(): BackupSource {
   const { past, ...pastAre } = usePastOrders()
   const { kits, ...kitsAre } = useKits()
   const { settlements, ...settlementsAre } = useSettlements()
+  const { parityWeeks, ...weeksAre } = useParityWeeks()
   const { pages, ...pagesAre } = useInvoicePages()
   const { entries: unsent, loaded: outboxRead } = useOutboxEntries(outbox)
   const online = useOnline()
   const live = useLive()
 
   // Rules older than a collection refuse it: there is nothing of it to wait for.
-  const known = [photosAre, ordersAre, pastAre, kitsAre, settlementsAre, pagesAre].every(
+  const known = [photosAre, ordersAre, pastAre, kitsAre, settlementsAre, weeksAre, pagesAre].every(
     (side) => side.confirmed || side.denied,
   )
   const confirmed = store.serverConfirmed && known && online && live && !store.stale
@@ -59,6 +61,7 @@ export function useBackupData(): BackupSource {
         pastOrders: past,
         kits,
         settlements,
+        parityWeeks,
         invoicePages: pages,
       },
     }),
@@ -74,6 +77,7 @@ export function useBackupData(): BackupSource {
       past,
       kits,
       settlements,
+      parityWeeks,
       pages,
     ],
   )

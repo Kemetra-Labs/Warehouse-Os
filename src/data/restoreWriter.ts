@@ -2,6 +2,7 @@ import type { BackupDraft, BackupEntry, BackupItem, BackupSettings } from '../ex
 import type { InvoicePage } from '../domain/invoicePages'
 import type { Kit } from '../domain/kits'
 import type { Order, PastOrder } from '../domain/orders'
+import type { ParityWeek } from '../domain/parityWeeks'
 import type { Settlement } from '../domain/missing'
 import type { SmallPhoto } from '../domain/photos'
 import { chunk, MAX_BATCH_OPS, type ImportProgress, type PlannedOp } from './importWriter'
@@ -33,6 +34,9 @@ export interface RestorePlan {
   readonly settlementsToWrite: number
   /** As with the photos. */
   readonly settlementsRefused: number
+  readonly parityWeeksToWrite: number
+  /** As with the photos. */
+  readonly parityWeeksRefused: number
   readonly itemsSkipped: number
   readonly movementsSkipped: number
   /** Written before the documents; null when there is nothing to add. */
@@ -75,6 +79,7 @@ export interface RestoreData {
   readonly pastOrders?: readonly PastOrder[]
   readonly kits?: readonly Kit[]
   readonly settlements?: readonly Settlement[]
+  readonly parityWeeks?: readonly ParityWeek[]
   readonly settings: BackupSettings | null
 }
 
@@ -92,6 +97,8 @@ export interface Existing {
   readonly kitIds?: ReadonlySet<string> | null
   /** The ids of the settlements. Null as above. */
   readonly settlementIds?: ReadonlySet<string> | null
+  /** The weeks compared with the workbook. Null as above. */
+  readonly parityWeekIds?: ReadonlySet<string> | null
   readonly settings: ExistingSettings
 }
 
@@ -232,6 +239,20 @@ function settlementOps(rows: readonly Settlement[], input: RestoreInput): Planne
     }))
 }
 
+function parityWeekOps(rows: readonly ParityWeek[], input: RestoreInput): PlannedOp[] {
+  const { parityWeekIds = new Set<string>() } = input.existing
+  if (parityWeekIds === null) return []
+  return rows
+    .filter((w) => !parityWeekIds.has(w.id))
+    .map((w) => ({
+      collection: 'parityWeeks',
+      id: w.id,
+      data: { ...w },
+      stamp: null,
+      movements: 0,
+    }))
+}
+
 /** Each draft write makes the rules look up its entry, and one batch may look up 20 at most. */
 const DRAFTS_PER_BATCH = 10
 /**
@@ -259,6 +280,7 @@ export function planRestore(input: RestoreInput): RestorePlan {
   const pastOrders = pastOrderOps(input.pastOrders ?? [], input)
   const kits = kitOps(input.kits ?? [], input)
   const settlements = settlementOps(input.settlements ?? [], input)
+  const parityWeeks = parityWeekOps(input.parityWeeks ?? [], input)
   const movementsToWrite = [...plain, ...cancels].reduce((sum, op) => sum + op.movements, 0)
   const movementsInBackup = entries.reduce((sum, e) => sum + e.movements.length, 0)
   return {
@@ -271,6 +293,7 @@ export function planRestore(input: RestoreInput): RestorePlan {
       ...chunk(pastOrders, MAX_BATCH_OPS),
       ...chunk(kits, MAX_BATCH_OPS),
       ...chunk(settlements, MAX_BATCH_OPS),
+      ...chunk(parityWeeks, MAX_BATCH_OPS),
       ...chunk(photos, PHOTOS_PER_BATCH),
     ],
     itemsToWrite: itemOps.length,
@@ -287,6 +310,8 @@ export function planRestore(input: RestoreInput): RestorePlan {
     kitsRefused: existing.kitIds === null ? (input.kits ?? []).length : 0,
     settlementsToWrite: settlements.length,
     settlementsRefused: existing.settlementIds === null ? (input.settlements ?? []).length : 0,
+    parityWeeksToWrite: parityWeeks.length,
+    parityWeeksRefused: existing.parityWeekIds === null ? (input.parityWeeks ?? []).length : 0,
     itemsSkipped: items.length - itemOps.length,
     movementsSkipped: movementsInBackup - movementsToWrite,
     settings: planSettings(input.settings, existing.settings),

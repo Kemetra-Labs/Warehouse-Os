@@ -40,6 +40,17 @@ test.describe('import the workbook', () => {
     await page.reload()
     await expect(page.getByText(/اتستورد قبل كده بتاريخ \d{2}\/\d{2}\/\d{4}/)).toBeVisible()
     await expect(page.getByRole('button', { name: 'استورد', exact: true })).toHaveCount(0)
+
+    // Compared again after the import: the week is recorded, and is still there after a reload.
+    await page.locator('input[type="file"]').first().setInputFiles(FIXTURE)
+    await expect(page.getByTestId('parity-saved')).toContainText('اتسجّلت للأسبوع ده')
+    await page.reload()
+    const weeks = page.getByRole('list', { name: 'المقارنات الأسبوعية' })
+    await expect(weeks.getByRole('listitem')).toHaveCount(1)
+    await expect(weeks).toContainText('8 / 8')
+    // Nothing was recorded since the import, so the match proves nothing yet.
+    await expect(weeks).toContainText('من غير حركة جديدة')
+    await expect(page.getByTestId('retirement')).toContainText('0 من 4')
   })
 
   test('an item written by hand keeps its values, except the ones taken from the file', async ({

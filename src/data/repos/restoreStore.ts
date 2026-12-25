@@ -20,7 +20,7 @@ async function serverSettings(): Promise<ExistingSettings> {
 
 /** Rules deployed before these existed refuse to read them: the rest is still restored. */
 async function idsIfTaken(
-  name: 'photos' | 'orders' | 'pastOrders' | 'kits' | 'settlements',
+  name: 'photos' | 'orders' | 'pastOrders' | 'kits' | 'settlements' | 'parityWeeks',
 ): Promise<ReadonlySet<string> | null> {
   try {
     return await serverIds(name)
@@ -49,6 +49,7 @@ export function createRestoreStore(): RestoreStore {
         pastOrders,
         kits,
         settlements,
+        parityWeeks,
       ] = await Promise.all([
         serverIds('items'),
         serverIds('entries'),
@@ -59,6 +60,7 @@ export function createRestoreStore(): RestoreStore {
         idsIfTaken('pastOrders'),
         idsIfTaken('kits'),
         idsIfTaken('settlements'),
+        idsIfTaken('parityWeeks'),
       ])
       return {
         itemCodes,
@@ -70,6 +72,7 @@ export function createRestoreStore(): RestoreStore {
         pastOrderIds: pastOrders,
         kitIds: kits,
         settlementIds: settlements,
+        parityWeekIds: parityWeeks,
       }
     },
     commit: commitOps,

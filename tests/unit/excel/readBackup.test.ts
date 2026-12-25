@@ -198,6 +198,20 @@ describe('readBackup', () => {
     expect((await read(withRows([{ ...closing, qty: 0 }]))).settlements).toEqual([])
   })
 
+  it('reads back the weekly comparisons, and refuses one that makes no sense', async () => {
+    const week = { id: '2026-12-19', day: '2026-12-22', total: 97, matched: 95, moved: 12 }
+    const withRows = (parityWeeks: (typeof week)[]) => ({
+      ...FULL,
+      stored: { ...FULL.stored, parityWeeks },
+    })
+    const back = await read(withRows([week]))
+    expect(back.errors).toEqual([])
+    expect(back.parityWeeks).toEqual([week])
+    expect((await read()).parityWeeks).toEqual([])
+    const bad = await read(withRows([{ ...week, total: -1 }]))
+    expect(bad.errors).toEqual(['مقارنة أسبوع 2026-12-19: البيانات مش سليمة.'])
+  })
+
   it('reads back the orders that are over, and refuses one that makes no sense', async () => {
     const over = {
       id: 'SCR-01_2026-10-01',
