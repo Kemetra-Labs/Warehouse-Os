@@ -190,3 +190,15 @@ export async function warmLazyScreens(page: Page): Promise<void> {
     await expect(page.getByRole('link', { name: 'استلام طلبية جديدة' })).toBeVisible()
   }
 }
+
+/** Opens the made-up store of training mode. It needs no Firebase. */
+export async function openTraining(page: Page): Promise<void> {
+  // A picture of the app's own, not the app: the real store is never opened here.
+  await page.goto('/icons/icon-192.png')
+  await page.evaluate(() => {
+    sessionStorage.setItem('warehouse.training.on', 'e2e')
+    localStorage.setItem('warehouse.training.leftOpen', '1')
+  })
+  await page.goto('/')
+  await expect(page.getByRole('link', { name: 'استلام طلبية جديدة' })).toBeVisible()
+}

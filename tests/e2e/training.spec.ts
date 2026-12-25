@@ -1,21 +1,17 @@
-import { chromium, expect, test, type Page } from '@playwright/test'
-import { addRequest, approveIssue, backHome, fillBatchHeader, receiveOneLine } from './flows'
+import { chromium, expect, test } from '@playwright/test'
+import {
+  addRequest,
+  approveIssue,
+  backHome,
+  fillBatchHeader,
+  openTraining,
+  receiveOneLine,
+} from './flows'
 
 /**
  * Training mode over its made-up store. It needs no Firebase, so it runs without the emulators;
  * going in from the real store is in `trainingReal.spec.ts`.
  */
-async function openTraining(page: Page): Promise<void> {
-  // A picture of the app's own, not the app: the real store is never opened here.
-  await page.goto('/icons/icon-192.png')
-  await page.evaluate(() => {
-    sessionStorage.setItem('warehouse.training.on', 'e2e')
-    localStorage.setItem('warehouse.training.leftOpen', '1')
-  })
-  await page.goto('/')
-  await expect(page.getByRole('link', { name: 'استلام طلبية جديدة' })).toBeVisible()
-}
-
 test('receives and issues over the made-up store, and asks no server', async ({ page }) => {
   const asked: string[] = []
   page.on('request', (r) => {
