@@ -4,7 +4,7 @@ import { useSignedPages } from '../../data/SignedPagesProvider'
 import { useVouchers } from '../../data/useVouchers'
 import { formatDay } from '../../domain/fieldInput'
 import { toSignedPaper, type SignedPage, type Voucher } from '../../domain/signedPapers'
-import { parseVoucherCode } from '../../domain/voucherCode'
+import { parseVoucherCode, readVoucherCode } from '../../domain/voucherCode'
 import { Scanner } from '../../scan/Scanner'
 import type { ScanCode, ScanFeedback, ScanSource } from '../../scan/types'
 import { Bdi } from '../components/Bdi'
@@ -42,8 +42,7 @@ export function SignedPapersView(props: SignedPapersViewProps) {
   const [choices, setChoices] = useState<readonly Voucher[]>([])
   const [count, setCount] = useState(PAGE)
 
-  const open = (raw: string): ScanFeedback => {
-    const code = parseVoucherCode(raw)
+  const open = (code: string | null): ScanFeedback => {
     const found = code === null ? [] : all.filter((v) => v.code === code)
     const [only, ...rest] = found
     setChoices(rest.length > 0 ? found : [])
@@ -58,7 +57,7 @@ export function SignedPapersView(props: SignedPapersViewProps) {
   }
   const onSubmit = (e: FormEvent): void => {
     e.preventDefault()
-    if (text.trim() !== '') open(text)
+    if (text.trim() !== '') open(parseVoucherCode(text))
   }
   const list = (rows: readonly Voucher[], label: string) => (
     <ul className={styles.rows} aria-label={label}>
@@ -92,7 +91,7 @@ export function SignedPapersView(props: SignedPapersViewProps) {
           <Scanner
             fill
             source={scanSource}
-            onCode={(code: ScanCode) => open(code.rawValue)}
+            onCode={(code: ScanCode) => open(readVoucherCode(code.rawValue))}
             onUnavailable={() => setCamera('none')}
             hint="وجّه الكاميرا على باركود الورقة"
           />

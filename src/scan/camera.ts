@@ -10,6 +10,11 @@ export interface CameraDeps {
 }
 
 const FRAME_INTERVAL_MS = 150
+/**
+ * Asked for, never insisted on. Unasked, a browser gives 640x480: upright, that is under two pixels
+ * for each bar of a permit's code, and a slightly blurred frame is not read.
+ */
+const FRAME = { width: { ideal: 1920 }, height: { ideal: 1080 } } as const
 /** HAVE_CURRENT_DATA: the video has a frame to read. */
 const HAVE_CURRENT_DATA = 2
 
@@ -79,7 +84,7 @@ function release(stream: MediaStream, video: HTMLVideoElement): void {
 async function openCamera(deps: CameraDeps, video: HTMLVideoElement): Promise<MediaStream> {
   if (!deps.mediaDevices) throw new Error('No camera API')
   const stream = await deps.mediaDevices.getUserMedia({
-    video: { facingMode: 'environment' },
+    video: { facingMode: 'environment', ...FRAME },
     audio: false,
   })
   video.srcObject = stream

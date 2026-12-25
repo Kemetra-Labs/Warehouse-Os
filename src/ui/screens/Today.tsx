@@ -4,6 +4,7 @@ import { useOnline } from '../../app/useOnline'
 import { useData } from '../../data/DataProvider'
 import { useOrders } from '../../data/OrdersProvider'
 import { useSettlements } from '../../data/SettlementsProvider'
+import { useSignedPages } from '../../data/SignedPagesProvider'
 import { useVouchers } from '../../data/useVouchers'
 import { useLedger } from '../../data/useLedger'
 import { countOf, daysAgo } from '../../domain/arabicCount'
@@ -213,6 +214,8 @@ export function Today() {
   const { items } = useData()
   const { groups, unknown } = useWaiting()
   const online = useOnline()
+  // Under rules older than signed papers, nothing can be said of them.
+  const { denied: noSigned } = useSignedPages()
   if (items.length === 0) return null
   return (
     <section className={styles.panel} aria-labelledby="today">
@@ -228,7 +231,7 @@ export function Today() {
       ) : unknown.length === 0 ? (
         <p className={styles.note}>
           مفيش صلاحيات هتنتهي خلال {EXPIRY_SOON_DAYS} يوم، ولا طلبات اتأخرت، ولا ناقص من الشركات،
-          ولا سلف مفتوحة، ولا أذون من غير ورقة موقّعة.
+          ولا سلف مفتوحة{noSigned ? '' : '، ولا أذون من غير ورقة موقّعة'}.
         </p>
       ) : null}
       {unknown.length > 0 ? (

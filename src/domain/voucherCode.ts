@@ -29,7 +29,13 @@ export function voucherCode(documentId: string): string {
   return PREFIX + out
 }
 
-/** The code in what was read or typed, as it is printed; null when it is none. */
+/** What the camera read, when it is a permit's code: letter for letter, for a box's EAN-8 is 8 digits too. */
+export const readVoucherCode = (raw: string): string | null => {
+  const text = raw.trim()
+  return parseVoucherCode(text) === text ? text : null
+}
+
+/** The code in what was typed, as it is printed; null when it is none. */
 export function parseVoucherCode(text: string): string | null {
   const typed = normalizeDigits(text).toUpperCase().replace(/[\s-]/g, '')
   const body = (typed.length === LENGTH + 1 && typed.startsWith('W') ? typed.slice(1) : typed)

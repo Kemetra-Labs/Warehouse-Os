@@ -143,7 +143,8 @@ const CODE_SIZE = { width: 270, height: 56 } as const
 
 /**
  * The document's barcode beside the official heading, over the last columns from `from` on, and its
- * code in letters under the title: the same as on the page the browser prints.
+ * code in letters under the title: the same as on the page the browser prints. The letters are at the
+ * foot of every page too, since the signatures of a long permit are on its last one.
  */
 export function addVoucherCode(
   sheet: ExcelJS.Worksheet,
@@ -153,6 +154,8 @@ export function addVoucherCode(
 ): void {
   const code = voucherCode(documentId)
   putSpan(sheet, CODE_ROW, 1, columns, code, { align: 'left', size: 10 })
+  // The head of the page is training mode's.
+  sheet.headerFooter.oddFooter = `&C${code}`
   const base64 = code128Png(code)
   if (base64 === null) return
   const image = sheet.workbook.addImage({ base64, extension: 'png' })

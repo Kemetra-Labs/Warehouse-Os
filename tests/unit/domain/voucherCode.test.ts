@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import { code128Modules } from '../../../src/domain/code128'
 import { classify } from '../../../src/domain/search'
-import { parseVoucherCode, voucherCode } from '../../../src/domain/voucherCode'
+import { parseVoucherCode, readVoucherCode, voucherCode } from '../../../src/domain/voucherCode'
 
 const ID = '3f2b8c1e-9d47-4a55-8a0e-5b7f6c2d1e90'
 
@@ -28,4 +28,8 @@ it('is not any other code of the store', () => {
   for (const other of ['', 'NAL-04', '6221234567890', 'W-123', 'W-0123456U', 'مسمار'])
     expect(parseVoucherCode(other)).toBeNull()
   expect(classify(voucherCode(ID)).kind).toBe('name')
+  // Eight digits typed may be a code; read by the camera without its W they are a box's EAN-8.
+  expect(parseVoucherCode('96385074')).toBe('W-96385074')
+  expect(readVoucherCode('96385074')).toBeNull()
+  expect(readVoucherCode(voucherCode(ID))).toBe(voucherCode(ID))
 })

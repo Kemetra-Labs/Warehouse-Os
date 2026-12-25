@@ -48,5 +48,6 @@ it('is on the Excel file of a receipt and of an issue, with its code in letters'
     const book = new ExcelJS.Workbook()
     await book.xlsx.load(file.bytes.slice().buffer)
     expect(book.worksheets[0]?.getCell('A5').value).toBe(voucherCode(id))
+    expect(book.worksheets[0]?.headerFooter.oddFooter).toBe(`&C${voucherCode(id)}`)
   }
 })

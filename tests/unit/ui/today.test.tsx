@@ -198,6 +198,9 @@ describe('permits with no signed copy', () => {
     mocks.signed = { byDocument: new Map(), loaded: false, denied: true }
     render()
     expect(host.textContent).not.toContain('الورق الموقّع')
+    mocks.data = { items: [plate], movements: [], receipts: [], issueBatches: [] }
+    render()
+    expect(host.textContent).toContain('ولا سلف مفتوحة.')
   })
 })
 

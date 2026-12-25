@@ -310,10 +310,10 @@ all its items are of one company. No number is stored: the person picks the cont
 
 `src/domain/voucherCode.ts`, `src/domain/signedPapers.ts`, `SignedPapers.tsx`, `/signed`.
 
-- **Every permit prints a barcode**: receipt, issue, return to a company, loan and each payback, on the
-  browser's page and in the Excel file. It is `W-` and 8 letters worked out from the document's id
+- **Every permit prints a barcode**: receipt, issue, return to a company, loan and each payback, and the
+  Excel files of a receipt and an issue (the others have none). It is `W-` and 8 letters worked out from the document's id
   (`voucherCode`), so nothing is stored for it. **Never change how it is worked out**: papers already
-  printed would lose their documents. The letters are under the bars and at the head of later pages.
+  printed would lose their documents. The letters are under the bars and on every later page.
 - `/signed` reads it with the camera, or typed, and opens the document. It looks among the documents this
   device holds, so one made offline elsewhere is not found until it arrives. Two documents with one
   code (about one chance in a hundred thousand in a store of 5,000) are both offered.
