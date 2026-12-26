@@ -72,6 +72,13 @@ describe('the documents of the store', () => {
   })
 })
 
+it('keeps a number written with a dash in its order, and finds it as it is typed', () => {
+  const dashed = allDocuments([{ ...receipt, deliveryNo: '2026-118' }], [])
+  expect(dashed[0]?.title).toBe('استلام · إذن \u200F\u200E2026-118\u200E\u200F')
+  expect(filterDocuments(dashed, null, '2026-118')).toHaveLength(1)
+  expect(filterDocuments(dashed, null, 'إذن 118')).toHaveLength(1)
+})
+
 describe('a return to a company among the documents', () => {
   const permit = {
     id: 'sr-1',

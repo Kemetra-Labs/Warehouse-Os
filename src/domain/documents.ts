@@ -4,6 +4,7 @@ import type { Loan } from './loan'
 import type { Settlement } from './missing'
 import { nameKey, normalizeDigits, plainWord, searchHay, searchWords } from './search'
 import type { SupplierReturn } from './supplierReturn'
+import { paperNo } from './itemLabel'
 
 interface DocBase {
   readonly id: string
@@ -112,8 +113,8 @@ export function allDocuments(
     ...common(r),
     key: `r-${r.id}`,
     kind: 'receipt',
-    title: `استلام · إذن ${r.deliveryNo || '—'}`,
-    ref: `إذن ${r.deliveryNo || '—'}`,
+    title: `استلام · إذن ${paperNo(r.deliveryNo)}`,
+    ref: `إذن ${paperNo(r.deliveryNo)}`,
     party: r.supplier || 'من غير شركة',
     numbers: r.invoiceNo ? [r.invoiceNo] : [],
     notes: notesOf([

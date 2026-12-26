@@ -66,7 +66,11 @@ describe('describeUnsent', () => {
 
   it('summarises a receipt', () => {
     const view = describeUnsent(row({ id: 'r1', payload: receiptPayload(), status: 'pending' }))
-    expect(view).toMatchObject({ kind: 'receipt', title: 'استلام إذن D-7', subtitle: 'الهيئة' })
+    expect(view).toMatchObject({
+      kind: 'receipt',
+      title: 'استلام إذن \u200F\u200ED-7\u200E\u200F',
+      subtitle: 'الهيئة',
+    })
     expect(view.lines).toHaveLength(1)
   })
 

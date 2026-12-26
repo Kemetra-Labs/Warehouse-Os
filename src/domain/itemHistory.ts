@@ -2,6 +2,7 @@ import { effect } from './ledger'
 import { isLoan, loanWord } from './loan'
 import { isSupplierReturn } from './supplierReturn'
 import type { Movement } from './types'
+import { docNo, ltrNumbers } from './itemLabel'
 
 export type HistoryMovement = Movement & { readonly id: string }
 
@@ -69,8 +70,8 @@ export function describeDocument(m: Movement): DocumentInfo {
   if (source.kind === 'receipt') {
     return {
       label: join([
-        docNumber === null ? 'إذن استلام' : `إذن ${docNumber}`,
-        reference === null ? null : `فاتورة ${reference}`,
+        docNumber === null ? 'إذن استلام' : `إذن ${docNo(docNumber)}`,
+        reference === null ? null : `فاتورة ${docNo(reference)}`,
       ]),
       link: source.id === null ? null : `/receive/${source.id}`,
     }
@@ -78,7 +79,10 @@ export function describeDocument(m: Movement): DocumentInfo {
   if (source.kind === 'issue') {
     return {
       // A reversal carries neither a batch reference nor permits: it still names its batch.
-      label: join([reference ?? 'دفعة صرف', docNumber === null ? null : `أذون ${docNumber}`]),
+      label: join([
+        reference ?? 'دفعة صرف',
+        docNumber === null ? null : `أذون ${ltrNumbers(docNumber)}`,
+      ]),
       link: source.id === null ? null : `/issue/${source.id}`,
     }
   }
@@ -89,7 +93,7 @@ export function describeDocument(m: Movement): DocumentInfo {
     }
   }
   if (source.kind === 'import') {
-    return { label: join(['من ملف الإكسيل', docNumber, reference]), link: null }
+    return { label: join(['من ملف الإكسيل', ltrNumbers(docNumber ?? ''), reference]), link: null }
   }
   if (isLoan(m)) {
     const word = loanWord(m)
@@ -97,7 +101,7 @@ export function describeDocument(m: Movement): DocumentInfo {
       label: join([
         m.reverses === null ? word : `إلغاء ${word}`,
         m.supplier ?? null,
-        docNumber === null ? null : `إذن ${docNumber}`,
+        docNumber === null ? null : `إذن ${docNo(docNumber)}`,
         reason === word ? null : reason,
       ]),
       link: `/loans/${source.id}`,
@@ -107,14 +111,14 @@ export function describeDocument(m: Movement): DocumentInfo {
     return {
       label: join([
         m.reverses === null ? 'مرتجع للشركة' : 'إلغاء مرتجع للشركة',
-        docNumber === null ? null : `إذن ${docNumber}`,
+        docNumber === null ? null : `إذن ${docNo(docNumber)}`,
         reason,
       ]),
       link: `/company-return/${source.id}`,
     }
   }
   return {
-    label: join([reason, docNumber, reference]),
+    label: join([reason, ltrNumbers(docNumber ?? ''), reference]),
     // A return against a batch names it.
     link: source.id === null ? null : `/issue/${source.id}`,
   }

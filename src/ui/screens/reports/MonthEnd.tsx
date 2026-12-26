@@ -19,6 +19,7 @@ import { MonthlyTable } from './MonthlyTable'
 import { LoansPaper, MissingPaper, nameOf, type Items } from './OwedPapers'
 import styles from './Reports.module.css'
 import { ReportPaper, ReportShell } from './ReportShell'
+import { ReportDoubtProvider, useDoubtNow } from './reportDoubt'
 import { HOW_SHORTAGES, ShortagesTable } from './ShortagesTable'
 import { monthLabel } from './text'
 
@@ -114,6 +115,14 @@ interface Listed {
 
 /** ملف آخر الشهر: every paper of the month from one button, each on its own page to be signed. */
 export default function MonthEnd() {
+  return (
+    <ReportDoubtProvider value={useDoubtNow()}>
+      <MonthEndReport />
+    </ReportDoubtProvider>
+  )
+}
+
+function MonthEndReport() {
   const { stored, items, movements, receipts, issueBatches, counts } = useData()
   const { settlements, loaded, denied } = useSettlements()
   const today = useCairoToday()

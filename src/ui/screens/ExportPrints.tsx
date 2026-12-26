@@ -7,6 +7,7 @@ import { Button } from '../components/Button'
 import { PrintButton } from '../components/PrintButton'
 import { downloadIssuePrint, downloadReceiptPrint } from './exportActions'
 import styles from './Exports.module.css'
+import { paperNo } from '../../domain/itemLabel'
 
 const VISIBLE = 8
 
@@ -31,7 +32,7 @@ export function ExportPrints() {
         : [
             {
               key: `r-${receipt.id}`,
-              title: `استلام · إذن ${receipt.deliveryNo || '—'}`,
+              title: `استلام · إذن ${paperNo(receipt.deliveryNo)}`,
               detail: `${receipt.supplier || 'من غير شركة'} · ${formatDay(receipt.businessDate)}${status(receipt.status)}`,
               at: toMillis(receipt.postedAt),
               run: () => downloadReceiptPrint({ receipt, items }),

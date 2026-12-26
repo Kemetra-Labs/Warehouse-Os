@@ -22,6 +22,7 @@ import {
   startReceipt,
   toReview,
 } from './flows'
+import { docNo } from '../../src/domain/itemLabel'
 
 /** A document the server refuses: the reason is told, and it is corrected or cancelled (#40). */
 const OWNER_UID = 'test-owner'
@@ -85,7 +86,7 @@ test.describe('a refused document', () => {
     await approveReceipt(page)
     await expect(pill(page, 'failed')).toBeVisible(SYNC)
     await backHome(page)
-    await expect(page.getByRole('link', { name: /إذن REF-2/ })).toBeVisible(SYNC)
+    await expect(page.getByRole('link', { name: `إذن ${docNo('REF-2')}` })).toBeVisible(SYNC)
     await pill(page, 'failed').click()
     await page.getByRole('button', { name: 'الغيه', exact: true }).click()
     await page.getByRole('dialog').getByRole('button', { name: 'أيوه، الغيه' }).click()

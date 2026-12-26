@@ -242,3 +242,12 @@
   font-weight: 800;
   text-decoration: none;
 }
+
+.confirm {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.confirm p {
+  margin: 0;
+}

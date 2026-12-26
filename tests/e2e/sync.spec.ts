@@ -33,6 +33,7 @@ import {
   toReview,
   warmLazyScreens,
 } from './flows'
+import { docNo } from '../../src/domain/itemLabel'
 
 /**
  * Working offline on two devices (US7): a phone and a laptop, each its own browser context, signed
@@ -173,7 +174,7 @@ test.describe('two devices, offline and back', () => {
     const card = await openLineByPage(phone.page, 301, 'صنف مزامنة استلام')
     await fillLine(card, { batchNo: 'S1', expiry: '03/2031', invoiced: 6, counted: 6 })
     await toReview(phone.page).click()
-    await laptop.page.getByRole('link', { name: /إذن SYNC-2 · سطر واحد/ }).click(SYNC)
+    await laptop.page.getByRole('link', { name: `إذن ${docNo('SYNC-2')} · سطر واحد` }).click(SYNC)
     await expect(laptop.page.getByTestId('saved-line')).toHaveCount(1)
 
     // Offline, the laptop counts 5 of 5. The phone posts its 6, and that is the one that counts.

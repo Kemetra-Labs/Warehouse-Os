@@ -3,6 +3,7 @@
  * the network or refused by the server. Pure.
  */
 import type { EntryKind } from '../domain/types'
+import { ltrNumbers } from '../domain/itemLabel'
 import { isOpenEntry, type OutboxEntry } from './outbox'
 import { CONFLICT_MESSAGE, payloadOf } from './post'
 
@@ -77,7 +78,7 @@ export function describeUnsent(row: OutboxEntry, nameOf: NameOf = (c) => c): Uns
   return {
     ...common,
     kind: KINDS[entry.kind] ?? 'unknown',
-    title: payload.label || 'مستند',
+    title: ltrNumbers(payload.label) || 'مستند',
     subtitle: subtitleOf(entry),
     businessDate: entry.businessDate,
     lines: entry.movements.map((m) => ({

@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from 'react'
+import { z } from 'zod'
 import { Link, useNavigate, useParams } from 'react-router'
 import { useAuth } from '../../app/AuthProvider'
 import { useData } from '../../data/DataProvider'
@@ -27,7 +28,9 @@ import { usePageBar } from '../components/PageBar'
 import { CancelAction } from '../components/CancelAction'
 import { ItemName } from '../components/ItemName'
 import { ItemPickerSheet } from '../components/ItemPickerSheet'
+import { KeptNotice } from '../components/KeptNotice'
 import { replaceOnType } from '../components/replaceOnType'
+import { useKeptForm } from '../useKeptForm'
 import styles from './SupplierReturn.module.css'
 import { SignedPapers } from '../components/SignedPapers'
 import { PaperButton, ReturnPaper } from './PermitPaper'
@@ -91,6 +94,24 @@ export interface Draft {
   /** The batch chosen, kept as it is whatever arrives meanwhile. */
   readonly batch: { readonly batchNo: string; readonly expiry: string | null } | null
 }
+
+/** A line as it is kept on the device until the permit is saved. */
+export const draftSchema = z.object({
+  key: z.number(),
+  itemCode: z.string(),
+  qtyText: z.string(),
+  batch: z.object({ batchNo: z.string(), expiry: z.string().nullable() }).nullable(),
+})
+
+const formSchema = z.object({
+  id: z.string(),
+  company: z.string(),
+  other: z.string(),
+  day: z.string(),
+  reason: z.string(),
+  lines: z.array(draftSchema).readonly(),
+})
+type Form = z.infer<typeof formSchema>
 
 const batchValue = (b: { readonly batchNo: string | null; readonly expiry: string | null }) =>
   `${b.batchNo ?? ''}|${b.expiry ?? ''}`
@@ -172,17 +193,33 @@ export function LineRow(props: {
 export function NewReturnView(props: NewReturnViewProps) {
   const { items, companies, movements, number, today, onSave, onSaved } = props
   const balances = useMemo(() => itemBalances(movements), [movements])
-  const [id] = useState(() => newReturnId(crypto.randomUUID()))
-  const [company, setCompany] = useState('')
-  const [other, setOther] = useState('')
-  const [day, setDay] = useState(today)
-  const [reason, setReason] = useState('')
-  const [lines, setLines] = useState<readonly Draft[]>([])
+  const kept = useKeptForm<Form>({
+    formKey: 'return',
+    schema: formSchema,
+    fresh: () => ({
+      id: newReturnId(crypto.randomUUID()),
+      company: '',
+      other: '',
+      day: today,
+      reason: '',
+      lines: [],
+    }),
+    today,
+    // An id of its own: another tab may still hold this form, and save it too.
+    reopen: (f, openedOn) => ({
+      ...f,
+      id: newReturnId(crypto.randomUUID()),
+      day: f.day === openedOn ? today : f.day,
+    }),
+  })
+  const { id, company, other, day, reason, lines } = kept.form
+  const set = (patch: Partial<Form>): void => kept.change((f) => ({ ...f, ...patch }))
+  const setLines = (next: (all: readonly Draft[]) => readonly Draft[]): void =>
+    kept.change((f) => ({ ...f, lines: next(f.lines) }))
   const [picking, setPicking] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const sent = useRef(false)
-  const nextKey = useRef(0)
   const byCode = useMemo(() => new Map(items.map((i) => [i.code, i])), [items])
   // Issues name no batch, so a batch's own number says nothing of what is left of it.
   const batches = (code: string): readonly BatchBalance[] =>
@@ -209,9 +246,11 @@ export function NewReturnView(props: NewReturnViewProps) {
   const change = (key: number, patch: Partial<Draft>): void =>
     setLines((all) => all.map((l) => (l.key === key ? { ...l, ...patch } : l)))
   const add = (item: Item): void => {
-    nextKey.current += 1
-    const key = nextKey.current
-    setLines((all) => [...all, { key, itemCode: item.code, qtyText: '', batch: null }])
+    setLines((all) => {
+      // Above every key there is: the lines may have come back from before.
+      const key = Math.max(0, ...all.map((l) => l.key)) + 1
+      return [...all, { key, itemCode: item.code, qtyText: '', batch: null }]
+    })
     setPicking(false)
   }
 
@@ -222,7 +261,10 @@ export function NewReturnView(props: NewReturnViewProps) {
     setError(null)
     onSave(permit)
       .then((result) => {
-        if (result.ok) return onSaved(permit.id)
+        if (result.ok) {
+          kept.saved()
+          return onSaved(permit.id)
+        }
         setError(result.problems.join(' '))
       })
       .catch(() => setError(SAVE_FAILED))
@@ -242,11 +284,16 @@ export function NewReturnView(props: NewReturnViewProps) {
       <h1 data-page-title id="return-title" className={styles.title}>
         إذن مرتجع رقم {permit.number}
       </h1>
+      <KeptNotice of={kept} />
       <fieldset className={styles.fields} disabled={busy}>
         <label className={styles.field}>
           <span>الشركة</span>
-          <select value={company} onChange={(e) => setCompany(e.target.value)}>
+          <select value={company} onChange={(e) => set({ company: e.target.value })}>
             <option value="">اختار الشركة</option>
+            {/* Kept from before, when the list held it. */}
+            {company === '' || company === OTHER || companies.includes(company) ? null : (
+              <option value={company}>{company}</option>
+            )}
             {companies.map((c) => (
               <option key={c} value={c}>
                 {c}
@@ -263,13 +310,18 @@ export function NewReturnView(props: NewReturnViewProps) {
               dir="auto"
               autoComplete="off"
               value={other}
-              onChange={(e) => setOther(e.target.value)}
+              onChange={(e) => set({ other: e.target.value })}
             />
           </label>
         ) : null}
         <label className={styles.field}>
           <span>التاريخ</span>
-          <input type="date" max={today} value={day} onChange={(e) => setDay(e.target.value)} />
+          <input
+            type="date"
+            max={today}
+            value={day}
+            onChange={(e) => set({ day: e.target.value })}
+          />
         </label>
         {lines.length > 0 ? (
           <ul className={styles.lines} aria-label="الأصناف الراجعة">
@@ -289,7 +341,7 @@ export function NewReturnView(props: NewReturnViewProps) {
         <Button onClick={() => setPicking(true)}>ضيف صنف</Button>
         <div className={styles.presets}>
           {PRESETS.map((p) => (
-            <Button key={p} onClick={() => setReason(p)}>
+            <Button key={p} onClick={() => set({ reason: p })}>
               {p}
             </Button>
           ))}
@@ -302,7 +354,7 @@ export function NewReturnView(props: NewReturnViewProps) {
             autoComplete="off"
             maxLength={500}
             value={reason}
-            onChange={(e) => setReason(e.target.value)}
+            onChange={(e) => set({ reason: e.target.value })}
           />
         </label>
       </fieldset>

@@ -177,6 +177,35 @@ describe('Receive: scanning', () => {
     expect(pending()?.textContent).toContain('AAA-02')
   })
 
+  it('counts nothing while a number is being typed, and says to finish it first', async () => {
+    const cam = await mount()
+    act(() => cam.emit(ean(GTIN_A)))
+    const counted = field('اتعدّ', pending()!)!
+    act(() => counted.focus())
+    type(counted, '12')
+    later()
+    act(() => cam.emit(ean(GTIN_A)))
+    later()
+    act(() => cam.emit(ean('6001234567891')))
+    expect(counted.value).toBe('12')
+    expect(latest.lines).toHaveLength(0)
+    expect(host.querySelector('[data-testid="notice"]')?.textContent).toContain('خلّص كتابة')
+
+    // Enter puts the phone's keyboard away, and the camera counts again.
+    press(counted, 'Enter')
+    expect(document.activeElement).not.toBe(counted)
+    later()
+    act(() => cam.emit(ean(GTIN_A)))
+    expect(field('اتعدّ', pending()!)?.value).toBe('13')
+  })
+
+  it('still counts while the focus rests in the search', async () => {
+    const cam = await mount()
+    act(() => host.querySelector<HTMLInputElement>('input[type="search"]')!.focus())
+    act(() => cam.emit(ean(GTIN_A)))
+    expect(pending()).not.toBeNull()
+  })
+
   it('there is no add button: a ready line joins the receipt when the next item is scanned', async () => {
     const cam = await mount()
     act(() => cam.emit(ean(GTIN_A)))

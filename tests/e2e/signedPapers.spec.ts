@@ -12,6 +12,7 @@ import {
   signInAsOwner,
 } from './emulatorApi'
 import { installFakeDetector, pill, receiveOneLine, scan } from './flows'
+import { docNo } from '../../src/domain/itemLabel'
 
 /**
  * The signed paper of a permit: its printed page carries a barcode that the app's own reader reads,
@@ -67,7 +68,7 @@ test('a permit is found again from its signed paper', async ({ page, request }) 
   const group = page.locator('details', { hasText: 'أذون من غير ورقة موقّعة' })
   await group.locator('summary').click()
   await shoot('home')
-  await group.getByRole('link', { name: /استلام · إذن SG-1/ }).click()
+  await group.getByRole('link', { name: `استلام · إذن ${docNo('SG-1')}` }).click()
   const box = page.getByRole('region', { name: 'الورقة الموقّعة' })
   await expect(box).toBeInViewport()
   await expect(box).toContainText('بعد التوقيع صوّره')

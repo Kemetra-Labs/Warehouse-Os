@@ -82,6 +82,8 @@ test.describe('receive an order', () => {
     await fillLine(card, { batchNo: 'B-200', expiry: '11/2030', invoiced: 50, counted: 48 })
 
     // 3. An unknown barcode: review is refused until the item is picked.
+    // The camera waits while a field is being typed in; Enter puts the keyboard away.
+    await field(card, 'اللي اتعدّ').press('Enter')
     await scan(page, UNKNOWN_GTIN)
     await expect(card).toContainText('مش معروف')
     await expect(page.getByTestId('saved-line')).toHaveCount(2)

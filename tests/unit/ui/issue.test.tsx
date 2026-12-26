@@ -653,6 +653,17 @@ describe('Issue: step 4, posting', () => {
     expect(dialog()?.textContent).toContain('مش هتتعدّل')
   })
 
+  it('says when a batch has no permit, and posts it like any other', async () => {
+    await mount({ ...coveredDraft(), permits: [] })
+    toReview()
+    expect(host.querySelector('[data-testid="issue-review"]')?.textContent).toContain(
+      'من غير إذن مريض',
+    )
+    expect(postButton()?.disabled).toBe(false)
+    click(postButton())
+    expect(dialog()?.textContent).toContain('من غير إذن مريض')
+  })
+
   it('"لسه، ارجع" posts nothing', async () => {
     await confirmOpen()
     click(sheetButton('لسه، ارجع'))

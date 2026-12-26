@@ -31,6 +31,7 @@ let host: HTMLDivElement
 let root: Root
 
 beforeEach(() => {
+  localStorage.clear()
   host = document.createElement('div')
   document.body.append(host)
   root = createRoot(host)
@@ -307,6 +308,54 @@ describe('AdjustView', () => {
     await flush()
     expect(host.querySelector('[role="alert"]')?.textContent).toContain('اكتب السبب')
     expect(save('سجّل المرتجع')).not.toBeNull()
+  })
+
+  it('asks before it takes the balance below zero, and only then', async () => {
+    const onSave = vi.fn(() => Promise.resolve(ok))
+    const sheet = () => document.querySelector('[data-state="open"] [data-testid="below-zero"]')
+    await mount(view(48, onSave))
+    pick('تسوية (زيادة أو نقص)')
+    pick('نقص من الرصيد')
+    type(field('الكمية'), '60')
+    type(field('السبب'), 'تالف')
+    click(save('سجّل التسوية'))
+    expect(onSave).not.toHaveBeenCalled()
+    expect(sheet()?.textContent).toContain('48')
+    expect(sheet()?.textContent).toContain('-12')
+    click(buttonByText(sheet()!, 'ارجع'))
+    expect(sheet()).toBeNull()
+    expect(field('الكمية')?.value).toBe('60')
+
+    click(save('سجّل التسوية'))
+    // Tapped twice: the closing sheet still has its button.
+    const sure = buttonByText(sheet()!, 'الرقم صح')!
+    click(sure)
+    click(sure)
+    await flush()
+    expect(document.documentElement.dataset.unsaved).toBeUndefined()
+    expect(onSave).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ qty: -60 }))
+  })
+
+  it('saves at once what leaves nothing or more on the shelf', async () => {
+    const onSave = vi.fn(() => Promise.resolve(ok))
+    await mount(view(48, onSave))
+    pick('تسوية (زيادة أو نقص)')
+    pick('نقص من الرصيد')
+    type(field('الكمية'), '48')
+    type(field('السبب'), 'تالف')
+    click(save('سجّل التسوية'))
+    await flush()
+    expect(onSave).toHaveBeenCalledOnce()
+  })
+
+  it('keeps what is typed when the item is left and opened again', async () => {
+    await mount(view(5, () => Promise.resolve(ok)))
+    type(field('الكمية'), '2')
+    act(() => root.unmount())
+    root = createRoot(host)
+    await mount(view(5, () => Promise.resolve(ok)))
+    expect(field('الكمية')?.value).toBe('2')
+    expect(host.querySelector('[data-testid="kept-form"]')).not.toBeNull()
   })
 
   it('offers the quick reasons of the kind', async () => {

@@ -1,3 +1,4 @@
+import { unmarked } from '../../domain/itemLabel'
 import styles from './Seal.module.css'
 
 export type SealVariant = 'posted' | 'cancelled'
@@ -17,7 +18,9 @@ const FIT_CHARS = 11
 const FIT_WIDTH = 60
 
 const fit = (text: string): { textLength?: number; lengthAdjust?: 'spacingAndGlyphs' } =>
-  text.length > FIT_CHARS ? { textLength: FIT_WIDTH, lengthAdjust: 'spacingAndGlyphs' } : {}
+  unmarked(text).length > FIT_CHARS
+    ? { textLength: FIT_WIDTH, lengthAdjust: 'spacingAndGlyphs' }
+    : {}
 
 const TITLES: Readonly<Record<SealVariant, string>> = {
   posted: 'معتمد',

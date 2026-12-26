@@ -2,14 +2,16 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { ItemRow } from '../../../data/deriveLedger'
 import { isCounted, type CountDraft } from '../../../domain/count'
 import { interpretScan } from '../../../domain/receiveScan'
-import { classify, resolve } from '../../../domain/search'
+import { classify, isReaderText, resolve } from '../../../domain/search'
+import { itemLabel } from '../../../domain/itemLabel'
 import type { Item } from '../../../domain/types'
 import { Scanner } from '../../../scan/Scanner'
 import type { ScanCode, ScanFeedback, ScanSource } from '../../../scan/types'
 import { Bdi } from '../../components/Bdi'
 import { Button } from '../../components/Button'
 import { ItemPlace } from '../../components/ItemPlace'
-import { SizeText } from '../../components/SizeText'
+import { ItemName } from '../../components/ItemName'
+import { replaceOnType } from '../../components/replaceOnType'
 import styles from './Count.module.css'
 import { CountField } from './CountField'
 
@@ -25,7 +27,7 @@ export interface CountEntryProps {
   readonly onDelete: () => void
 }
 
-/** What the shelf label says: the page, the name, the code, the size and the place. */
+/** What the shelf label says: the page, the name with its size, the code and the place. */
 function ItemText({ item }: { readonly item: Item }) {
   return (
     <>
@@ -34,15 +36,11 @@ function ItemText({ item }: { readonly item: Item }) {
         {item.page}
       </span>
       <span className={styles.itemText}>
-        <b>{item.nameAr}</b>
+        <b>
+          <ItemName item={item} />
+        </b>
         <small>
           <Bdi>{item.code}</Bdi>
-          {item.size === '' ? null : (
-            <>
-              {' '}
-              · <SizeText size={item.size} />
-            </>
-          )}
           <ItemPlace item={item} />
         </small>
       </span>
@@ -145,7 +143,18 @@ export function CountEntry(props: CountEntryProps) {
           aria-label="بحث في الجرد"
           placeholder="رقم الصفحة أو الكود أو الاسم"
           value={query}
+          enterKeyHint="search"
+          onFocus={replaceOnType}
           onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key !== 'Enter' || e.nativeEvent.isComposing) return
+            e.preventDefault()
+            if (query.trim() === '') return
+            // A handheld reader types a code and Enter: the next one must not land in a count.
+            if (isReaderText(classify(query))) return e.currentTarget.select()
+            // To the item that was asked for. With none found, what was typed stays to be put right.
+            list.current?.querySelector('input')?.focus()
+          }}
         />
         {camera === 'none' ? null : (
           <Button
@@ -171,14 +180,14 @@ export function CountEntry(props: CountEntryProps) {
       ) : null}
       <p className={styles.sr} role="status">
         {/* A cleared count says nothing: 0 is only for a 0 that was typed. */}
-        {read && counts.has(read.code) ? `${read.nameAr}: ${counts.get(read.code)}` : ''}
+        {read && counts.has(read.code) ? `${itemLabel(read)}: ${counts.get(read.code)}` : ''}
       </p>
       {read ? (
         <div ref={card} key={read.code} className={styles.last} data-testid="last-read">
           <ItemText item={read} />
           <CountField
-            name={read.nameAr}
-            label={`صلّح عدد آخر صنف اتقرا: ${read.nameAr}`}
+            name={itemLabel(read)}
+            label={`صلّح عدد آخر صنف اتقرا: ${itemLabel(read)}`}
             value={counts.get(read.code) ?? null}
             invalid={bad.get(read.code) ?? null}
             onCommit={(qty) => commit(read.code, qty)}
@@ -227,7 +236,7 @@ export function CountEntry(props: CountEntryProps) {
           <li key={item.code} data-counted={counts.has(item.code) ? 'true' : undefined}>
             <ItemText item={item} />
             <CountField
-              name={item.nameAr}
+              name={itemLabel(item)}
               value={counts.get(item.code) ?? null}
               invalid={bad.get(item.code) ?? null}
               onCommit={(qty) => commit(item.code, qty)}

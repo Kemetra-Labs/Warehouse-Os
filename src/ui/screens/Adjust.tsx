@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
+import { z } from 'zod'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { useAuth } from '../../app/AuthProvider'
 import type { ManualAttempt } from '../../data/posting'
@@ -14,7 +15,10 @@ import { cairoToday } from '../../domain/dates'
 import { formatMoney } from '../../domain/money'
 import { negativeTrail, type NegativeTrail } from '../../domain/negative'
 import { Bdi } from '../components/Bdi'
+import { BottomSheet } from '../components/BottomSheet'
 import { Button } from '../components/Button'
+import { KeptNotice } from '../components/KeptNotice'
+import { useKeptForm } from '../useKeptForm'
 import styles from './Adjust.module.css'
 import { ItemName } from '../components/ItemName'
 import {
@@ -35,6 +39,27 @@ const ADJUST_PRESETS = ['جرد', 'تالف', 'فرق عدّ'] as const
 const SAVE_FAILED = 'ما قدرناش نسجّل الحركة. جرّب تاني.'
 
 const signedQty = (n: number): string => (n > 0 ? `+${n}` : String(n))
+
+const formSchema = z.object({
+  typed: z.object({
+    kind: z.enum(['return', 'adjust']),
+    direction: z.enum(['up', 'down']),
+    qtyText: z.string(),
+    reason: z.string(),
+    businessDate: z.string(),
+  }),
+  cause: z.enum(['delivery', 'wrong-receipt', 'return', 'wrong-issue', 'counted']).nullable(),
+  count: z.object({
+    shelfText: z.string(),
+    note: z.string(),
+    book: z.object({ balance: z.number(), moves: z.number() }),
+  }),
+})
+interface Form {
+  readonly typed: AdjustFormState
+  readonly cause: Cause | null
+  readonly count: ShelfCount
+}
 
 interface FieldsProps {
   readonly form: AdjustFormState
@@ -213,16 +238,27 @@ function Done({ saved, code }: { readonly saved: ManualInput; readonly code: str
 /** A return (مرتجع) or a signed adjustment (تسوية) of one item: a new movement, with a reason. */
 export function AdjustView({ row, trail, draftsKnown, today, initial, onSave }: AdjustViewProps) {
   usePageBar('مرتجع وتسوية', { to: `/items/${row.item.code}`, label: 'كارت الصنف' })
-  const [typed, setForm] = useState(() => initial ?? initialForm(today))
-  const [cause, setCause] = useState<Cause | null>(null)
-  const [count, setCount] = useState<ShelfCount>(() => ({
-    shelfText: '',
-    note: '',
-    book: { balance: row.balance, moves: trail.moves },
-  }))
+  const book = { balance: row.balance, moves: trail.moves }
+  const kept = useKeptForm<Form>({
+    // A refused movement being put right is held by the outbox already.
+    formKey: initial ? null : `adjust-${row.item.code}`,
+    schema: formSchema,
+    fresh: () => ({
+      typed: initial ?? initialForm(today),
+      cause: null,
+      count: { shelfText: '', note: '', book },
+    }),
+    today,
+    reopen: (f, openedOn) =>
+      f.typed.businessDate === openedOn ? { ...f, typed: { ...f.typed, businessDate: today } } : f,
+  })
+  const { typed, cause, count } = kept.form
   const [saved, setSaved] = useState<ManualInput | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [asking, setAsking] = useState(false)
+  /** Set at the first tap: the sheet's button is still there while it closes. */
+  const sent = useRef(false)
   const { item } = row
   // While it saves, the balance may already have moved: the question stays until it is done.
   const below = row.balance < 0 || (busy && cause !== null)
@@ -245,27 +281,38 @@ export function AdjustView({ row, trail, draftsKnown, today, initial, onSave }: 
 
   const { input, problems } = currentProblems(form, row, today)
   const change = (patch: Partial<AdjustFormState>): void =>
-    setForm((prev) => ({ ...prev, ...patch }))
+    kept.change((f) => ({ ...f, typed: { ...f.typed, ...patch } }))
 
   const pick = (next: Cause): void => {
-    setCause(next)
-    setForm(initialForm(today))
+    kept.change((f) => ({ ...f, cause: next, typed: initialForm(today) }))
     setError(null)
   }
   const changeCount = (patch: Partial<ShelfCount>): void =>
-    setCount({ ...shelf, book: { balance: row.balance, moves: trail.moves }, ...patch })
+    kept.change((f) => ({ ...f, count: { ...shelf, book, ...patch } }))
+
+  const after = row.balance + (input?.qty ?? 0)
+  /** Typed right or not, it takes the book below what a shelf can hold. */
+  const sinks = input !== null && input.qty < 0 && after < 0
 
   const save = (): void => {
-    if (!input) return
+    if (!input || sent.current) return
+    sent.current = true
+    setAsking(false)
     setBusy(true)
     setError(null)
     onSave(input)
       .then((result) => {
-        if (result.ok) return setSaved(input)
+        if (result.ok) {
+          kept.saved()
+          return setSaved(input)
+        }
         setError(result.problems.map((p) => p.message).join(' '))
       })
       .catch(() => setError(SAVE_FAILED))
-      .finally(() => setBusy(false))
+      .finally(() => {
+        sent.current = false
+        setBusy(false)
+      })
   }
 
   return (
@@ -287,6 +334,7 @@ export function AdjustView({ row, trail, draftsKnown, today, initial, onSave }: 
         <Done saved={saved} code={item.code} />
       ) : (
         <>
+          <KeptNotice of={kept} />
           {below ? (
             <NegativeCause
               code={item.code}
@@ -319,7 +367,7 @@ export function AdjustView({ row, trail, draftsKnown, today, initial, onSave }: 
             {input ? (
               <>
                 {' '}
-                · الرصيد بعد الحركة <Bdi>{row.balance + input.qty}</Bdi>
+                · الرصيد بعد الحركة <Bdi>{after}</Bdi>
               </>
             ) : null}
           </p>
@@ -336,10 +384,33 @@ export function AdjustView({ row, trail, draftsKnown, today, initial, onSave }: 
             </p>
           ) : null}
           <div className={styles.footer}>
-            <Button variant="primary" size="main" disabled={input === null || busy} onClick={save}>
+            <Button
+              variant="primary"
+              size="main"
+              disabled={input === null || busy}
+              onClick={() => (sinks ? setAsking(true) : save())}
+            >
               {form.kind === 'return' ? 'سجّل المرتجع' : 'سجّل التسوية'}
             </Button>
           </div>
+          <BottomSheet
+            open={asking && sinks}
+            title="الرصيد هينزل تحت الصفر"
+            onClose={() => setAsking(false)}
+          >
+            <div className={styles.confirm} data-testid="below-zero">
+              <p>
+                <ItemName item={item} />: الرصيد دلوقتي <Bdi>{row.balance}</Bdi>، وبعد التسوية هيبقى{' '}
+                <Bdi>{after}</Bdi>. راجع الكمية قبل ما تسجّل.
+              </p>
+              <Button variant="primary" onClick={() => setAsking(false)}>
+                ارجع أراجع الكمية
+              </Button>
+              <Button variant="danger" onClick={save}>
+                الرقم صح، سجّلها
+              </Button>
+            </div>
+          </BottomSheet>
         </>
       )}
     </section>

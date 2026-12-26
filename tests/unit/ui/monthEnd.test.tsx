@@ -8,12 +8,19 @@ import { item, mov, receiptDoc, ts } from '../../helpers/exportFixtures'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
-const mocks = vi.hoisted(() => ({ data: {} as Record<string, unknown> }))
+const mocks = vi.hoisted(() => ({
+  data: {} as Record<string, unknown>,
+  waiting: [] as { status: string }[],
+}))
 vi.mock('../../../src/data/DataProvider', () => ({ useData: () => mocks.data }))
 
 let host: HTMLDivElement
 let root: Root
 
+const outbox = {
+  list: () => Promise.resolve(mocks.waiting),
+  subscribe: () => () => undefined,
+}
 const items = [item('SCR-01', { size: '3.5' }), item('SCR-02')]
 const count = {
   id: 'c1',
@@ -37,6 +44,9 @@ const loan = (id: string, qty: number) =>
 
 beforeEach(() => {
   mocks.data = {
+    outbox,
+    serverConfirmed: true,
+    stale: false,
     items,
     stored: { items },
     receipts: [receiptDoc()],
@@ -49,6 +59,7 @@ beforeEach(() => {
   root = createRoot(host)
 })
 afterEach(() => {
+  mocks.waiting = []
   act(() => root.unmount())
   host.remove()
   vi.restoreAllMocks()
@@ -119,6 +130,9 @@ it('says on the paper that what the companies closed is not known yet', async ()
 
 it('has nothing to print of an empty store', async () => {
   mocks.data = {
+    outbox,
+    serverConfirmed: true,
+    stale: false,
     ...mocks.data,
     items: [],
     stored: { items: [] },
@@ -129,4 +143,28 @@ it('has nothing to print of an empty store', async () => {
   await mount()
   expect(papers()).toEqual([])
   expect(button()?.disabled).toBe(true)
+})
+
+it('says on the screen and on every paper that a document has not been sent yet', async () => {
+  const doubt = () => host.querySelector('[data-testid="report-doubt"]')
+  await mount()
+  expect(doubt()).toBeNull()
+  act(() => root.unmount())
+  root = createRoot(host)
+  mocks.waiting = [{ status: 'pending' }]
+  await mount()
+  expect(doubt()?.textContent).toContain('ما وصلتش للسيرفر')
+  const feet = [...host.querySelectorAll('footer')]
+  expect(feet.length).toBeGreaterThan(1)
+  for (const foot of feet) expect(foot.textContent).toContain('قبل ما كل المستندات')
+  act(() => root.unmount())
+  root = createRoot(host)
+  mocks.data = { ...mocks.data, serverConfirmed: false }
+  await mount()
+  expect(doubt()?.textContent).toContain('مش متأكدين')
+  expect(
+    [...host.querySelectorAll('button')].some(
+      (b) => b.textContent?.includes('اطبع') && !b.disabled,
+    ),
+  ).toBe(true)
 })

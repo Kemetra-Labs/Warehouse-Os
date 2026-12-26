@@ -4,6 +4,7 @@ import { formatDay } from '../../domain/fieldInput'
 import type { IssuedBatch, NegativeTrail, OpenDelivery, PostedReceipt } from '../../domain/negative'
 import { Button } from '../components/Button'
 import styles from './Adjust.module.css'
+import { docNo } from '../../domain/itemLabel'
 
 /** Why the book is below zero. Only a count of the shelf is put right by a settlement. */
 export type Cause = 'delivery' | 'wrong-receipt' | 'return' | 'wrong-issue' | 'counted'
@@ -46,7 +47,7 @@ function Receipts({ receipts }: { readonly receipts: readonly PostedReceipt[] })
           <Link to={`/receive/${r.id}`}>
             <b>
               {company(r.supplier)}
-              {r.deliveryNo === '' ? '' : ` · إذن ${r.deliveryNo}`}
+              {r.deliveryNo === '' ? '' : ` · إذن ${docNo(r.deliveryNo)}`}
             </b>
             <small>
               {formatDay(r.day)} · اتسجّل فيها {r.qty}
