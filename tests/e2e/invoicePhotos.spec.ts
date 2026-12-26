@@ -10,6 +10,7 @@ import {
   signInAsOwner,
 } from './emulatorApi'
 import { approveReceipt, fillLine, openLineByPage, pill, startReceipt, toReview } from './flows'
+import { docNo } from '../../src/domain/itemLabel'
 
 /**
  * A photo of the company's invoice: taken on the review of a short delivery, kept through posting and
@@ -91,7 +92,7 @@ test('the invoice of a short delivery is photographed, and found again', async (
   // Where the missing pieces are followed.
   await page.goto('/reports/missing')
   await page.getByRole('button', { name: 'صورة الفاتورة' }).click()
-  const sheet = page.getByRole('dialog', { name: 'فاتورة INV-7' })
+  const sheet = page.getByRole('dialog', { name: `فاتورة ${docNo('INV-7')}` })
   const picture = sheet.getByTestId('invoice-page')
   await expect(picture).toHaveCount(2)
   await expect
@@ -114,7 +115,7 @@ test('the invoice of a short delivery is photographed, and found again', async (
 
   // One page goes, on every device; the other is taken along by the corrected copy.
   await page
-    .getByRole('link', { name: /^إذن INV-1001/ })
+    .getByRole('link', { name: `إذن ${docNo('INV-1001')}` })
     .first()
     .click()
   await box.getByRole('button', { name: 'ورقة 2' }).click()

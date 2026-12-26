@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { docNo } from '../../../src/domain/itemLabel'
 import { backupPictures, pictureIdOf, signedPictures } from '../../../src/domain/backupPictures'
 
 const page = (id: string, receiptId: string, at: number, fileId = id) => ({
@@ -46,11 +47,11 @@ describe('signedPictures', () => {
         { id: 's1', docId: 'b1', at: 10 },
         { id: 's3', docId: 'gone', at: 30 },
       ],
-      [{ docId: 'b1', title: 'صرف · دفعة 12', party: 'مستشفى أ/ب' }],
+      [{ docId: 'b1', title: `صرف · دفعة ${docNo('12-1')}`, party: 'مستشفى أ/ب' }],
     )
     expect(list).toEqual([
-      { fileId: 's1', fileName: 'صرف · دفعة 12 مستشفى أ-ب ورقة 1 s1.jpg' },
-      { fileId: 's2', fileName: 'صرف · دفعة 12 مستشفى أ-ب ورقة 2 s2.jpg' },
+      { fileId: 's1', fileName: 'صرف · دفعة 12-1 مستشفى أ-ب ورقة 1 s1.jpg' },
+      { fileId: 's2', fileName: 'صرف · دفعة 12-1 مستشفى أ-ب ورقة 2 s2.jpg' },
       { fileId: 's3', fileName: 'إذن ورقة 1 s3.jpg' },
     ])
     expect(list.map((p) => pictureIdOf(p.fileName))).toEqual(['s1', 's2', 's3'])

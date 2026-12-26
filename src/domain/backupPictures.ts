@@ -1,4 +1,5 @@
 /** The photos of invoices and signed papers as files beside the backup: what each is called, and how it is found again. */
+import { unmarked } from './itemLabel'
 import { pagesByReceipt, type InvoicePage } from './invoicePages'
 import { signedByDocument, type SignedPage, type Voucher } from './signedPapers'
 
@@ -17,7 +18,7 @@ interface PaperOf {
 const LABEL_CHARS = 60
 
 const cleaned = (text: string): string =>
-  [...text]
+  [...unmarked(text)]
     .filter((c) => c.charCodeAt(0) >= 32)
     .join('')
     .replace(/[\\/:*?"<>|]/g, '-')
