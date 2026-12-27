@@ -1,12 +1,17 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
 <rect width="512" height="512" fill="#0e2a30"/>
-<g transform="translate(256 256) scale(.95) translate(-256 -243)">
-<path d="M92 214L256 98L420 214" fill="none" stroke="#f4f8f8" stroke-width="58" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="96" cy="211" r="13" fill="#0e2a30"/>
-<circle cx="175" cy="155" r="13" fill="#0e2a30"/>
-<circle cx="337" cy="155" r="13" fill="#0e2a30"/>
-<circle cx="416" cy="211" r="13" fill="#0e2a30"/>
-<path d="M256 166L388 259V392Q388 410 370 410H142Q124 410 124 392V259Z" fill="#f4f8f8"/>
-<path fill="#0e2a30" stroke="#0e2a30" stroke-width="6" stroke-linejoin="round" d="M198.96 234H313.04Q311.2 261.6 278.08 270.8L278.1 281.7L299.2 288.1L299.2 292.2L278.1 296.2L276.9 301.9L297.2 308.4L297.2 312.4L276.9 316.5L275.8 322.2L295.1 328.7L295.1 332.7L275.8 336.8L274.6 342.4L293.0 348.9L293.0 353.0L274.6 357.0L273.5 364.7L256.0 396.0L238.5 364.7L237.4 361.5L219.0 358.6L219.0 354.6L237.4 346.9L236.2 341.2L216.9 338.4L216.9 334.3L236.2 326.6L235.1 321.0L214.8 318.1L214.8 314.1L235.1 306.4L233.9 300.7L212.8 297.9L212.8 293.8L233.9 286.1L233.92 270.8Q200.8 261.6 198.96 234Z"/>
+<path d="M99 220L237 119Q256 105 275 119L413 220" fill="none" stroke="#6fe3b3" stroke-width="60" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M236 157L230 140L256 120L282 140L276 157Q256 142 236 157Z" fill="#6fe3b3"/>
+<circle cx="99" cy="220" r="14" fill="#0e2a30"/>
+<circle cx="178" cy="162" r="14" fill="#0e2a30"/>
+<circle cx="334" cy="162" r="14" fill="#0e2a30"/>
+<circle cx="413" cy="220" r="14" fill="#0e2a30"/>
+<path d="M236 195Q256 180 276 195L374 267Q384 274 384 287V386Q384 418 352 418H160Q128 418 128 386V287Q128 274 138 267Z" fill="#f4f8f8"/>
+<path d="M205 243H307Q316 243 314 252Q307 276 282 280H230Q205 276 198 252Q196 243 205 243Z" fill="#0e2a30"/>
+<path d="M240 276H272V372L261 396Q256 404 251 396L240 372Z" fill="#0e2a30"/>
+<g stroke="#0e2a30" stroke-width="17" stroke-linecap="round">
+<path d="M222 311L290 297"/>
+<path d="M226 338L286 325"/>
+<path d="M231 364L281 353"/>
 </g>
 </svg>
