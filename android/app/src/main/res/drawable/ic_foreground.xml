@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Same drawing as docs/design/app-icon.svg, kept inside the circle every launcher shows. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:scaleX="0.155"
+        android:scaleY="0.155"
+        android:translateX="14.32"
+        android:translateY="15.25">
+        <path
+            android:strokeColor="#6FE3B3"
+            android:strokeWidth="60"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:pathData="M99 220L237 119Q256 105 275 119L413 220" />
+        <path
+            android:fillColor="#6FE3B3"
+            android:pathData="M236 157L230 140L256 120L282 140L276 157Q256 142 236 157Z" />
+        <path
+            android:fillColor="#0E2A30"
+            android:pathData="M85,220a14,14 0,1 1,28 0a14,14 0,1 1,-28 0z" />
+        <path
+            android:fillColor="#0E2A30"
+            android:pathData="M164,162a14,14 0,1 1,28 0a14,14 0,1 1,-28 0z" />
+        <path
+            android:fillColor="#0E2A30"
+            android:pathData="M320,162a14,14 0,1 1,28 0a14,14 0,1 1,-28 0z" />
+        <path
+            android:fillColor="#0E2A30"
+            android:pathData="M399,220a14,14 0,1 1,28 0a14,14 0,1 1,-28 0z" />
+        <path
+            android:fillColor="#F4F8F8"
+            android:pathData="M236 195Q256 180 276 195L374 267Q384 274 384 287V386Q384 418 352 418H160Q128 418 128 386V287Q128 274 138 267Z" />
+        <path
+            android:fillColor="#0E2A30"
+            android:pathData="M205 243H307Q316 243 314 252Q307 276 282 280H230Q205 276 198 252Q196 243 205 243Z" />
+        <path
+            android:fillColor="#0E2A30"
+            android:pathData="M240 276H272V372L261 396Q256 404 251 396L240 372Z" />
+        <path
+            android:strokeColor="#0E2A30"
+            android:strokeWidth="17"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:pathData="M222 311L290 297" />
+        <path
+            android:strokeColor="#0E2A30"
+            android:strokeWidth="17"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:pathData="M226 338L286 325" />
+        <path
+            android:strokeColor="#0E2A30"
+            android:strokeWidth="17"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:pathData="M231 364L281 353" />
+    </group>
+</vector>

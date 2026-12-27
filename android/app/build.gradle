@@ -1,0 +1,57 @@
+plugins {
+    id 'com.android.application'
+}
+
+def host = project.property('warehouseHost')
+
+// The key never lives in the repository: its path and passwords come from the environment.
+def keystorePath = System.getenv('WAREHOUSE_KEYSTORE')
+
+android {
+    namespace 'com.kemetralabs.warehouse'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'com.kemetralabs.warehouse'
+        minSdk 26
+        targetSdk 36
+        versionCode 1
+        versionName '1.0'
+
+        manifestPlaceholders = [warehouseHost: host]
+        resValue 'string', 'launch_url', "https://$host/"
+        resValue 'string', 'asset_statements',
+            "[{ \\\"relation\\\": [\\\"delegate_permission/common.handle_all_urls\\\"], " +
+            "\\\"target\\\": { \\\"namespace\\\": \\\"web\\\", \\\"site\\\": \\\"https://$host\\\" } }]"
+    }
+
+    signingConfigs {
+        release {
+            if (keystorePath) {
+                storeFile file(keystorePath)
+                storePassword System.getenv('WAREHOUSE_KEYSTORE_PASSWORD')
+                keyAlias 'warehouse'
+                keyPassword System.getenv('WAREHOUSE_KEYSTORE_PASSWORD')
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
+            // Without a key the build still works and gives an unsigned file.
+            signingConfig keystorePath ? signingConfigs.release : null
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.8.0'
+}
