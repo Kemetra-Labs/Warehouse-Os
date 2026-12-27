@@ -79,6 +79,12 @@ new_project() {
   local id
   id=$(gcloud projects list --filter="labels.app=$LABEL AND lifecycleState=ACTIVE" \
     --format='value(projectId)' --limit=1)
+  # The list can miss a project that was just made.
+  if [ -z "$id" ]; then
+    id=$(gcloud projects describe "$NEW_PROJECT" \
+      --format='value[separator=" "](projectId,labels.app,lifecycleState)' 2>/dev/null || true)
+    if [ "$id" = "$NEW_PROJECT $LABEL ACTIVE" ]; then id=$NEW_PROJECT; else id=; fi
+  fi
   if [ -z "$id" ]; then
     # An id is taken for the whole world, so the plain one may be gone.
     for id in "$NEW_PROJECT" "$NEW_PROJECT-$((RANDOM % 9000 + 1000))"; do
@@ -99,14 +105,30 @@ new_project() {
 add_firebase() {
   local url=https://firebase.googleapis.com/v1beta1/projects/$PROJECT
   if api GET "$url" >/dev/null 2>&1; then return 0; fi
-  api POST "$url:addFirebase" '{}' >/dev/null ||
+  if ! retry api POST "$url:addFirebase" '{}' 2>/tmp/setup-publish.out; then
+    cat /tmp/setup-publish.out >&2
+    grep -q PERMISSION_DENIED /tmp/setup-publish.out || stop 'Firebase could not be added.'
     stop "Google wants you to accept the Firebase terms first. Open this page, accept, then run this again:
-https://console.firebase.google.com/"
+https://console.firebase.google.com/?forceCheckTos=true"
+  fi
   for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do
     if api GET "$url" >/dev/null 2>&1; then return 0; fi
     sleep "${RETRY_SECONDS:-5}"
   done
   stop 'Firebase is taking long. Run this again in a minute.'
+}
+
+# read_database: notes whether the database is there; fails when Google does not say.
+read_database() {
+  local out
+  if out=$(gcloud firestore databases describe --database='(default)' --project "$PROJECT" 2>&1); then
+    echo there >/tmp/setup-publish.db
+  elif grep -qiE 'NOT_FOUND|does not exist' <<<"$out"; then
+    echo missing >/tmp/setup-publish.db
+  else
+    printf '%s\n' "$out" >&2
+    return 1
+  fi
 }
 
 main() {
@@ -119,7 +141,7 @@ main() {
   PROJECT=${1:-$DEFAULT_PROJECT}
   if [ "$PROJECT" = new ]; then
     say 'Your own project (free, no bank card)'
-    PROJECT=$(new_project)
+    PROJECT=$(new_project) || exit 1
   fi
   if ! number=$(gcloud projects describe "$PROJECT" --format='value(projectNumber)' 2>/dev/null) ||
     [ -z "$number" ]; then
@@ -137,12 +159,8 @@ main() {
   add_firebase
 
   say '2/6 Database'
-  if ! gcloud firestore databases describe --database='(default)' --project "$PROJECT" \
-    >/dev/null 2>/tmp/setup-publish.err; then
-    grep -qiE 'NOT_FOUND|does not exist' /tmp/setup-publish.err || {
-      cat /tmp/setup-publish.err >&2
-      stop 'Could not read the database.'
-    }
+  if ! retry read_database; then stop 'Could not read the database.'; fi
+  if [ "$(cat /tmp/setup-publish.db)" = missing ]; then
     echo "There is no database yet. It will be made in $DB_LOCATION (Belgium). The place cannot be changed later."
     [ "$(ask 'Type yes to make it:')" = yes ] || stop 'No database was made.'
     gcloud firestore databases create --database='(default)' --location="$DB_LOCATION" \
