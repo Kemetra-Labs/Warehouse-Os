@@ -498,3 +498,19 @@ document is among the lost rows is left out. An older app ignores the counts and
 file it made cannot tell whether it is whole, and the screen says so. Before the button, the screen
 also lists the items, documents, balances and prices that will change (`restoreChanges.ts`), and
 the items that differ from the backup, which stay as they are.
+
+## Android app
+
+`android/` builds a small APK that opens the published site full screen in Chrome (a Trusted Web
+Activity). It holds no copy of the app: a deploy updates the phone, and a new APK is needed only when
+the address (`warehouseHost` in `android/gradle.properties`), the name or the icon changes. Sign-in,
+the camera and offline use are Chrome's, so they share its storage. On a phone whose default browser
+is another one that can do the same, they are that browser's.
+
+- `public/.well-known/assetlinks.json` ties the site to the APK's signing key. The site must
+  be deployed before the app opens anything; a site without this file shows with an address bar. A new key needs a new fingerprint there.
+- Build with JDK 17 or newer, the Android SDK (platform 36) and Gradle 8.11 to 8.14:
+  `cd android && gradle :app:assembleRelease`. `WAREHOUSE_KEYSTORE` (path) and
+  `WAREHOUSE_KEYSTORE_PASSWORD` sign it; without them the file is unsigned. Never commit the key.
+- Raise `versionCode` for every APK given out, and sign it with the same key, or phones refuse the
+  update.

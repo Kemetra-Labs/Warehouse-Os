@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.kemetralabs.warehouse",
+      "sha256_cert_fingerprints": [
+        "0B:08:69:F5:E1:7C:7D:83:FD:4C:6D:4B:88:03:D8:1A:10:1A:3D:7B:9B:AF:0E:BA:EE:1C:65:19:B9:75:5F:E4"
+      ]
+    }
+  }
+]
