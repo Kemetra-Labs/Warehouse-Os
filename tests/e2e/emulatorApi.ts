@@ -10,7 +10,7 @@ const AUTH = 'http://localhost:9099'
 const ADMIN = { Authorization: 'Bearer owner' }
 
 /** Must match `.env.e2e`, which the app under test is started with. */
-const PROJECT = 'warehouse-os-dev'
+const PROJECT = 'almakhzan-app'
 const API_KEY = 'e2e-key'
 
 /**
