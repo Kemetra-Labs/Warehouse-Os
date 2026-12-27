@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+<rect width="512" height="512" fill="#0e2a30"/>
+<path d="M99 220L237 119Q256 105 275 119L413 220" fill="none" stroke="#6fe3b3" stroke-width="60" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M236 157L230 140L256 120L282 140L276 157Q256 142 236 157Z" fill="#6fe3b3"/>
+<circle cx="99" cy="220" r="14" fill="#0e2a30"/>
+<circle cx="178" cy="162" r="14" fill="#0e2a30"/>
+<circle cx="334" cy="162" r="14" fill="#0e2a30"/>
+<circle cx="413" cy="220" r="14" fill="#0e2a30"/>
+<path d="M236 195Q256 180 276 195L374 267Q384 274 384 287V386Q384 418 352 418H160Q128 418 128 386V287Q128 274 138 267Z" fill="#f4f8f8"/>
+<path d="M205 243H307Q316 243 314 252Q307 276 282 280H230Q205 276 198 252Q196 243 205 243Z" fill="#0e2a30"/>
+<path d="M240 276H272V372L261 396Q256 404 251 396L240 372Z" fill="#0e2a30"/>
+<g stroke="#0e2a30" stroke-width="17" stroke-linecap="round">
+<path d="M222 311L290 297"/>
+<path d="M226 338L286 325"/>
+<path d="M231 364L281 353"/>
+</g>
+</svg>
