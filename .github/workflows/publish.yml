@@ -22,9 +22,9 @@ concurrency:
 
 env:
   # Printed by scripts/setup-publish.sh. None is a secret.
-  PROJECT_ID: warehouse-os-dev
-  PROJECT_NUMBER: ''
-  SITE: warehouse-os-dev
+  PROJECT_ID: almakhzan-app
+  PROJECT_NUMBER: '80622724802'
+  SITE: almakhzan-app
 
 # Three jobs, so that the app's own packages, which run code while building, never run where a
 # Google pass can be asked for (`id-token`).
