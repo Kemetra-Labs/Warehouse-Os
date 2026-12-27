@@ -490,6 +490,7 @@ The easings are the Material 3 standard, standard-decelerate, standard-accelerat
 - **Do** use `control-line` for the edge of anything typed into or checked, and `hair` only for decoration and hollow edges.
 - **Do** set counts and balances large and 800, with their labels small and muted.
 - **Do** join a ready receive line by itself (next item, review, leaving, backgrounding), and keep an unready one out with a note saying what it needs.
+- **Do** redraw `public/icons/*.png` from `docs/design/app-icon.svg` when the app icon changes. Its art stays inside the maskable safe circle (80% of the width).
 - **Do** draw symbols as SVG (`Glyph`, badge glyphs, nav icons), never as font characters.
 - **Do** animate only transform and opacity from the motion tokens, with a reduced-motion answer in the same file.
 - **Do** wrap codes and numbers in `<Bdi>` or `<Num>`, and wrap long Arabic labels rather than cutting them.
