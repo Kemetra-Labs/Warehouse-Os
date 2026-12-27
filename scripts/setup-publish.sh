@@ -4,6 +4,9 @@
 #
 #   curl -fsSL https://raw.githubusercontent.com/Kemetra-Labs/Warehouse-Os/main/scripts/setup-publish.sh | bash
 #
+# With no Firebase project yet, end the line with `bash -s -- new`: it makes a free one, and finds the
+# same one when run again. To use another project, put its id there in place of `new`.
+#
 # It lets that one workflow, on main, publish without any stored key, and prepares what the app
 # needs in Firebase. It publishes nothing. Running it again is safe. To move the store to another
 # account, put CHANGE_OWNER=1 before `bash`, then publish.
@@ -15,6 +18,8 @@ POOL=github
 PROVIDER=warehouse-publish
 SA_NAME=github-publish
 DEFAULT_PROJECT=warehouse-os-dev
+NEW_PROJECT=almakhzan-app
+LABEL=warehouse-os # how a project made here is found again
 DB_LOCATION=europe-west1
 
 say() { printf '\n%s\n' "$*"; }
@@ -69,6 +74,41 @@ mark_owner() {
     "$(jq -n --arg u "$1" --arg c "$claims" '{localId: $u, customAttributes: $c}')" >/dev/null
 }
 
+# new_project: prints the id of the project made here before, or makes one.
+new_project() {
+  local id
+  id=$(gcloud projects list --filter="labels.app=$LABEL AND lifecycleState=ACTIVE" \
+    --format='value(projectId)' --limit=1)
+  if [ -z "$id" ]; then
+    # An id is taken for the whole world, so the plain one may be gone.
+    for id in "$NEW_PROJECT" "$NEW_PROJECT-$((RANDOM % 9000 + 1000))"; do
+      if gcloud projects create "$id" --name='Almakhzan' --labels="app=$LABEL" --quiet \
+        >/dev/null 2>/tmp/setup-publish.err; then break; fi
+      grep -qiE 'already in use|already exists' /tmp/setup-publish.err || {
+        cat /tmp/setup-publish.err >&2
+        stop 'Google did not let this account make a project.'
+      }
+      id=
+    done
+    [ -n "$id" ] || stop 'The project names were taken. Run this again.'
+  fi
+  printf '%s' "$id"
+}
+
+# add_firebase: turns a plain Google project into a Firebase one.
+add_firebase() {
+  local url=https://firebase.googleapis.com/v1beta1/projects/$PROJECT
+  if api GET "$url" >/dev/null 2>&1; then return 0; fi
+  api POST "$url:addFirebase" '{}' >/dev/null ||
+    stop "Google wants you to accept the Firebase terms first. Open this page, accept, then run this again:
+https://console.firebase.google.com/"
+  for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do
+    if api GET "$url" >/dev/null 2>&1; then return 0; fi
+    sleep "${RETRY_SECONDS:-5}"
+  done
+  stop 'Firebase is taking long. Run this again in a minute.'
+}
+
 main() {
   local account number site marked sa pool_path condition apps users uid others choice op i
 
@@ -77,6 +117,10 @@ main() {
   say "Google account: $account"
 
   PROJECT=${1:-$DEFAULT_PROJECT}
+  if [ "$PROJECT" = new ]; then
+    say 'Your own project (free, no bank card)'
+    PROJECT=$(new_project)
+  fi
   if ! number=$(gcloud projects describe "$PROJECT" --format='value(projectNumber)' 2>/dev/null) ||
     [ -z "$number" ]; then
     echo "This account cannot open the project $PROJECT. It can open:"
@@ -84,12 +128,13 @@ main() {
     stop "Sign in with the Google account that made the Firebase project, or send Claude the list above."
   fi
   say "1/6 Project $PROJECT: turning on what is needed"
-  gcloud services enable firebase.googleapis.com firebasehosting.googleapis.com \
+  retry gcloud services enable firebase.googleapis.com firebasehosting.googleapis.com \
     firebaserules.googleapis.com firestore.googleapis.com identitytoolkit.googleapis.com \
     iam.googleapis.com iamcredentials.googleapis.com sts.googleapis.com \
     cloudresourcemanager.googleapis.com serviceusage.googleapis.com \
-    --project "$PROJECT" --quiet
+    --project "$PROJECT" --quiet || stop 'Could not turn on what is needed.'
   TOKEN=$(gcloud auth print-access-token)
+  add_firebase
 
   say '2/6 Database'
   if ! gcloud firestore databases describe --database='(default)' --project "$PROJECT" \
@@ -101,7 +146,8 @@ main() {
     echo "There is no database yet. It will be made in $DB_LOCATION (Belgium). The place cannot be changed later."
     [ "$(ask 'Type yes to make it:')" = yes ] || stop 'No database was made.'
     gcloud firestore databases create --database='(default)' --location="$DB_LOCATION" \
-      --type=firestore-native --project "$PROJECT" --quiet
+      --type=firestore-native --project "$PROJECT" --quiet ||
+      stop "The database was not made. Send Claude a picture of this screen."
   fi
 
   say '3/6 Web app and site'

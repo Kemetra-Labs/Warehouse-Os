@@ -18,6 +18,9 @@ Merging does not publish.
    curl -fsSL https://raw.githubusercontent.com/Kemetra-Labs/Warehouse-Os/main/scripts/setup-publish.sh | bash
    ```
 
+   With no Firebase project yet, end it with `bash -s -- new` instead of `bash`. That makes one on the
+   free plan, with no bank card.
+
 3. Put the project id, its number and the site it prints in `PROJECT_ID`, `PROJECT_NUMBER` and
    `SITE` at the top of `.github/workflows/publish.yml`. None is a secret.
 
