@@ -5,8 +5,9 @@
 #   curl -fsSL https://raw.githubusercontent.com/Kemetra-Labs/Warehouse-Os/main/scripts/setup-publish.sh | bash
 #
 # It lets that one workflow, on main, publish without any stored key, and prepares what the app
-# needs in Firebase. It publishes nothing. Running it again is safe.
-set -euo pipefail
+# needs in Firebase. It publishes nothing. Running it again is safe. To move the store to another
+# account, put CHANGE_OWNER=1 before `bash`, then publish.
+set -Eeuo pipefail
 
 REPO_ID=1415681806 # Kemetra-Labs/Warehouse-Os; the number cannot be taken over by a renamed repo
 WORKFLOW=Kemetra-Labs/Warehouse-Os/.github/workflows/publish.yml@refs/heads/main
@@ -28,12 +29,25 @@ ask() {
   printf '%s' "$answer"
 }
 
-# api METHOD URL [JSON]: prints the answer, fails on an HTTP error.
+trap 'stop "Something failed (line $LINENO). Send Claude a picture of this screen."' ERR
+
+# api METHOD URL [JSON]: prints the answer. On an HTTP error it fails and shows what Google said.
 api() {
+  local out
   local args=(-sS --fail-with-body -X "$1" "$2"
     -H "Authorization: Bearer $TOKEN" -H "x-goog-user-project: $PROJECT")
   if [ $# -gt 2 ]; then args+=(-H 'Content-Type: application/json' -d "$3"); fi
-  curl "${args[@]}"
+  for _ in 1 2 3 4 5 6; do
+    if out=$(curl "${args[@]}"); then
+      printf '%s' "$out"
+      return 0
+    fi
+    # A service that was just turned on needs a moment.
+    [[ "$out" == *SERVICE_DISABLED* ]] || break
+    sleep "${RETRY_SECONDS:-10}"
+  done
+  printf '%s\n' "$out" >&2
+  return 1
 }
 
 # Google needs a little time before a new account or permission works.
@@ -46,8 +60,17 @@ retry() {
   return 1
 }
 
+# mark_owner UID true|false: sets the claim, keeps the account's other ones.
+mark_owner() {
+  local claims
+  claims=$(jq -c --arg u "$1" --argjson on "$2" \
+    '([.users[]? | select(.localId == $u)][0].customAttributes // "{}" | fromjson) + {warehouseOwner: $on}' <<<"$users")
+  api POST "https://identitytoolkit.googleapis.com/v1/projects/$PROJECT/accounts:update" \
+    "$(jq -n --arg u "$1" --arg c "$claims" '{localId: $u, customAttributes: $c}')" >/dev/null
+}
+
 main() {
-  local account number sa pool_path condition apps users uid others choice claims op i
+  local account number site marked sa pool_path condition apps users uid others choice op i
 
   account=$(gcloud config get-value account 2>/dev/null)
   [ -n "$account" ] || stop 'Not signed in to Google. Press Authorize when Google asks, then run this again.'
@@ -92,9 +115,12 @@ main() {
       sleep "${RETRY_SECONDS:-3}"
     done
   fi
-  if ! api GET "https://firebasehosting.googleapis.com/v1beta1/projects/$PROJECT/sites/$PROJECT" >/dev/null 2>&1; then
+  site=$(api GET "https://firebasehosting.googleapis.com/v1beta1/projects/$PROJECT/sites?pageSize=100" |
+    jq -r '[.sites[]? | select(.type == "DEFAULT_SITE")][0].name // empty | split("/") | last')
+  if [ -z "$site" ]; then
     api POST "https://firebasehosting.googleapis.com/v1beta1/projects/$PROJECT/sites?siteId=$PROJECT" '{}' >/dev/null ||
       stop "The address $PROJECT.web.app could not be prepared."
+    site=$PROJECT
   fi
 
   say '4/6 Google sign-in'
@@ -106,20 +132,28 @@ https://console.firebase.google.com/project/$PROJECT/authentication/providers"
 
   say '5/6 The owner of the store'
   users=$(api GET "https://identitytoolkit.googleapis.com/v1/projects/$PROJECT/accounts:batchGet?maxResults=1000")
-  uid=$(jq -r '[.users[]? | select((.customAttributes // "{}" | fromjson).warehouseOwner == true)][0].localId // empty' <<<"$users")
+  marked=$(jq -c '[.users[]? | select((.customAttributes // "{}" | fromjson).warehouseOwner == true)]' <<<"$users")
+  uid=
+  if [ "$(jq length <<<"$marked")" = 1 ] && [ -z "${CHANGE_OWNER:-}" ]; then uid=$(jq -r '.[0].localId' <<<"$marked"); fi
   if [ -z "$uid" ]; then
-    uid=$(jq -r --arg e "$account" \
-      '[.users[]? | select((.email // "" | ascii_downcase) == ($e | ascii_downcase))][0].localId // empty' <<<"$users")
-    others=$(jq '[.users[]?] | length' <<<"$users")
-    if [ -z "$uid" ] && [ "$others" != 0 ]; then
+    # Only a verified email counts: anybody could have typed the owner's address.
+    others=$(jq -c '[.users[]? | select(.emailVerified == true and .email != null)]' <<<"$users")
+    if [ -z "${CHANGE_OWNER:-}" ]; then
+      uid=$(jq -r --arg e "$account" \
+        '[.[] | select((.email | ascii_downcase) == ($e | ascii_downcase))][0].localId // empty' <<<"$others")
+    fi
+    if [ -z "$uid" ] && [ "$(jq length <<<"$others")" != 0 ]; then
       echo 'Which account opens the store?'
-      jq -r '.users | to_entries[] | "  \(.key + 1)) \(.value.email // .value.localId)"' <<<"$users"
+      jq -r 'to_entries[] | "  \(.key + 1)) \(.value.email)"' <<<"$others"
       echo "  0) $account (the one you use now)"
       choice=$(ask 'Type the number:')
       [[ "$choice" =~ ^[0-9]{1,4}$ ]] || stop 'That is not a number from the list.'
       if [ "$choice" != 0 ]; then
-        uid=$(jq -r --argjson n "$choice" '.users[$n - 1].localId // empty' <<<"$users")
+        uid=$(jq -r --argjson n "$choice" '.[$n - 1].localId // empty' <<<"$others")
         [ -n "$uid" ] || stop 'That is not a number from the list.'
+      else
+        uid=$(jq -r --arg e "$account" \
+          '[.[] | select((.email | ascii_downcase) == ($e | ascii_downcase))][0].localId // empty' <<<"$others")
       fi
     fi
     if [ -z "$uid" ]; then
@@ -128,10 +162,10 @@ https://console.firebase.google.com/project/$PROJECT/authentication/providers"
         "$(jq -n --arg e "$account" '{email: $e, emailVerified: true}')" | jq -r '.localId // empty')
       [ -n "$uid" ] || stop 'The owner account could not be made.'
     fi
-    claims=$(jq -c --arg u "$uid" \
-      '([.users[]? | select(.localId == $u)][0].customAttributes // "{}" | fromjson) + {warehouseOwner: true}' <<<"$users")
-    api POST "https://identitytoolkit.googleapis.com/v1/projects/$PROJECT/accounts:update" \
-      "$(jq -n --arg u "$uid" --arg c "$claims" '{localId: $u, customAttributes: $c}')" >/dev/null
+    for i in $(jq -r '.[].localId' <<<"$marked"); do
+      [ "$i" = "$uid" ] || mark_owner "$i" false
+    done
+    mark_owner "$uid" true
   fi
   api GET "https://identitytoolkit.googleapis.com/v1/projects/$PROJECT/accounts:batchGet?maxResults=1000" |
     jq -r --arg u "$uid" '.users[] | select(.localId == $u) | "The store opens for: \(.email // .localId)"'
@@ -163,8 +197,8 @@ https://console.firebase.google.com/project/$PROJECT/authentication/providers"
     --member="principalSet://iam.googleapis.com/$pool_path/attribute.repository_id/$REPO_ID" \
     --quiet || stop 'Could not connect GitHub.'
 
-  printf '\n==============================\nDONE. Nothing was published yet.\nSend Claude this line:\n\n   %s %s\n\n==============================\n' \
-    "$PROJECT" "$number"
+  printf '\n==============================\nDONE. Nothing was published yet.\nSend Claude this line:\n\n   %s %s %s\n\n==============================\n' \
+    "$PROJECT" "$number" "$site"
 }
 
 main "$@"

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { envFile, ownerUid, webAppId } from '../../../scripts/publish-config.mjs'
+import { appEnv, line, ownerUid, webAppId } from '../../../scripts/publish-config.mjs'
 
 const owner = { localId: 'o1', customAttributes: '{"warehouseOwner":true}' }
 
@@ -21,7 +21,7 @@ describe('webAppId', () => {
   })
 })
 
-describe('envFile', () => {
+describe('appEnv', () => {
   const config = {
     apiKey: 'AIza-k_1',
     authDomain: 'p.firebaseapp.com',
@@ -29,18 +29,17 @@ describe('envFile', () => {
     appId: '1:2:web:3',
   }
   it('points the build at the real Firebase', () => {
-    expect(envFile(config, 'o1').split('\n')).toEqual([
+    expect(appEnv(config).split('\n')).toEqual([
       'VITE_FIREBASE_API_KEY=AIza-k_1',
       'VITE_FIREBASE_AUTH_DOMAIN=p.firebaseapp.com',
       'VITE_FIREBASE_PROJECT_ID=p',
       'VITE_FIREBASE_APP_ID=1:2:web:3',
       'VITE_USE_EMULATORS=0',
-      'OWNER_UID=o1',
       '',
     ])
   })
   it('refuses a missing or odd value', () => {
-    expect(() => envFile({ ...config, apiKey: '' }, 'o1')).toThrow('VITE_FIREBASE_API_KEY')
-    expect(() => envFile(config, 'a\nb')).toThrow('OWNER_UID')
+    expect(() => appEnv({ ...config, apiKey: '' })).toThrow('VITE_FIREBASE_API_KEY')
+    expect(() => line('OWNER_UID', 'a\nb')).toThrow('OWNER_UID')
   })
 })

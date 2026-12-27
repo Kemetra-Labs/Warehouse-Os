@@ -18,8 +18,10 @@ Merging does not publish.
    curl -fsSL https://raw.githubusercontent.com/Kemetra-Labs/Warehouse-Os/main/scripts/setup-publish.sh | bash
    ```
 
-3. Put the project id and number it prints in `PROJECT_ID` and `PROJECT_NUMBER` at the top of
-   `.github/workflows/publish.yml`. Neither is a secret.
+3. Put the project id, its number and the site it prints in `PROJECT_ID`, `PROJECT_NUMBER` and
+   `SITE` at the top of `.github/workflows/publish.yml`. None is a secret.
+
+To move the store to another Google account, run it again with `CHANGE_OWNER=1 bash`, then publish.
 
 ## Why it is safe in a public repository
 
@@ -27,6 +29,7 @@ Merging does not publish.
   hand. A pull request or a fork gets none. Only people with write access can start it.
 - The owner is the one account the setup marked (the claim `warehouseOwner`), never a guess from who
   signed in. The UID is not printed: Actions logs are public.
-- The Firebase settings are read from the project at build time.
+- The Firebase settings are read from the project at build time. The build itself runs in a job that
+  cannot ask Google for a pass.
 
 `npm run deploy` from a laptop still works, with `.env.local` filled in.

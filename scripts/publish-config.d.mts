@@ -5,4 +5,5 @@ export interface AuthAccount {
 
 export function ownerUid(users: readonly AuthAccount[]): string
 export function webAppId(apps: readonly { appId: string; state?: string }[]): string
-export function envFile(config: Readonly<Record<string, string>>, uid: string): string
+export function appEnv(config: Readonly<Record<string, string>>): string
+export function line(key: string, value: string): string

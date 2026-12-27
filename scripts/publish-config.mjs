@@ -1,7 +1,8 @@
-// Writes .env.local for a published build from what Firebase itself knows, so that no setting has
-// to be typed or stored on GitHub. Run by .github/workflows/publish.yml.
-// Needs PROJECT_ID and GOOGLE_ACCESS_TOKEN. Never prints the owner's UID: the log is public.
-import { writeFileSync } from 'node:fs'
+// Reads what a published build needs from Firebase itself, so that no setting has to be typed or
+// stored on GitHub. Run by .github/workflows/publish.yml, with PROJECT_ID and GOOGLE_ACCESS_TOKEN:
+//   app    the public web settings, as the step output `env`
+//   owner  the owner's UID, into .env.local for render-rules. Never printed: the log is public.
+import { appendFileSync, writeFileSync } from 'node:fs'
 import { resolve, dirname } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
@@ -32,23 +33,24 @@ export function webAppId(apps) {
   return app.appId
 }
 
-export function envFile(config, uid) {
+export function appEnv(config) {
   const values = {
     VITE_FIREBASE_API_KEY: config.apiKey,
     VITE_FIREBASE_AUTH_DOMAIN: config.authDomain,
     VITE_FIREBASE_PROJECT_ID: config.projectId,
     VITE_FIREBASE_APP_ID: config.appId,
     VITE_USE_EMULATORS: '0',
-    OWNER_UID: uid,
-  }
-  for (const [key, value] of Object.entries(values)) {
-    if (typeof value !== 'string' || !/^[\w.:-]+$/.test(value)) {
-      throw new Error(`${key} is missing or has unexpected characters.`)
-    }
   }
   return Object.entries(values)
-    .map(([key, value]) => `${key}=${value}\n`)
+    .map(([key, value]) => line(key, value))
     .join('')
+}
+
+export function line(key, value) {
+  if (typeof value !== 'string' || !/^[\w.:-]+$/.test(value)) {
+    throw new Error(`${key} is missing or has unexpected characters.`)
+  }
+  return `${key}=${value}\n`
 }
 
 async function main() {
@@ -63,6 +65,15 @@ async function main() {
     return res.json()
   }
 
+  if (process.argv[2] === 'app') {
+    const apps = `https://firebase.googleapis.com/v1beta1/projects/${project}/webApps`
+    const id = webAppId((await get(`${apps}?pageSize=100`)).apps ?? [])
+    const env = appEnv(await get(`${apps}/${id}/config`))
+    appendFileSync(process.env.GITHUB_OUTPUT, `env<<END_OF_ENV\n${env}END_OF_ENV\n`)
+    return
+  }
+  if (process.argv[2] !== 'owner') throw new Error('Say what to read: app or owner.')
+
   const users = []
   let next = ''
   do {
@@ -74,14 +85,8 @@ async function main() {
     // The last page repeats a token with no users behind it.
     next = page.users?.length ? (page.nextPageToken ?? '') : ''
   } while (next)
-
-  const apps = `https://firebase.googleapis.com/v1beta1/projects/${project}/webApps`
-  const id = webAppId((await get(`${apps}?pageSize=100`)).apps ?? [])
-  const config = await get(`${apps}/${id}/config`)
-
   const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
-  writeFileSync(resolve(root, '.env.local'), envFile(config, ownerUid(users)))
-  console.log('[OK] .env.local written')
+  writeFileSync(resolve(root, '.env.local'), line('OWNER_UID', ownerUid(users)))
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
